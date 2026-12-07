@@ -123,10 +123,17 @@ export function PrepPage() {
       return a.sortOrder - b.sortOrder;
     });
 
+    const docTitleMap = new Map(documents.map((d) => [d.id, d.title]));
+    const multiDoc = documents.length > 1;
     const map = new Map<string, string>();
     sorted.forEach((z) => {
       const info = pageInfo.get(z.pageId);
-      if (info) map.set(z.id, `P${info.pageIdxInDoc}`);
+      const pageObj = pages.find((p) => p.id === z.pageId);
+      const docTitle = pageObj ? (docTitleMap.get(pageObj.documentId) ?? '') : '';
+      const shortDoc = docTitle.length > 4 ? `${docTitle.slice(0, 4)}` : docTitle;
+      if (info) {
+        map.set(z.id, multiDoc && shortDoc ? `${shortDoc}·P${info.pageIdxInDoc}` : `P${info.pageIdxInDoc}`);
+      }
     });
     return { orderedAllZones: sorted, zonePageLabelMap: map };
   }, [documents, pages, zones]);

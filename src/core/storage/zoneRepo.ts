@@ -16,22 +16,40 @@ export const zoneRepo = {
     markingScheme?: MarkingScheme | null;
   }): Promise<AnswerZone> {
     const data = await loadLocalWorkspaceData();
-    const docPageIds = new Set(
-      data.pages.filter((p) => p.documentId === params.documentId).map((p) => p.id),
+    const targetDoc = data.documents.find((d) => d.id === params.documentId);
+    const lessonDocIds = new Set(
+      targetDoc
+        ? data.documents.filter((d) => d.lessonId === targetDoc.lessonId).map((d) => d.id)
+        : [params.documentId],
     );
-    const docZones = data.zones.filter((z) => docPageIds.has(z.pageId));
+    const lessonPageIds = new Set(
+      data.pages.filter((p) => lessonDocIds.has(p.documentId)).map((p) => p.id),
+    );
+    const lessonZones = data.zones.filter((z) => lessonPageIds.has(z.pageId));
+    const usedKeys = new Set(lessonZones.map((z) => normalizeZoneLabelKey(z.label)));
+
+    // 確保全功課題號唯一不重複（跨文件亦不會撞出兩個 Q1）
+    const pickUniqueLabel = (preferred?: string): string => {
+      const cleaned = preferred?.trim();
+      if (cleaned && !usedKeys.has(normalizeZoneLabelKey(cleaned))) {
+        return cleaned;
+      }
+      let num = lessonZones.length + 1;
+      while (usedKeys.has(`Q${num}`)) num += 1;
+      return `Q${num}`;
+    };
 
     const zone: AnswerZone = {
       id: createLocalId('zone'),
       pageId: params.pageId,
       documentId: params.documentId,
-      label: params.label?.trim() || `Q${docZones.length + 1}`,
+      label: pickUniqueLabel(params.label),
       maxScore: params.maxScore ?? 4,
       x: params.rect.x,
       y: params.rect.y,
       w: params.rect.w,
       h: params.rect.h,
-      sortOrder: docZones.length,
+      sortOrder: lessonZones.length,
       markingScheme: params.markingScheme ?? null,
     };
     data.zones.push(zone);

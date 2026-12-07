@@ -350,6 +350,16 @@ export function ZoneSchemePanel({
                       onChange={(e) => onUpdateZone(selectedZone.id, { label: e.target.value })}
                       className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm font-bold text-[#1C2430] outline-none focus:border-[#1E3A5F]"
                     />
+                    {allLessonZones.some(
+                      (z) =>
+                        z.id !== selectedZone.id &&
+                        normalizeZoneLabelKey(z.label) ===
+                          normalizeZoneLabelKey(selectedZone.label),
+                    ) && (
+                      <p className="mt-1 text-[10px] font-bold text-[#D9381E]">
+                        ⚠️ 全功課已有同名題號，請改用不同編號
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-slate-500">滿分</label>

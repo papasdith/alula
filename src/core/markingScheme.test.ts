@@ -78,4 +78,19 @@ describe('AI 評分準則庫解析與自動順序配對', () => {
     expect(status.nextAutoItem?.label).toBe('Q2');
     expect(status.unpairedItems.map((i) => i.label)).toEqual(['Q2', 'Q3']);
   });
+
+  it('貼上無題號標題＋Tab 分隔表格時，自動編號為 Q1 並轉為標準 Markdown 表格', () => {
+    const raw = `### DSE 動作描寫評分準則（滿分 4 分）
+
+得分\t評分準則
+4 分\t準確引用動詞並深入分析父愛。
+1 分\t僅抄錄原文句子。`;
+
+    const res = parseMarkingSchemeMarkdownOrText(raw);
+    expect(res.ok).toBe(true);
+    expect(res.entries).toHaveLength(1);
+    expect(res.entries[0].label).toBe('Q1');
+    expect(res.entries[0].maxScore).toBe(4);
+    expect(res.entries[0].scheme.text).toContain('| 得分 | 評分準則 |');
+  });
 });

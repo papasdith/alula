@@ -367,11 +367,45 @@ export function parseMarkingSchemeMarkdownOrText(rawInput: string): BatchSchemeP
   if (current) blocks.push(current);
 
   if (blocks.length === 0) {
-    return {
-      ok: false,
-      entries: [],
-      error: '未能自動偵測到題號（建議每題以「## Q1（4分）」或「第 1 題（4分）」開頭）。',
-    };
+    // 若老師貼上沒有寫「Q1 / 第1題」的評分區塊（例如 "### DSE 動作描寫評分準則（滿分 4 分）"），
+    // 自動按 Markdown 標題（## / ###）或整段內容拆出並順序編為 Q1、Q2...，不再直接報錯擋住老師！
+    const headingBlocks: Array<{ maxScore?: number; lines: string[] }> = [];
+    let curH: { maxScore?: number; lines: string[] } | null = null;
+    for (const line of lines) {
+      if (/^#{1,6}\s+/.test(line.trim())) {
+        if (curH) headingBlocks.push(curH);
+        const headingText = line.trim().replace(/^#{1,6}\s+/, '').trim();
+        curH = {
+          maxScore: extractMaxScoreFromText(headingText),
+          lines: [line],
+        };
+      } else if (curH) {
+        curH.lines.push(line);
+      }
+    }
+    if (curH) headingBlocks.push(curH);
+
+    if (headingBlocks.length > 0) {
+      headingBlocks.forEach((hb, idx) => {
+        blocks.push({
+          label: `Q${idx + 1}`,
+          maxScore: hb.maxScore,
+          lines: hb.lines,
+        });
+      });
+    } else if (lines.some((l) => l.trim().length > 0)) {
+      blocks.push({
+        label: 'Q1',
+        maxScore: extractMaxScoreFromText(lines[0] ?? ''),
+        lines,
+      });
+    } else {
+      return {
+        ok: false,
+        entries: [],
+        error: '未能讀出有效評分內容，請確認已貼上評分準則文字。',
+      };
+    }
   }
 
   const entries: ParsedSchemeEntry[] = blocks.map((blk) => {

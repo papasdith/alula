@@ -398,7 +398,7 @@ export function SchemeBankModal({
                   }`}
                 >
                   {copiedPrompt ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copiedPrompt ? '已複製表格提示詞！' : '一鍵複製 AI 表格提示詞'}
+                  {copiedPrompt ? '已複製全題型提示詞！' : '一鍵複製 AI 全題型提示詞'}
                 </button>
                 <button
                   type="button"
