@@ -54,6 +54,15 @@ export function GradingPage() {
   const [schemeDockSide, setSchemeDockSide] = useState<'right' | 'left'>('right');
   const [schemeLayoutMode, setSchemeLayoutMode] = useState<'floating' | 'split'>('floating');
   const [schemeMinimized, setSchemeMinimized] = useState(false);
+  const [splitWidthPx, setSplitWidthPx] = useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem('markingboard_split_width'));
+      if (Number.isFinite(saved) && saved >= 260 && saved <= 640) return saved;
+    } catch {
+      // 忽略
+    }
+    return 370;
+  });
   const [focusZoneState, setFocusZoneState] = useState<{ zoneId: string; nonce: number } | null>(null);
   const { isFullscreen, toggleFullscreen } = useRealFullscreen();
 
@@ -718,6 +727,46 @@ export function GradingPage() {
 
   const isSplitDocked = Boolean(viewingSchemeZone && schemeLayoutMode === 'split' && !schemeMinimized);
 
+  const startResizeSplit = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const startX = e.clientX;
+    const startW = splitWidthPx;
+    const maxAllowed = Math.min(680, Math.round(window.innerWidth * 0.65));
+
+    const onMove = (ev: PointerEvent) => {
+      const delta = schemeDockSide === 'right' ? startX - ev.clientX : ev.clientX - startX;
+      const next = Math.max(260, Math.min(maxAllowed, Math.round(startW + delta)));
+      setSplitWidthPx(next);
+    };
+    const onUp = (ev: PointerEvent) => {
+      const delta = schemeDockSide === 'right' ? startX - ev.clientX : ev.clientX - startX;
+      const next = Math.max(260, Math.min(maxAllowed, Math.round(startW + delta)));
+      try {
+        window.localStorage.setItem('markingboard_split_width', String(next));
+      } catch {
+        // 忽略
+      }
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+
+  const splitResizeHandle = (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      title="左右拖曳調整評分欄與工作紙闊度"
+      onPointerDown={startResizeSplit}
+      className="no-touch-select group z-30 flex w-3 shrink-0 cursor-col-resize items-center justify-center bg-slate-200/60 transition hover:bg-[#1E3A5F]/20 active:bg-[#1E3A5F]/30"
+    >
+      <div className="h-12 w-1 rounded-full bg-slate-400/70 transition group-hover:bg-[#1E3A5F]" />
+    </div>
+  );
+
   const schemePanelNode = viewingSchemeZone ? (
     <MarkingSchemeCard
       zone={viewingSchemeZone}
@@ -726,6 +775,7 @@ export function GradingPage() {
       gradingMode
       gradingScope="single"
       layoutMode={schemeLayoutMode}
+      splitWidthPx={splitWidthPx}
       onToggleLayoutMode={() =>
         setSchemeLayoutMode((m) => (m === 'split' ? 'floating' : 'split'))
       }
@@ -802,7 +852,12 @@ export function GradingPage() {
       />
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {isSplitDocked && schemeDockSide === 'left' && schemePanelNode}
+        {isSplitDocked && schemeDockSide === 'left' && (
+          <>
+            {schemePanelNode}
+            {splitResizeHandle}
+          </>
+        )}
 
         {/* 工作紙主欄（relative）：浮動視窗模式下絕不改變紙張寬度與視角；工具箱／全螢幕膠囊／換人換頁皆鎖定於此欄內 */}
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -917,7 +972,12 @@ export function GradingPage() {
           )}
         </div>
 
-        {isSplitDocked && schemeDockSide === 'right' && schemePanelNode}
+        {isSplitDocked && schemeDockSide === 'right' && (
+          <>
+            {splitResizeHandle}
+            {schemePanelNode}
+          </>
+        )}
       </div>
 
       {!isSplitDocked && schemePanelNode}

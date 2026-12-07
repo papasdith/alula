@@ -29,6 +29,8 @@ export interface MarkingSchemeCardProps {
   gradingScope?: 'single' | 'batch';
   /** 顯示模式：floating 浮動卡 ｜ split 左右並排長駐面板 */
   layoutMode?: 'floating' | 'split';
+  /** 左右並排時的自訂闊度（px），由外層分隔線拖曳控制 */
+  splitWidthPx?: number;
   onToggleLayoutMode?: () => void;
   /** 縮小模式（最小化為精巧膠囊，不關閉也不遺失目前選題） */
   minimized?: boolean;
@@ -72,6 +74,7 @@ export function MarkingSchemeCard({
   gradingMode = false,
   gradingScope = 'single',
   layoutMode = 'floating',
+  splitWidthPx,
   onToggleLayoutMode,
   minimized = false,
   onToggleMinimized,
@@ -184,9 +187,12 @@ export function MarkingSchemeCard({
 
   return (
     <aside
+      style={isSplit && splitWidthPx ? { width: `${splitWidthPx}px` } : undefined}
       className={
         isSplit
-          ? `z-25 flex h-full w-[320px] shrink-0 flex-col overflow-hidden bg-white shadow-sm md:w-[350px] xl:w-[390px] ${
+          ? `z-25 flex h-full shrink-0 flex-col overflow-hidden bg-white shadow-sm ${
+              splitWidthPx ? '' : 'w-[320px] md:w-[350px] xl:w-[390px]'
+            } ${
               dockSide === 'left'
                 ? 'border-r border-[#E5DEC9]'
                 : 'border-l border-[#E5DEC9]'

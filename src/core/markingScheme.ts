@@ -271,8 +271,41 @@ function splitSchemeAndModelAnswer(bodyLines: string[]): { text: string; modelAn
   };
 }
 
+/** 將貼上自網頁／Word／AI 的 Tab 分隔表格（如 "得分\t評分準則"）自動轉回標準 Markdown 表格 */
+function convertTabTablesToMarkdown(input: string): string {
+  const lines = input.replace(/\r\n/g, '\n').split('\n');
+  const out: string[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    if (lines[i].includes('\t')) {
+      const tableLines: string[][] = [];
+      while (i < lines.length && lines[i].includes('\t')) {
+        tableLines.push(lines[i].split('\t').map((c) => c.trim()));
+        i += 1;
+      }
+      if (tableLines.length >= 2) {
+        const colCount = Math.max(...tableLines.map((r) => r.length));
+        const padRow = (r: string[]) =>
+          `| ${Array.from({ length: colCount }, (_, ci) => r[ci] ?? '').join(' | ')} |`;
+        out.push(padRow(tableLines[0]));
+        out.push(`| ${Array.from({ length: colCount }, () => '---').join(' | ')} |`);
+        for (let r = 1; r < tableLines.length; r++) {
+          out.push(padRow(tableLines[r]));
+        }
+      } else {
+        out.push(tableLines[0].join(' '));
+      }
+      continue;
+    }
+    out.push(lines[i]);
+    i += 1;
+  }
+  return out.join('\n');
+}
+
 /**
- * 統一解析 AI 產出的評分準則庫（同時支援 Markdown、純文字、JSON）：
+ * 統一解析 AI 產出的評分準則庫（同時支援 Markdown、Tab 表格、純文字、JSON）：
  * - 自動偵測所有題號（Q1、Q2、第 1 題、1. 等）、滿分（含 0.5 分）、評分準則與參考答案
  */
 export function parseMarkingSchemeMarkdownOrText(rawInput: string): BatchSchemeParseResult {
@@ -282,10 +315,12 @@ export function parseMarkingSchemeMarkdownOrText(rawInput: string): BatchSchemeP
   }
 
   // 若輸入為 JSON（或 ```json 圍欄），直接相容原有 JSON 解析器
-  const unwrapped = trimmed
-    .replace(/^```(?:json|markdown|md)?\s*/i, '')
-    .replace(/\s*```$/i, '')
-    .trim();
+  const unwrapped = convertTabTablesToMarkdown(
+    trimmed
+      .replace(/^```(?:json|markdown|md)?\s*/i, '')
+      .replace(/\s*```$/i, '')
+      .trim(),
+  );
   if (unwrapped.startsWith('{') || unwrapped.startsWith('[')) {
     const jsonRes = parseMarkingSchemeBatchJson(unwrapped);
     if (jsonRes.ok) return jsonRes;
