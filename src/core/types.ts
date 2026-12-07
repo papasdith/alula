@@ -104,7 +104,8 @@ export interface TextBox {
  * - score：分數貼紙（+1、+2、+5）
  * - tag：書籤 Tag（佳句、錯別字、需跟進）— 唯一會顯示於 Class View 書籤列的類別
  */
-export type StickerCategory = 'symbol' | 'score' | 'tag';
+/** 貼紙三大分類（§3.5 嚴格分離，另含老師自訂常用評語 comment） */
+export type StickerCategory = 'symbol' | 'score' | 'tag' | 'comment';
 
 export interface StickerDefinition {
   id: string;
@@ -125,9 +126,11 @@ export interface StickerItem {
   category: StickerCategory;
   label: string;
   points?: number;
-  /** 歸一化中心點座標 (0..1) */
+  /** 歸一化座標 (0..1) */
   x: number;
   y: number;
+  /** 定位基準點：預設 center（跟隨手指置中），bottom-right（緊貼答題區右下角整齊堆疊） */
+  anchor?: 'center' | 'bottom-right';
   /** 等比例預設縮放倍率（預設 1） */
   scale?: number;
   createdAt: number;
@@ -136,6 +139,28 @@ export interface StickerItem {
 // ---------------------------------------------------------------------------
 // 5 層系統核心資料模型（對齊 Postgres 資料表）
 // ---------------------------------------------------------------------------
+
+/** 老師自訂全班共用常用評語／短句貼紙（預設空白，新增即同步全班批改頁） */
+export interface CustomCommentSticker {
+  id: string;
+  text: string;
+  createdAt: number;
+}
+
+/** 老師自訂分數貼紙（例如 +0.5、+3、+4、-1） */
+export interface CustomScoreSticker {
+  id: string;
+  label: string;
+  points: number;
+  createdAt: number;
+}
+
+/** 老師自訂書籤 Tag（例如 離題、欠例子、文筆流暢） */
+export interface CustomBookmarkTag {
+  id: string;
+  label: string;
+  createdAt: number;
+}
 
 /** 第 1 層：單一堂課／功課（具備唯一 Work Code） */
 export interface Lesson {
@@ -146,6 +171,12 @@ export interface Lesson {
   createdAt: string;
   updatedAt: string;
   archived: boolean;
+  /** 全份功課共用之老師自訂常用評語貼紙庫（預設為空陣列） */
+  customComments?: CustomCommentSticker[];
+  /** 老師自訂分數貼紙（預設空陣列，疊加於系統預設 +1/+2/+5 後方） */
+  customScoreStamps?: CustomScoreSticker[];
+  /** 老師自訂書籤 Tag（預設空陣列，疊加於系統預設 佳句/錯別字/需跟進 後方） */
+  customBookmarkTags?: CustomBookmarkTag[];
 }
 
 /** 老師總管理頁面（Teacher Dashboard）列表摘要 */
@@ -184,9 +215,11 @@ export interface Page {
   masterTexts: TextBox[];
 }
 
-/** 答題區綁定之評分準則（Marking Scheme，選填：支援文字與參考圖連結） */
+/** 答題區綁定之評分準則（支援完整 Markdown 與 DSE 給分表格、參考答案與參考圖） */
 export interface MarkingScheme {
   text: string;
+  /** 選填：老師參考答案（供 AirPlay 全螢幕講解切換檢視） */
+  modelAnswer?: string | null;
   referenceImageUrl?: string | null;
 }
 

@@ -1,0 +1,535 @@
+import { useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Columns2,
+  EyeOff,
+  Hand,
+  LayoutGrid,
+  Maximize2,
+  Minimize2,
+  Users,
+  X,
+} from 'lucide-react';
+import { formatScoreBadge, type LessonDocument, type StudentDoc } from '@/core';
+
+export interface StudentSwitcherBarProps {
+  students: StudentDoc[];
+  activeStudent: StudentDoc | null;
+  earnedScore: number | null;
+  maxScore: number;
+  anonymousMode: boolean;
+  documents: LessonDocument[];
+  activeDocId: string | null;
+  activePageIndex: number;
+  pageCount: number;
+  isFullscreen: boolean;
+  isSplitMarkingOpen?: boolean;
+  onToggleSplitMarking?: () => void;
+  /** 預留 Phase 4「By Page / By Question」全班批改切換入口 */
+  onSelectBatchMode?: (mode: 'by_page' | 'by_question') => void;
+  onBack: () => void;
+  onSwitchToPrep: () => void;
+  onSelectStudent: (studentId: string) => void;
+  onManualTotalScoreChange: (score: number | null) => void;
+  onToggleAnonymous: () => void;
+  onClearHand: () => void;
+  onSelectDoc: (docId: string) => void;
+  onStepPage: (delta: -1 | 1) => void;
+  onOpenPageGrid: () => void;
+  onToggleFullscreen: () => void;
+}
+
+/**
+ * 批改頁頂部學生列 ＋ 左右顯示學生姓名浮動換人掣（還原雛形極佳操作手感＋真全螢幕）
+ */
+export function StudentSwitcherBar({
+  students,
+  activeStudent,
+  earnedScore,
+  maxScore,
+  anonymousMode,
+  documents,
+  activeDocId,
+  activePageIndex,
+  pageCount,
+  isFullscreen,
+  isSplitMarkingOpen = false,
+  onToggleSplitMarking,
+  onSelectBatchMode,
+  onBack,
+  onSwitchToPrep,
+  onSelectStudent,
+  onManualTotalScoreChange,
+  onToggleAnonymous,
+  onClearHand,
+  onSelectDoc,
+  onStepPage,
+  onOpenPageGrid,
+  onToggleFullscreen,
+}: StudentSwitcherBarProps) {
+  if (isFullscreen) {
+    // 全螢幕狀態列改由 GradingPage 放進「工作紙欄內」渲染（見 WorksheetFullscreenOverlay），絕不遮擋左右並排評分欄
+    return null;
+  }
+
+  return (
+    <header className="sticky top-0 z-25 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/90 bg-white/95 px-3 py-2 shadow-2xs backdrop-blur-md sm:px-5">
+          {/* 左：返回 + 學生選擇 + 求助 + 直接輸入數字分數 */}
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              總表
+            </button>
+
+            {anonymousMode ? (
+              <span className="rounded-xl bg-[#1E3A5F] px-3 py-1.5 text-xs font-bold text-white">
+                🎭 匿名展示學生
+              </span>
+            ) : (
+              <select
+                aria-label="選擇學生"
+                value={activeStudent?.id ?? ''}
+                onChange={(e) => onSelectStudent(e.target.value)}
+                className="rounded-xl bg-[#1E3A5F] px-3 py-1.5 text-xs font-bold text-white outline-none sm:text-sm"
+              >
+                {students.map((stu) => (
+                  <option key={stu.id} value={stu.id} className="bg-white text-[#1C2430]">
+                    {stu.studentNo ? `${stu.studentNo} ` : ''}
+                    {stu.displayName}
+                    {stu.needHelp ? ' ✋求助中' : ''}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {activeStudent?.needHelp && !anonymousMode && (
+              <button
+                type="button"
+                onClick={onClearHand}
+                title="點擊標記已協助，消除求助提示"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#FEF6E7] px-2 py-1 text-[11px] font-bold text-[#9A5B13] ring-1 ring-[#F3D299] hover:bg-[#FCECC8]"
+              >
+                <Hand className="h-3 w-3" />
+                消除求助
+              </button>
+            )}
+
+            {/* 直接輸入數字總分（與書籤完全分離） */}
+            <div className="flex items-center gap-1 rounded-xl border border-[#95D5B2] bg-[#E8F5EE] px-2 py-1">
+              <span className="text-[11px] font-bold text-[#2D6A4F]">分數</span>
+              <input
+                type="number"
+                min={0}
+                max={200}
+                step={0.5}
+                value={earnedScore ?? ''}
+                placeholder="--"
+                onChange={(e) => {
+                  const raw = e.target.value.trim();
+                  if (raw === '') onManualTotalScoreChange(null);
+                  else {
+                    const n = Number(raw);
+                    if (Number.isFinite(n) && n >= 0) onManualTotalScoreChange(n);
+                  }
+                }}
+                className="w-12 rounded-md border border-[#95D5B2] bg-white py-0.5 text-center text-xs font-extrabold text-[#2D6A4F] outline-none"
+              />
+              {maxScore > 0 && <span className="text-[11px] font-bold text-[#2D6A4F]">/ {maxScore}</span>}
+            </div>
+          </div>
+
+          {/* 中：文件切換 + 精簡換頁 + 總覽 */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {documents.map((doc) => {
+              const active = doc.id === activeDocId;
+              return (
+                <button
+                  key={doc.id}
+                  type="button"
+                  onClick={() => onSelectDoc(doc.id)}
+                  className={`rounded-xl px-2.5 py-1.5 text-xs font-bold transition ${
+                    active
+                      ? 'bg-[#1E3A5F] text-white'
+                      : 'bg-[#F2F2F7] text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {doc.title}
+                </button>
+              );
+            })}
+            {pageCount > 0 && (
+              <div className="ml-1 flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={activePageIndex <= 0}
+                  onClick={() => onStepPage(-1)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F2F2F7] text-slate-700 hover:bg-slate-200 disabled:opacity-30"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <span className="text-xs font-bold tabular-nums text-[#1E3A5F]">
+                  第 {activePageIndex + 1}/{pageCount} 頁
+                </span>
+                <button
+                  type="button"
+                  disabled={activePageIndex >= pageCount - 1}
+                  onClick={() => onStepPage(1)}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F2F2F7] text-slate-700 hover:bg-slate-200 disabled:opacity-30"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={onOpenPageGrid}
+                  className="ml-0.5 inline-flex items-center gap-1 rounded-lg bg-[#1E3A5F] px-2 py-1 text-[11px] font-bold text-white hover:bg-[#162C49]"
+                >
+                  <LayoutGrid className="h-3 w-3" />
+                  總覽
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* 右：批改模式（單人／By Page／By Question）+ 左右欄 + 匿名 + 備課 + 全螢幕 */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {onSelectBatchMode && (
+              <div className="flex items-center rounded-xl border border-slate-200 bg-[#F2F2F7] p-0.5 text-[11px] font-bold">
+                <span className="rounded-lg bg-white px-2 py-1 text-[#1E3A5F] shadow-2xs">
+                  單人批改
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onSelectBatchMode('by_page')}
+                  title="全班逐頁總覽（Phase 4 啟用）"
+                  className="rounded-lg px-2 py-1 text-slate-500 transition hover:bg-white/70 hover:text-[#1E3A5F]"
+                >
+                  全班逐頁
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectBatchMode('by_question')}
+                  title="全班逐題速改（Phase 4 啟用）"
+                  className="rounded-lg px-2 py-1 text-slate-500 transition hover:bg-white/70 hover:text-[#1E3A5F]"
+                >
+                  全班逐題
+                </button>
+              </div>
+            )}
+
+            {onToggleSplitMarking && (
+              <button
+                type="button"
+                onClick={onToggleSplitMarking}
+                title="左右欄長駐評分準則面板（換學生／換頁不關閉）"
+                className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
+                  isSplitMarkingOpen
+                    ? 'border-[#D9381E] bg-[#D9381E] text-white shadow-xs'
+                    : 'border-[#E5DEC9] bg-[#FCF9F1] text-[#9A5B13] hover:bg-[#FEF6E7]'
+                }`}
+              >
+                <Columns2 className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">
+                  {isSplitMarkingOpen ? '左右欄中' : '左右欄'}
+                </span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onToggleAnonymous}
+              className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
+                anonymousMode
+                  ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+              }`}
+            >
+              <EyeOff className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">{anonymousMode ? '退出匿名' : '匿名'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onSwitchToPrep}
+              className="rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+            >
+              備課頁
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              title="進入全螢幕批改模式"
+              className="inline-flex items-center gap-1 rounded-xl bg-[#1E3A5F] px-2.5 py-1.5 text-xs font-bold text-white hover:bg-[#162C49]"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">全螢幕</span>
+            </button>
+          </div>
+        </header>
+  );
+}
+
+export interface WorksheetPaneOverlaysProps {
+  students: StudentDoc[];
+  activeStudent: StudentDoc | null;
+  earnedScore: number | null;
+  maxScore: number;
+  anonymousMode: boolean;
+  activePageIndex: number;
+  pageCount: number;
+  isFullscreen: boolean;
+  onSelectStudent: (studentId: string) => void;
+  onStepStudent: (delta: -1 | 1) => void;
+  onStepPage: (delta: -1 | 1) => void;
+  onToggleFullscreen: () => void;
+}
+
+/**
+ * 專屬於「工作紙欄位內部」的浮動控制件（全螢幕狀態膠囊 ＋ 左右換人箭咀 ＋ 浮動換頁掣）：
+ * - 短按左右學生掣：切換上／下一位學生
+ * - 長按（或右鍵）左右學生掣：即刻彈出全班學生列表，一撳直達任何一位學生
+ */
+export function WorksheetPaneOverlays({
+  students,
+  activeStudent,
+  earnedScore,
+  maxScore,
+  anonymousMode,
+  activePageIndex,
+  pageCount,
+  isFullscreen,
+  onSelectStudent,
+  onStepStudent,
+  onStepPage,
+  onToggleFullscreen,
+}: WorksheetPaneOverlaysProps) {
+  const [pickerSide, setPickerSide] = useState<'left' | 'right' | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressedRef = useRef(false);
+
+  const clearLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  const handleStudentBtnDown = (side: 'left' | 'right') => {
+    clearLongPress();
+    longPressedRef.current = false;
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressedRef.current = true;
+      setPickerSide(side);
+    }, 400);
+  };
+
+  const handleStudentBtnClick = (delta: -1 | 1) => {
+    if (longPressedRef.current) {
+      longPressedRef.current = false;
+      return;
+    }
+    onStepStudent(delta);
+  };
+
+  const badge = formatScoreBadge(earnedScore, maxScore);
+  const currentIdx = Math.max(0, students.findIndex((s) => s.id === activeStudent?.id));
+  const prevStu =
+    students.length > 1 ? students[(currentIdx - 1 + students.length) % students.length] : null;
+  const nextStu =
+    students.length > 1 ? students[(currentIdx + 1) % students.length] : null;
+
+  return (
+    <>
+      {isFullscreen && (
+        <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/90 px-3 py-1.5 text-xs font-bold text-[#1E3A5F] shadow-xl backdrop-blur-xl">
+          <span>
+            {anonymousMode
+              ? '匿名學生'
+              : `${activeStudent?.studentNo ?? ''} ${activeStudent?.displayName ?? ''}`}
+          </span>
+          {badge.hasScore && (
+            <span className="rounded-full bg-[#E8F5EE] px-2 py-0.5 text-[11px] text-[#2D6A4F]">
+              {badge.text}
+            </span>
+          )}
+          {pageCount > 1 && (
+            <>
+              <div className="mx-0.5 h-3.5 w-px bg-slate-200" />
+              <button
+                type="button"
+                disabled={activePageIndex <= 0}
+                onClick={() => onStepPage(-1)}
+                className="rounded-full p-0.5 hover:bg-slate-100 disabled:opacity-30"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <span className="tabular-nums">
+                {activePageIndex + 1}/{pageCount}
+              </span>
+              <button
+                type="button"
+                disabled={activePageIndex >= pageCount - 1}
+                onClick={() => onStepPage(1)}
+                className="rounded-full p-0.5 hover:bg-slate-100 disabled:opacity-30"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={onToggleFullscreen}
+            className="ml-1 inline-flex items-center gap-1 rounded-full bg-[#1E3A5F] px-2.5 py-1 text-[11px] text-white hover:bg-[#162C49]"
+          >
+            <Minimize2 className="h-3 w-3" />
+            退出全螢幕
+          </button>
+        </div>
+      )}
+
+      {/* 浮動快速換頁膠囊（左下角，與右下角縮放膠囊對稱，單手一撳切換頁碼） */}
+      {pageCount > 1 && (
+        <div className="absolute bottom-24 left-3 z-25 flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/88 px-1.5 py-1 text-xs font-bold text-[#1E3A5F] shadow-lg backdrop-blur-xl sm:bottom-20">
+          <button
+            type="button"
+            disabled={activePageIndex <= 0}
+            onClick={() => onStepPage(-1)}
+            title="上一頁"
+            className="rounded-full p-1.5 transition hover:bg-slate-200/70 disabled:opacity-30"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <span className="px-1.5 text-[11px] font-extrabold tabular-nums">
+            P.{activePageIndex + 1}/{pageCount}
+          </span>
+          <button
+            type="button"
+            disabled={activePageIndex >= pageCount - 1}
+            onClick={() => onStepPage(1)}
+            title="下一頁"
+            className="rounded-full p-1.5 transition hover:bg-slate-200/70 disabled:opacity-30"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {prevStu && nextStu && (
+        <>
+          <button
+            type="button"
+            onPointerDown={() => handleStudentBtnDown('left')}
+            onPointerUp={clearLongPress}
+            onPointerLeave={clearLongPress}
+            onPointerCancel={clearLongPress}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              clearLongPress();
+              setPickerSide('left');
+            }}
+            onClick={() => handleStudentBtnClick(-1)}
+            title={`短按：上一位（${prevStu.studentNo ?? ''} ${prevStu.displayName}）｜長按開啟全班名單`}
+            className="absolute top-1/2 left-2 z-25 flex -translate-y-1/2 select-none flex-col items-center gap-0.5 rounded-2xl border border-slate-200/80 bg-white/86 px-2 py-3 text-[#1E3A5F] shadow-lg backdrop-blur-xl transition hover:bg-white active:scale-95 sm:left-3 sm:px-2.5"
+          >
+            <ChevronLeft className="h-5 w-5" />
+            <span className="max-w-12 truncate text-[10px] font-bold">
+              {anonymousMode ? '上一位' : prevStu.displayName}
+            </span>
+          </button>
+          <button
+            type="button"
+            onPointerDown={() => handleStudentBtnDown('right')}
+            onPointerUp={clearLongPress}
+            onPointerLeave={clearLongPress}
+            onPointerCancel={clearLongPress}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              clearLongPress();
+              setPickerSide('right');
+            }}
+            onClick={() => handleStudentBtnClick(1)}
+            title={`短按：下一位（${nextStu.studentNo ?? ''} ${nextStu.displayName}）｜長按開啟全班名單`}
+            className="absolute top-1/2 right-2 z-25 flex -translate-y-1/2 select-none flex-col items-center gap-0.5 rounded-2xl border border-slate-200/80 bg-white/86 px-2 py-3 text-[#1E3A5F] shadow-lg backdrop-blur-xl transition hover:bg-white active:scale-95 sm:right-3 sm:px-2.5"
+          >
+            <ChevronRight className="h-5 w-5" />
+            <span className="max-w-12 truncate text-[10px] font-bold">
+              {anonymousMode ? '下一位' : nextStu.displayName}
+            </span>
+          </button>
+        </>
+      )}
+
+      {/* 長按左右學生名字彈出：全班學生快速跳轉名單 */}
+      {pickerSide && (
+        <div
+          className="absolute inset-0 z-35 bg-[#1C2430]/20 backdrop-blur-[1px]"
+          onClick={() => setPickerSide(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className={`absolute top-1/2 flex max-h-[70%] w-60 -translate-y-1/2 flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white/98 shadow-2xl ${
+              pickerSide === 'left' ? 'left-3' : 'right-3'
+            }`}
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 bg-[#FCF9F1] px-3.5 py-2.5">
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#1E3A5F]">
+                <Users className="h-3.5 w-3.5" />
+                全班學生（{students.length} 人）
+              </span>
+              <button
+                type="button"
+                onClick={() => setPickerSide(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-2">
+              {students.map((stu, idx) => {
+                const isCurrent = stu.id === activeStudent?.id;
+                return (
+                  <button
+                    key={stu.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectStudent(stu.id);
+                      setPickerSide(null);
+                    }}
+                    className={`mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold transition last:mb-0 ${
+                      isCurrent
+                        ? 'bg-[#1E3A5F] text-white shadow-xs'
+                        : 'text-[#1C2430] hover:bg-[#E8EEF5]'
+                    }`}
+                  >
+                    <span className="truncate">
+                      {anonymousMode
+                        ? `匿名學生 #${idx + 1}`
+                        : `${stu.studentNo ? `${stu.studentNo} ` : ''}${stu.displayName}`}
+                    </span>
+                    {stu.needHelp && (
+                      <span
+                        className={`ml-1.5 shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                          isCurrent
+                            ? 'bg-amber-400 text-[#1C2430]'
+                            : 'bg-[#FEF6E7] text-[#9A5B13]'
+                        }`}
+                      >
+                        求助
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

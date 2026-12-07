@@ -6,3 +6,4 @@ export * from './filters';
 export * from './scoreCalculator';
 export * from './classReport';
 export * from './markingScheme';
+export * from './qrEncoder';

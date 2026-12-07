@@ -1,0 +1,247 @@
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  FolderOpen,
+  LayoutGrid,
+  Link2,
+  Maximize2,
+  Minimize2,
+  PenTool,
+  QrCode,
+} from 'lucide-react';
+import type { Lesson, LessonDocument } from '@/core';
+
+export type PrepSubMode = 'teach' | 'zones' | 'pages';
+
+export interface PrepTopBarProps {
+  lesson: Lesson;
+  documents: LessonDocument[];
+  activeDocId: string | null;
+  subMode: PrepSubMode;
+  activePageIndex: number;
+  pageCount: number;
+  isFullscreen: boolean;
+  onBack: () => void;
+  onCopyLink: () => void;
+  onOpenQrCode?: () => void;
+  onSwitchToGrading: () => void;
+  onSelectDoc: (docId: string) => void;
+  onChangeSubMode: (mode: PrepSubMode) => void;
+  onOpenFilesModal: () => void;
+  onStepPage: (delta: -1 | 1) => void;
+  onOpenPageGrid: () => void;
+  onToggleFullscreen: () => void;
+}
+
+/**
+ * 備課頂欄（還原雛形極佳的清爽 3 子模式：✏️ 母版解題 ｜ 🔲 框選答題區 ｜ 📑 頁面整理）
+ * 並把「真全螢幕」與「精簡換頁」放在順手位置，iPad 橫直屏皆不擁擠。
+ */
+export function PrepTopBar({
+  lesson,
+  documents,
+  activeDocId,
+  subMode,
+  activePageIndex,
+  pageCount,
+  isFullscreen,
+  onBack,
+  onCopyLink,
+  onOpenQrCode,
+  onSwitchToGrading,
+  onSelectDoc,
+  onChangeSubMode,
+  onOpenFilesModal,
+  onStepPage,
+  onOpenPageGrid,
+  onToggleFullscreen,
+}: PrepTopBarProps) {
+  if (isFullscreen) {
+    return (
+      <div className="fixed top-3 right-3 z-40 flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/88 px-3 py-1.5 text-xs font-bold text-[#1E3A5F] shadow-xl backdrop-blur-xl">
+        {pageCount > 1 && (
+          <>
+            <button
+              type="button"
+              disabled={activePageIndex <= 0}
+              onClick={() => onStepPage(-1)}
+              className="rounded-full p-1 hover:bg-slate-100 disabled:opacity-30"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <span className="tabular-nums">
+              {activePageIndex + 1}/{pageCount}
+            </span>
+            <button
+              type="button"
+              disabled={activePageIndex >= pageCount - 1}
+              onClick={() => onStepPage(1)}
+              className="rounded-full p-1 hover:bg-slate-100 disabled:opacity-30"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+            <div className="mx-0.5 h-3.5 w-px bg-slate-200" />
+          </>
+        )}
+        <button
+          type="button"
+          onClick={onToggleFullscreen}
+          className="inline-flex items-center gap-1 rounded-full bg-[#1E3A5F] px-2.5 py-1 text-[11px] text-white hover:bg-[#162C49]"
+        >
+          <Minimize2 className="h-3 w-3" />
+          退出全螢幕
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="z-20 border-b border-slate-200 bg-white/95 backdrop-blur-md">
+      {/* 第 1 行：功課標題、功課管理、切換批改、真全螢幕 */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 sm:px-5">
+        <div className="flex min-w-0 items-center gap-2">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            總表
+          </button>
+          <h1 className="truncate text-sm font-extrabold text-[#1E3A5F]">{lesson.title}</h1>
+          <button
+            type="button"
+            onClick={onCopyLink}
+            title="點擊複製學生入座連結"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#E8EEF5] px-2 py-0.5 font-mono text-xs font-extrabold text-[#1E3A5F] hover:bg-[#DCE6F2]"
+          >
+            {lesson.workCode}
+            <Link2 className="h-3 w-3" />
+          </button>
+          {onOpenQrCode && (
+            <button
+              type="button"
+              onClick={onOpenQrCode}
+              title="顯示學生掃碼入座 QR Code"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#1E3A5F]/25 bg-white px-2 py-0.5 text-xs font-bold text-[#1E3A5F] hover:bg-[#E8EEF5]"
+            >
+              <QrCode className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">QR Code</span>
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenFilesModal}
+            className="inline-flex items-center gap-1 rounded-xl border border-[#1E3A5F]/25 bg-[#E8EEF5] px-3 py-1.5 text-xs font-bold text-[#1E3A5F] hover:bg-[#DCE6F2]"
+          >
+            <FolderOpen className="h-3.5 w-3.5" />
+            文件管理
+          </button>
+          <button
+            type="button"
+            onClick={onSwitchToGrading}
+            className="inline-flex items-center gap-1 rounded-xl bg-[#D9381E] px-3 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-[#B82D16]"
+          >
+            <PenTool className="h-3.5 w-3.5" />
+            批改工作台
+          </button>
+          <button
+            type="button"
+            onClick={onToggleFullscreen}
+            title="進入真全螢幕書寫"
+            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E3A5F] hover:bg-[#E8EEF5]"
+          >
+            <Maximize2 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">全螢幕</span>
+          </button>
+        </div>
+      </div>
+
+      {/* 第 2 行：文件分頁 ＋ 3 個清爽子模式 ＋ 精簡頁碼（還原雛形順手佈局） */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {documents.map((doc) => {
+            const active = activeDocId === doc.id;
+            return (
+              <button
+                key={doc.id}
+                type="button"
+                onClick={() => onSelectDoc(doc.id)}
+                className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                  active
+                    ? 'bg-[#1E3A5F] text-white shadow-2xs'
+                    : 'bg-[#F2F2F7] text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {doc.title}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 3 大備課子模式：母版解題（全寬無遮擋）/ 框選答題區 / 頁面整理 */}
+        <div className="flex items-center rounded-xl border border-slate-200 bg-[#F2F2F7] p-1">
+          {(
+            [
+              { id: 'teach', label: '✏️ 母版解題' },
+              { id: 'zones', label: '🔲 框選答題區' },
+              { id: 'pages', label: '📑 頁面整理' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onChangeSubMode(item.id)}
+              className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
+                subMode === item.id
+                  ? 'bg-white text-[#1E3A5F] shadow-xs'
+                  : 'text-slate-600 hover:text-[#1E3A5F]'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        {/* 精簡分頁切換 + 總覽 */}
+        <div className="flex items-center gap-1">
+          {pageCount > 0 && (
+            <>
+              <button
+                type="button"
+                disabled={activePageIndex <= 0}
+                onClick={() => onStepPage(-1)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F2F2F7] text-slate-700 hover:bg-slate-200 disabled:opacity-30"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="px-1.5 text-xs font-bold tabular-nums text-[#1E3A5F]">
+                第 {activePageIndex + 1} / {pageCount} 頁
+              </span>
+              <button
+                type="button"
+                disabled={activePageIndex >= pageCount - 1}
+                onClick={() => onStepPage(1)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F2F2F7] text-slate-700 hover:bg-slate-200 disabled:opacity-30"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={onOpenPageGrid}
+            className="ml-1 inline-flex items-center gap-1 rounded-lg bg-[#1E3A5F] px-2.5 py-1.5 text-xs font-bold text-white hover:bg-[#162C49]"
+          >
+            <LayoutGrid className="h-3.5 w-3.5" />
+            總覽
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

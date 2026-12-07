@@ -1,15 +1,30 @@
-import { useTeacherStore } from '@/store/useTeacherStore';
-import { TeacherDashboard } from '@/ui/dashboard/TeacherDashboard';
-import { ToastBanner } from '@/ui/shared/ToastBanner';
-import { MasterWorkspace } from '@/ui/teacher/MasterWorkspace';
+import { ToastBanner } from '@/components/ToastBanner';
+import { DashboardPage } from '@/pages/DashboardPage';
+import { GradingPage } from '@/pages/GradingPage';
+import { PrepPage } from '@/pages/PrepPage';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
 export function App() {
-  const view = useTeacherStore((s) => s.view);
+  const view = useWorkspaceStore((s) => s.view);
+  const toast = useWorkspaceStore((s) => s.toast);
+  const clearToast = useWorkspaceStore((s) => s.clearToast);
 
   return (
     <>
-      {view === 'master' ? <MasterWorkspace /> : <TeacherDashboard />}
-      <ToastBanner />
+      {view === 'grading' ? (
+        <GradingPage />
+      ) : view === 'prep' ? (
+        <PrepPage />
+      ) : (
+        <DashboardPage />
+      )}
+      {toast && (
+        <ToastBanner
+          message={toast.message}
+          tone={toast.tone}
+          onClose={clearToast}
+        />
+      )}
     </>
   );
 }

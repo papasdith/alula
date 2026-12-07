@@ -15,6 +15,10 @@ export type ScoreSource = 'numeric' | 'sticker' | 'manual_total' | 'none';
 export interface ZoneScoreResult {
   zone: AnswerZone;
   score: number | null;
+  /** 僅來自數字輸入框的基準分數（不含貼紙） */
+  numericBase: number | null;
+  /** 落於該答題區內的分數貼紙加總 */
+  stickerSum: number;
   maxScore: number;
   source: Exclude<ScoreSource, 'manual_total'>;
   zoneThumbUrl: string | null;
@@ -25,9 +29,9 @@ export interface DocumentScoreSummary {
   earnedScore: number | null;
   maxScore: number;
   zoneScores: ZoneScoreResult[];
-  /** 該文件內所有書籤 Tag 統計（僅 category === 'tag'） */
+  /** 落於答題區以外（紙張空白／邊緣）的分數貼紙加總 */
+  unzonedStickerScore: number;
   bookmarkTagCounts: Record<string, number>;
-  /** 該文件內書籤 Tag 清單（供 Excel 個別文件明細頁使用） */
   bookmarkTagLabels: string[];
 }
 
@@ -39,19 +43,14 @@ export interface StudentLessonScoreSummary {
   hasScore: boolean;
   hasAttempted: boolean;
   documentSummaries: DocumentScoreSummary[];
-  /** 全功課書籤 Tag 統計（供 Excel 全班總覽頁使用） */
   totalBookmarkTagCounts: Record<string, number>;
 }
 
-// ---------------------------------------------------------------------------
-// 單題（AnswerZone）分數計算
-// ---------------------------------------------------------------------------
-
 /**
  * 計算單一 AnswerZone 的分數：
- * 1. 優先採用老師直接輸入的數字分數（ScoreRecord.numericScore）
- * 2. 若無數字輸入，回退加總落在該 AnswerZone 內部的分數貼紙（category === 'score'）
- * 3. 兩者皆無時回傳 null（未計分）
+ * - 無手動數字分時：直接加總落於答題區內的全部正負分數貼紙（最低為 0）
+ * - 有手動數字分（評分卡或答題框輸入）時：以該數字分為基準，加上「之後才蓋印」的分數貼紙，
+ *   確保永遠不會因先貼貼紙再改數字、之後清空貼紙而出現負分異常（例如 -60 分）
  */
 export function calculateZoneScore(
   zone: AnswerZone,
@@ -59,36 +58,50 @@ export function calculateZoneScore(
   pageStickers: readonly StickerItem[],
 ): ZoneScoreResult {
   const thumbUrl = scoreRecord?.zoneThumbUrl ?? null;
-
-  if (
-    scoreRecord &&
+  const hasNumeric =
+    scoreRecord !== undefined &&
     scoreRecord.numericScore !== null &&
-    Number.isFinite(scoreRecord.numericScore)
-  ) {
+    Number.isFinite(scoreRecord.numericScore) &&
+    scoreRecord.numericScore >= 0;
+  const numericBase = hasNumeric ? (scoreRecord.numericScore as number) : null;
+  const numericUpdatedAtMs =
+    hasNumeric && scoreRecord?.updatedAt ? Date.parse(scoreRecord.updatedAt) || 0 : 0;
+
+  let allStickerSum = 0;
+  let postNumericStickerSum = 0;
+  let hasAnySticker = false;
+
+  for (let i = 0; i < pageStickers.length; i++) {
+    const st = pageStickers[i];
+    if (st.category !== 'score' || typeof st.points !== 'number') continue;
+    if (hitTestRect(zone, { x: st.x, y: st.y })) {
+      allStickerSum += st.points;
+      hasAnySticker = true;
+      if (hasNumeric && st.createdAt >= numericUpdatedAtMs) {
+        postNumericStickerSum += st.points;
+      }
+    }
+  }
+
+  if (hasNumeric) {
+    const combined = Math.max(0, Math.round(((numericBase as number) + postNumericStickerSum) * 100) / 100);
     return {
       zone,
-      score: scoreRecord.numericScore,
+      score: combined,
+      numericBase,
+      stickerSum: postNumericStickerSum,
       maxScore: zone.maxScore,
       source: 'numeric',
       zoneThumbUrl: thumbUrl,
     };
   }
 
-  let stickerSum = 0;
-  let hasScoreSticker = false;
-  for (let i = 0; i < pageStickers.length; i++) {
-    const st = pageStickers[i];
-    if (st.category !== 'score' || typeof st.points !== 'number') continue;
-    if (hitTestRect(zone, { x: st.x, y: st.y })) {
-      stickerSum += st.points;
-      hasScoreSticker = true;
-    }
-  }
-
-  if (hasScoreSticker) {
+  if (hasAnySticker) {
     return {
       zone,
-      score: stickerSum,
+      score: Math.max(0, Math.round(allStickerSum * 100) / 100),
+      numericBase: null,
+      stickerSum: allStickerSum,
       maxScore: zone.maxScore,
       source: 'sticker',
       zoneThumbUrl: thumbUrl,
@@ -98,15 +111,13 @@ export function calculateZoneScore(
   return {
     zone,
     score: null,
+    numericBase: null,
+    stickerSum: 0,
     maxScore: zone.maxScore,
     source: 'none',
     zoneThumbUrl: thumbUrl,
   };
 }
-
-// ---------------------------------------------------------------------------
-// 單份文件（Document）小計與書籤統計
-// ---------------------------------------------------------------------------
 
 export function calculateDocumentScore(params: {
   document: LessonDocument;
@@ -153,28 +164,31 @@ export function calculateDocumentScore(params: {
     }
   }
 
+  // 統計整份文件貼紙，並把「落在答題區以外」的分數貼紙也計入總分，絕不遺漏
   const allDocStickers: StickerItem[] = [];
+  let unzonedStickerScore = 0;
+  let hasUnzonedScoreSticker = false;
+
   for (const page of docPages) {
     const data = pageDataByPageId.get(page.id);
-    if (data) {
-      allDocStickers.push(...data.stickers);
+    if (!data) continue;
+    allDocStickers.push(...data.stickers);
+
+    const zonesOnPage = docZones.filter((z) => z.pageId === page.id);
+    for (const st of data.stickers) {
+      if (st.category !== 'score' || typeof st.points !== 'number') continue;
+      const insideAnyZone = zonesOnPage.some((z) => hitTestRect(z, { x: st.x, y: st.y }));
+      if (!insideAnyZone) {
+        unzonedStickerScore += st.points;
+        hasUnzonedScoreSticker = true;
+      }
     }
   }
 
-  let earnedScore: number | null = anyZoneScored ? zoneSum : null;
-  if (docZones.length === 0) {
-    let fallbackSum = 0;
-    let foundScoreSticker = false;
-    for (const st of allDocStickers) {
-      if (st.category === 'score' && typeof st.points === 'number') {
-        fallbackSum += st.points;
-        foundScoreSticker = true;
-      }
-    }
-    if (foundScoreSticker) {
-      earnedScore = fallbackSum;
-    }
-  }
+  const earnedScore: number | null =
+    anyZoneScored || hasUnzonedScoreSticker
+      ? Math.max(0, Math.round((zoneSum + unzonedStickerScore) * 100) / 100)
+      : null;
 
   const bookmarkTagCounts = countBookmarkTagsByLabel(allDocStickers);
   return {
@@ -182,14 +196,11 @@ export function calculateDocumentScore(params: {
     earnedScore,
     maxScore,
     zoneScores,
+    unzonedStickerScore,
     bookmarkTagCounts,
     bookmarkTagLabels: Object.keys(bookmarkTagCounts),
   };
 }
-
-// ---------------------------------------------------------------------------
-// 單一學生全功課總分計算與徽章格式化
-// ---------------------------------------------------------------------------
 
 export function calculateStudentLessonScore(params: {
   student: StudentDoc;
@@ -261,7 +272,7 @@ export function calculateStudentLessonScore(params: {
     totalScore = student.manualTotalScore as number;
     source = 'manual_total';
   } else if (anyDocScored) {
-    totalScore = earnedSum;
+    totalScore = Math.round(earnedSum * 100) / 100;
     source = anyNumericSource ? 'numeric' : 'sticker';
   }
 
@@ -277,7 +288,6 @@ export function calculateStudentLessonScore(params: {
   };
 }
 
-/** 格式化綠色分數徽章文字（例如 `12 / 15` 或 `6 分`） */
 export function formatScoreBadge(
   earned: number | null,
   maxScore: number,

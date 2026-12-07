@@ -25,5 +25,15 @@
       "@/*": ["src/*"]
     }
   },
-  "include": ["src"]
+  "include": [
+    "src/main.tsx",
+    "src/App.tsx",
+    "src/vite-env.d.ts",
+    "src/core",
+    "src/canvas",
+    "src/store/useToolStore.ts",
+    "src/store/useWorkspaceStore.ts",
+    "src/components",
+    "src/pages"
+  ]
 }

@@ -1,0 +1,827 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  calculateStudentLessonScore,
+  clamp01,
+  createCommand,
+  type AnswerZone,
+  type CustomCommentSticker,
+  type StickerItem,
+  type Stroke,
+  type TextBox,
+  type ZoneScoreResult,
+} from '@/core';
+import { lessonRepo, studentRepo } from '@/core/storage';
+import { WorksheetBoard } from '@/canvas/WorksheetBoard';
+import { FloatingToolDock } from '@/components/FloatingToolDock';
+import { MarkingSchemeCard } from '@/components/MarkingSchemeCard';
+import { MarkingSchemeFullscreenModal } from '@/components/MarkingSchemeFullscreenModal';
+import { PageGridModal } from '@/components/PageGridModal';
+import { StudentSwitcherBar, WorksheetPaneOverlays } from '@/components/StudentSwitcherBar';
+import { useToolStore } from '@/store/useToolStore';
+import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+import {
+  runScopedRedo,
+  runScopedUndo,
+  syncHistoryUi,
+  useCanvasKeyboardShortcuts,
+  workspaceHistory,
+} from './useHistoryActions';
+import { useRealFullscreen } from './useRealFullscreen';
+
+/**
+ * Phase 3 單人批改工作台（GradingPage）：
+ * - 結合雛形極佳的單人批改體驗（Sticky 分數欄、匿名投屏、左右顯示姓名浮動換人掣）
+ * - 加入真佈局縮放（50%–300%）、iPad 雙指捏合／防誤觸、真全螢幕與點擊答題區一鍵給分
+ */
+export function GradingPage() {
+  const lesson = useWorkspaceStore((s) => s.activeLesson);
+  const documents = useWorkspaceStore((s) => s.documents);
+  const pages = useWorkspaceStore((s) => s.pages);
+  const zones = useWorkspaceStore((s) => s.zones);
+  const students = useWorkspaceStore((s) => s.students);
+  const studentPageData = useWorkspaceStore((s) => s.studentPageData);
+  const scoreRecords = useWorkspaceStore((s) => s.scoreRecords);
+
+  const activeDocId = useWorkspaceStore((s) => s.activeDocId);
+  const activePageId = useWorkspaceStore((s) => s.activePageId);
+  const activeStudentId = useWorkspaceStore((s) => s.activeStudentId);
+  const viewingSchemeZoneId = useWorkspaceStore((s) => s.viewingSchemeZoneId);
+  const zoom = useWorkspaceStore((s) => s.zoom);
+  const isPageGridOpen = useWorkspaceStore((s) => s.isPageGridOpen);
+
+  const [anonymousMode, setAnonymousMode] = useState(false);
+  const [airplaySchemeZoneId, setAirplaySchemeZoneId] = useState<string | null>(null);
+  const [schemeDockSide, setSchemeDockSide] = useState<'right' | 'left'>('right');
+  const [schemeLayoutMode, setSchemeLayoutMode] = useState<'floating' | 'split'>('floating');
+  const [schemeMinimized, setSchemeMinimized] = useState(false);
+  const { isFullscreen, toggleFullscreen } = useRealFullscreen();
+
+  const store = useWorkspaceStore();
+  const tool = useToolStore();
+
+  const activeStudent = useMemo(
+    () => students.find((s) => s.id === activeStudentId) ?? students[0] ?? null,
+    [students, activeStudentId],
+  );
+
+  const activeDoc = useMemo(
+    () => documents.find((d) => d.id === activeDocId) ?? documents[0] ?? null,
+    [documents, activeDocId],
+  );
+
+  const docPages = useMemo(
+    () =>
+      activeDoc
+        ? pages.filter((p) => p.documentId === activeDoc.id).sort((a, b) => a.sortOrder - b.sortOrder)
+        : [],
+    [pages, activeDoc],
+  );
+  const activePageIndex = Math.max(0, docPages.findIndex((p) => p.id === activePageId));
+  const activePage = docPages[activePageIndex] ?? null;
+
+  const pageZones = useMemo(
+    () =>
+      activePage
+        ? zones.filter((z) => z.pageId === activePage.id).sort((a, b) => a.sortOrder - b.sortOrder)
+        : [],
+    [zones, activePage],
+  );
+
+  const currentPageData = useMemo(() => {
+    if (!activeStudent || !activePage) return null;
+    return (
+      studentPageData.find(
+        (pd) => pd.studentDocId === activeStudent.id && pd.pageId === activePage.id,
+      ) ?? null
+    );
+  }, [studentPageData, activeStudent, activePage]);
+
+  const studentScoreSummary = useMemo(() => {
+    if (!activeStudent) return null;
+    return calculateStudentLessonScore({
+      student: activeStudent,
+      documents,
+      pages,
+      zones,
+      scoreRecords,
+      pageDataList: studentPageData,
+    });
+  }, [activeStudent, documents, pages, zones, scoreRecords, studentPageData]);
+
+  const zoneResultMap = useMemo(() => {
+    const map = new Map<string, ZoneScoreResult>();
+    if (!studentScoreSummary) return map;
+    for (const docSum of studentScoreSummary.documentSummaries) {
+      for (const zs of docSum.zoneScores) {
+        map.set(zs.zone.id, zs);
+      }
+    }
+    return map;
+  }, [studentScoreSummary]);
+
+  const zoneScoreMap = useMemo(() => {
+    const map = new Map<string, number | null>();
+    zoneResultMap.forEach((zs, id) => map.set(id, zs.score));
+    return map;
+  }, [zoneResultMap]);
+
+  const viewingSchemeZone = useMemo(
+    () => zones.find((z) => z.id === viewingSchemeZoneId) ?? null,
+    [zones, viewingSchemeZoneId],
+  );
+
+  const scopeKey = `${lesson?.id ?? 'none'}:${activeStudent?.id ?? 'none'}:${activePage?.id ?? 'none'}:grading`;
+  useCanvasKeyboardShortcuts(scopeKey);
+
+  // 電腦鍵盤 ← / → 快速切換上／下一位學生（避開輸入框與中文組字）
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (students.length <= 1 || !activeStudent) return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        const idx = students.findIndex((s) => s.id === activeStudent.id);
+        const delta = e.key === 'ArrowRight' ? 1 : -1;
+        const nextIdx = (idx + delta + students.length) % students.length;
+        store.setActiveStudentId(students[nextIdx].id);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [students, activeStudent, store]);
+
+  if (!lesson || !activeStudent) return null;
+
+  const feedbackStrokes = currentPageData?.feedbackStrokes ?? [];
+  const feedbackTexts = currentPageData?.feedbackTexts ?? [];
+  const stickers = currentPageData?.stickers ?? [];
+
+  const applyFeedbackLocally = (
+    studentDocId: string,
+    pageId: string,
+    nextStrokes: Stroke[],
+    nextTexts: TextBox[],
+    nextStickers: StickerItem[],
+  ) => {
+    useWorkspaceStore.setState((s) => {
+      const idx = s.studentPageData.findIndex(
+        (pd) => pd.studentDocId === studentDocId && pd.pageId === pageId,
+      );
+      if (idx >= 0) {
+        const updated = [...s.studentPageData];
+        updated[idx] = {
+          ...updated[idx],
+          feedbackStrokes: nextStrokes,
+          feedbackTexts: nextTexts,
+          stickers: nextStickers,
+          updatedAt: new Date().toISOString(),
+        };
+        return { studentPageData: updated };
+      }
+      return {
+        studentPageData: [
+          ...s.studentPageData,
+          {
+            id: `spd_${studentDocId}_${pageId}`,
+            studentDocId,
+            pageId,
+            studentStrokes: [],
+            studentTexts: [],
+            feedbackStrokes: nextStrokes,
+            feedbackTexts: nextTexts,
+            stickers: nextStickers,
+            pageThumbUrl: null,
+            updatedAt: new Date().toISOString(),
+          },
+        ],
+      };
+    });
+
+    void studentRepo.saveFeedbackLayer({
+      studentDocId,
+      pageId,
+      feedbackStrokes: nextStrokes,
+      feedbackTexts: nextTexts,
+      stickers: nextStickers,
+    });
+  };
+
+  const handleCommitStrokes = (
+    prev: Stroke[],
+    next: Stroke[],
+    kind: 'stroke:add' | 'stroke:erase',
+    label: string,
+  ) => {
+    if (!activePage) return;
+    const stuId = activeStudent.id;
+    const pageId = activePage.id;
+    const textsSnap = feedbackTexts;
+    const stickersSnap = stickers;
+    workspaceHistory.getStack(scopeKey).push(
+      createCommand({
+        kind,
+        label,
+        scopeKey,
+        execute: () => applyFeedbackLocally(stuId, pageId, next, textsSnap, stickersSnap),
+        undo: () => applyFeedbackLocally(stuId, pageId, prev, textsSnap, stickersSnap),
+      }),
+    );
+    syncHistoryUi(scopeKey);
+  };
+
+  const handleCommitTexts = (
+    prev: TextBox[],
+    next: TextBox[],
+    kind: 'text:add' | 'text:move' | 'text:resize' | 'text:update' | 'text:delete',
+    label: string,
+  ) => {
+    if (!activePage) return;
+    const stuId = activeStudent.id;
+    const pageId = activePage.id;
+    const strokesSnap = feedbackStrokes;
+    const stickersSnap = stickers;
+    workspaceHistory.getStack(scopeKey).push(
+      createCommand({
+        kind,
+        label,
+        scopeKey,
+        execute: () => applyFeedbackLocally(stuId, pageId, strokesSnap, next, stickersSnap),
+        undo: () => applyFeedbackLocally(stuId, pageId, strokesSnap, prev, stickersSnap),
+      }),
+    );
+    syncHistoryUi(scopeKey);
+  };
+
+  const clearManualTotalIfNeeded = () => {
+    if (activeStudent.manualTotalScore !== null && activeStudent.manualTotalScore !== undefined) {
+      void studentRepo.saveManualTotalScore(activeStudent.id, null);
+      useWorkspaceStore.setState((s) => ({
+        students: s.students.map((stu) =>
+          stu.id === activeStudent.id ? { ...stu, manualTotalScore: null } : stu,
+        ),
+      }));
+    }
+  };
+
+  const handleCommitStickers = (
+    prev: StickerItem[],
+    next: StickerItem[],
+    kind: 'sticker:add' | 'sticker:move' | 'sticker:delete',
+    label: string,
+  ) => {
+    if (!activePage) return;
+    const scoreSig = (list: StickerItem[]) =>
+      list
+        .filter((s) => s.category === 'score')
+        .map((s) => `${s.id}:${s.points ?? 0}:${s.x.toFixed(3)}:${s.y.toFixed(3)}`)
+        .join('|');
+    if (scoreSig(prev) !== scoreSig(next)) {
+      clearManualTotalIfNeeded();
+    }
+
+    const stuId = activeStudent.id;
+    const pageId = activePage.id;
+    const strokesSnap = feedbackStrokes;
+    const textsSnap = feedbackTexts;
+    workspaceHistory.getStack(scopeKey).push(
+      createCommand({
+        kind,
+        label,
+        scopeKey,
+        execute: () => applyFeedbackLocally(stuId, pageId, strokesSnap, textsSnap, next),
+        undo: () => applyFeedbackLocally(stuId, pageId, strokesSnap, textsSnap, prev),
+      }),
+    );
+    syncHistoryUi(scopeKey);
+  };
+
+  /** 選取模式框選多物件時，一次批次刪除（單步 Undo 可全數還原） */
+  const handleBatchDeleteItems = (payload: {
+    strokeIds: string[];
+    textIds: string[];
+    stickerIds: string[];
+  }) => {
+    if (!activePage) return;
+    const strokeSet = new Set(payload.strokeIds);
+    const textSet = new Set(payload.textIds);
+    const stickerSet = new Set(payload.stickerIds);
+    const nextStrokes = feedbackStrokes.filter((s) => !strokeSet.has(s.id));
+    const nextTexts = feedbackTexts.filter((t) => !textSet.has(t.id));
+    const nextStickers = stickers.filter((st) => !stickerSet.has(st.id));
+    const total = payload.strokeIds.length + payload.textIds.length + payload.stickerIds.length;
+    if (total === 0) return;
+
+    if (stickers.some((st) => stickerSet.has(st.id) && st.category === 'score')) {
+      clearManualTotalIfNeeded();
+    }
+
+    const stuId = activeStudent.id;
+    const pageId = activePage.id;
+    const prevStrokes = feedbackStrokes;
+    const prevTexts = feedbackTexts;
+    const prevStickers = stickers;
+    workspaceHistory.getStack(scopeKey).push(
+      createCommand({
+        kind: 'batch',
+        label: `批次刪除 ${total} 個物件`,
+        scopeKey,
+        execute: () => applyFeedbackLocally(stuId, pageId, nextStrokes, nextTexts, nextStickers),
+        undo: () => applyFeedbackLocally(stuId, pageId, prevStrokes, prevTexts, prevStickers),
+      }),
+    );
+    syncHistoryUi(scopeKey);
+    store.showToast(`已刪除 ${total} 個選取物件（可按復原還原）`, 'info');
+  };
+
+  /** 一鍵清空目前頁面全部批改筆跡、文字與貼紙（可按復原一鍵救回） */
+  const handleClearPage = () => {
+    if (!activePage) return;
+    if (feedbackStrokes.length === 0 && feedbackTexts.length === 0 && stickers.length === 0) return;
+    if (stickers.some((st) => st.category === 'score')) {
+      clearManualTotalIfNeeded();
+    }
+
+    const stuId = activeStudent.id;
+    const pageId = activePage.id;
+    const prevStrokes = feedbackStrokes;
+    const prevTexts = feedbackTexts;
+    const prevStickers = stickers;
+    workspaceHistory.getStack(scopeKey).push(
+      createCommand({
+        kind: 'batch',
+        label: '清空本頁批改',
+        scopeKey,
+        execute: () => applyFeedbackLocally(stuId, pageId, [], [], []),
+        undo: () => applyFeedbackLocally(stuId, pageId, prevStrokes, prevTexts, prevStickers),
+      }),
+    );
+    syncHistoryUi(scopeKey);
+    store.showToast('已清空本頁所有批改（可按復原還原）', 'info');
+  };
+
+  const handleZoneScoreChange = async (zoneId: string, targetScore: number | null) => {
+    clearManualTotalIfNeeded();
+    // 永遠只儲存非負數分數（>= 0），避免先貼貼紙再清頁引發負分異常
+    const numericScore =
+      targetScore === null ? null : Math.max(0, Math.round(targetScore * 100) / 100);
+
+    const saved = await studentRepo.saveZoneNumericScore({
+      studentDocId: activeStudent.id,
+      zoneId,
+      numericScore,
+    });
+    useWorkspaceStore.setState((s) => {
+      const exists = s.scoreRecords.some(
+        (r) => r.studentDocId === saved.studentDocId && r.zoneId === saved.zoneId,
+      );
+      return {
+        scoreRecords: exists
+          ? s.scoreRecords.map((r) =>
+              r.studentDocId === saved.studentDocId && r.zoneId === saved.zoneId ? saved : r,
+            )
+          : [...s.scoreRecords, saved],
+      };
+    });
+  };
+
+  const handleManualTotalScoreChange = (score: number | null) => {
+    useWorkspaceStore.setState((s) => ({
+      students: s.students.map((stu) =>
+        stu.id === activeStudent.id ? { ...stu, manualTotalScore: score } : stu,
+      ),
+    }));
+    void studentRepo.saveManualTotalScore(activeStudent.id, score);
+  };
+
+  const handleClearHand = () => {
+    useWorkspaceStore.setState((s) => ({
+      students: s.students.map((stu) =>
+        stu.id === activeStudent.id ? { ...stu, needHelp: false } : stu,
+      ),
+    }));
+    void studentRepo.toggleStudentNeedHelp(activeStudent.id, false);
+    store.showToast(`已消除 ${activeStudent.displayName} 的舉手狀態`, 'success');
+  };
+
+  const customComments = lesson.customComments ?? [];
+  const customScoreStamps = lesson.customScoreStamps ?? [];
+  const customBookmarkTags = lesson.customBookmarkTags ?? [];
+
+  const handleAddCustomComment = async (text: string) => {
+    const nextComments = await lessonRepo.addCustomComment(lesson.id, text);
+    useWorkspaceStore.setState((s) => ({
+      activeLesson: s.activeLesson ? { ...s.activeLesson, customComments: nextComments } : null,
+    }));
+    store.showToast(`已新增全班共用評語／貼紙「${text.trim()}」`, 'success');
+  };
+
+  const handleRemoveCustomComment = async (commentId: string) => {
+    const nextComments = await lessonRepo.removeCustomComment(lesson.id, commentId);
+    useWorkspaceStore.setState((s) => ({
+      activeLesson: s.activeLesson ? { ...s.activeLesson, customComments: nextComments } : null,
+    }));
+    store.showToast('已從全班常用評語庫移除', 'info');
+  };
+
+  const handleAddCustomScoreStamp = async (label: string, points: number) => {
+    const next = await lessonRepo.addCustomScoreStamp(lesson.id, label, points);
+    useWorkspaceStore.setState((s) => ({
+      activeLesson: s.activeLesson ? { ...s.activeLesson, customScoreStamps: next } : null,
+    }));
+    const created = next.find((item) => item.label === label.trim());
+    if (created) tool.selectStamp(created.id);
+    store.showToast(`已新增自訂分數貼紙「${label}」`, 'success');
+  };
+
+  const handleRemoveCustomScoreStamp = async (stampId: string) => {
+    const next = await lessonRepo.removeCustomScoreStamp(lesson.id, stampId);
+    useWorkspaceStore.setState((s) => ({
+      activeLesson: s.activeLesson ? { ...s.activeLesson, customScoreStamps: next } : null,
+    }));
+  };
+
+  const handleAddCustomBookmarkTag = async (label: string) => {
+    const next = await lessonRepo.addCustomBookmarkTag(lesson.id, label);
+    useWorkspaceStore.setState((s) => ({
+      activeLesson: s.activeLesson ? { ...s.activeLesson, customBookmarkTags: next } : null,
+    }));
+    const created = next.find((item) => item.label === label.trim());
+    if (created) tool.selectStamp(created.id);
+    store.showToast(`已新增自訂書籤「${label}」`, 'success');
+  };
+
+  const handleRemoveCustomBookmarkTag = async (tagId: string) => {
+    const next = await lessonRepo.removeCustomBookmarkTag(lesson.id, tagId);
+    useWorkspaceStore.setState((s) => ({
+      activeLesson: s.activeLesson ? { ...s.activeLesson, customBookmarkTags: next } : null,
+    }));
+  };
+
+  /** 穩定將評語精準貼齊於指定答題區（zone.pageId）右下角，依文字行數動態向上堆疊不重疊 */
+  const insertCommentAtZoneBottomRight = (text: string, zone: AnswerZone, presetId: string) => {
+    const cleaned = text.trim();
+    if (!cleaned) return;
+
+    if (activePage?.id !== zone.pageId) {
+      const targetPage = pages.find((p) => p.id === zone.pageId);
+      if (targetPage && targetPage.documentId !== activeDoc?.id) {
+        store.setActiveDocId(targetPage.documentId);
+      }
+      store.setActivePageId(zone.pageId);
+    }
+
+    const stuId = activeStudent.id;
+    const pageId = zone.pageId;
+    const targetPageData =
+      studentPageData.find((pd) => pd.studentDocId === stuId && pd.pageId === pageId) ?? null;
+    const prevStrokes = targetPageData?.feedbackStrokes ?? [];
+    const prevTexts = targetPageData?.feedbackTexts ?? [];
+    const prevStickers = targetPageData?.stickers ?? [];
+
+    const existingInZone = prevStickers.filter(
+      (s) =>
+        s.category === 'comment' &&
+        s.x >= zone.x &&
+        s.x <= zone.x + zone.w &&
+        s.y >= zone.y &&
+        s.y <= zone.y + zone.h,
+    );
+
+    const estimateHeight = (label: string) => {
+      const lines = Math.max(1, Math.ceil(label.length / 13));
+      return lines * 0.023 + 0.026;
+    };
+
+    const marginRight = 0.015;
+    const marginBottom = 0.015;
+    const minTopY = zone.y + 0.065; // 避開答題框左上角分數標籤列
+    const baseRightX = clamp01(zone.x + zone.w - marginRight);
+    const baseBottomY = clamp01(zone.y + zone.h - marginBottom);
+
+    let col = 0;
+    let cursorY = baseBottomY;
+    for (const prev of existingInZone) {
+      const prevH = estimateHeight(prev.label);
+      cursorY -= prevH;
+      if (cursorY < minTopY) {
+        col += 1;
+        cursorY = baseBottomY - prevH;
+      }
+    }
+
+    const thisH = estimateHeight(cleaned);
+    if (cursorY - thisH < minTopY && existingInZone.length > 0) {
+      col += 1;
+      cursorY = baseBottomY;
+    }
+
+    const x = clamp01(Math.max(zone.x + 0.22, baseRightX - col * 0.28));
+    const y = clamp01(Math.max(minTopY, cursorY));
+
+    const item: StickerItem = {
+      id: `st_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      presetId,
+      category: 'comment',
+      label: cleaned,
+      x,
+      y,
+      anchor: 'bottom-right',
+      createdAt: Date.now(),
+    };
+    const nextStickers = [...prevStickers, item];
+    const targetScopeKey = `${lesson.id}:${stuId}:${pageId}:grading`;
+    workspaceHistory.getStack(targetScopeKey).push(
+      createCommand({
+        kind: 'sticker:add',
+        label: `於 ${zone.label} 右下角貼上評語「${cleaned}」`,
+        scopeKey: targetScopeKey,
+        execute: () => applyFeedbackLocally(stuId, pageId, prevStrokes, prevTexts, nextStickers),
+        undo: () => applyFeedbackLocally(stuId, pageId, prevStrokes, prevTexts, prevStickers),
+      }),
+    );
+    syncHistoryUi(targetScopeKey);
+    store.showToast(`已於 ${zone.label} 右下角貼上「${cleaned}」`, 'success');
+  };
+
+  /** 方式 A 專屬：在評分卡點擊共用評語／文字貼紙 -> 穩定貼於該題右下角 */
+  const handleInsertCommentAtZone = (comment: CustomCommentSticker, zone: AnswerZone) => {
+    insertCommentAtZoneBottomRight(comment.text, zone, comment.id);
+  };
+
+  /** 評分卡輸入新評語 -> 存入全班共用庫（同步至底部貼紙庫）並即時貼於該題右下角 */
+  const handleAddAndInsertCommentAtZone = async (text: string, zone: AnswerZone) => {
+    const cleaned = text.trim();
+    if (!cleaned) return;
+    const nextComments = await lessonRepo.addCustomComment(lesson.id, cleaned);
+    useWorkspaceStore.setState((s) => ({
+      activeLesson: s.activeLesson ? { ...s.activeLesson, customComments: nextComments } : null,
+    }));
+    const created = nextComments.find((c) => c.text === cleaned);
+    insertCommentAtZoneBottomRight(cleaned, zone, created?.id ?? `cmt_${Date.now()}`);
+  };
+
+  /** 專屬評語 TextBox -> 只貼於目前學生該題右下角，不存入全班共用庫 */
+  const handleInsertOneOffCommentAtZone = (text: string, zone: AnswerZone) => {
+    insertCommentAtZoneBottomRight(text, zone, 'oneoff_comment');
+  };
+
+  const stepStudent = (delta: -1 | 1) => {
+    if (students.length <= 1) return;
+    const idx = students.findIndex((s) => s.id === activeStudent.id);
+    const nextIdx = (idx + delta + students.length) % students.length;
+    store.setActiveStudentId(students[nextIdx].id);
+  };
+
+  const stepPage = (delta: -1 | 1) => {
+    if (docPages.length === 0) return;
+    const nextIdx = Math.max(0, Math.min(docPages.length - 1, activePageIndex + delta));
+    store.setActivePageId(docPages[nextIdx].id);
+  };
+
+  const handleSelectZoneForScheme = (zoneId: string, toggleIfSame = false) => {
+    if (toggleIfSame && schemeLayoutMode === 'floating' && viewingSchemeZoneId === zoneId && !schemeMinimized) {
+      store.setViewingSchemeZoneId(null);
+      return;
+    }
+    const targetZone = zones.find((z) => z.id === zoneId);
+    if (targetZone && targetZone.pageId !== activePage?.id) {
+      const targetPage = pages.find((p) => p.id === targetZone.pageId);
+      if (targetPage && targetPage.documentId !== activeDoc?.id) {
+        store.setActiveDocId(targetPage.documentId);
+      }
+      store.setActivePageId(targetZone.pageId);
+    }
+    store.setViewingSchemeZoneId(zoneId);
+    setSchemeMinimized(false);
+  };
+
+  const handleToggleSplitMarking = () => {
+    if (schemeLayoutMode === 'split' && viewingSchemeZone && !schemeMinimized) {
+      setSchemeLayoutMode('floating');
+      return;
+    }
+    setSchemeLayoutMode('split');
+    setSchemeMinimized(false);
+    if (!viewingSchemeZone) {
+      const defaultZone = pageZones[0] ?? zones[0];
+      if (defaultZone) {
+        store.setViewingSchemeZoneId(defaultZone.id);
+      } else {
+        store.showToast('此功課尚未框選答題區，請先到「備課頁」框選題目。', 'info');
+      }
+    }
+  };
+
+  const isSplitDocked = Boolean(viewingSchemeZone && schemeLayoutMode === 'split' && !schemeMinimized);
+
+  const schemePanelNode = viewingSchemeZone ? (
+    <MarkingSchemeCard
+      zone={viewingSchemeZone}
+      allZones={zones}
+      onSelectZone={(id) => handleSelectZoneForScheme(id, false)}
+      gradingMode
+      layoutMode={schemeLayoutMode}
+      onToggleLayoutMode={() =>
+        setSchemeLayoutMode((m) => (m === 'split' ? 'floating' : 'split'))
+      }
+      minimized={schemeMinimized}
+      onToggleMinimized={() => setSchemeMinimized((v) => !v)}
+      dockSide={schemeDockSide}
+      onToggleDockSide={() => setSchemeDockSide((s) => (s === 'right' ? 'left' : 'right'))}
+      activeStudentLabel={
+        anonymousMode
+          ? '匿名學生'
+          : `${activeStudent.studentNo ?? ''} ${activeStudent.displayName}`.trim()
+      }
+      currentScore={zoneScoreMap.get(viewingSchemeZone.id) ?? null}
+      zoneStickerSum={zoneResultMap.get(viewingSchemeZone.id)?.stickerSum ?? 0}
+      customComments={customComments}
+      onScoreChange={(score) => void handleZoneScoreChange(viewingSchemeZone.id, score)}
+      onStepNextStudent={() => stepStudent(1)}
+      onAddCustomComment={handleAddCustomComment}
+      onAddAndInsertCommentAtZone={handleAddAndInsertCommentAtZone}
+      onRemoveCustomComment={handleRemoveCustomComment}
+      onInsertCommentAtZone={handleInsertCommentAtZone}
+      onInsertOneOffCommentAtZone={handleInsertOneOffCommentAtZone}
+      onOpenAirplayFullscreen={() => {
+        setAirplaySchemeZoneId(viewingSchemeZone.id);
+        store.setViewingSchemeZoneId(null);
+      }}
+      onClose={() => {
+        setSchemeMinimized(false);
+        setSchemeLayoutMode('floating');
+        store.setViewingSchemeZoneId(null);
+      }}
+    />
+  ) : null;
+
+  return (
+    <div
+      className={`flex flex-col overflow-hidden bg-[#F2F2F7] ${
+        isFullscreen ? 'fixed inset-0 z-40 h-[100dvh] w-screen' : 'h-[100dvh]'
+      }`}
+    >
+      <StudentSwitcherBar
+        students={students}
+        activeStudent={activeStudent}
+        earnedScore={studentScoreSummary?.totalScore ?? null}
+        maxScore={studentScoreSummary?.maxScore ?? 0}
+        anonymousMode={anonymousMode}
+        documents={documents}
+        activeDocId={activeDoc?.id ?? null}
+        activePageIndex={activePageIndex}
+        pageCount={docPages.length}
+        isFullscreen={isFullscreen}
+        isSplitMarkingOpen={isSplitDocked}
+        onToggleSplitMarking={handleToggleSplitMarking}
+        onSelectBatchMode={(mode) => {
+          store.showToast(
+            mode === 'by_page'
+              ? '「全班逐頁」總覽將於下一階段 Phase 4 正式啟用，入口已為你預留！'
+              : '「全班逐題」速改將於下一階段 Phase 4 正式啟用，入口已為你預留！',
+            'info',
+          );
+        }}
+        onBack={store.backToDashboard}
+        onSwitchToPrep={() => store.setView('prep')}
+        onSelectStudent={store.setActiveStudentId}
+        onManualTotalScoreChange={handleManualTotalScoreChange}
+        onToggleAnonymous={() => setAnonymousMode((v) => !v)}
+        onClearHand={handleClearHand}
+        onSelectDoc={store.setActiveDocId}
+        onStepPage={stepPage}
+        onOpenPageGrid={() => store.setPageGridOpen(true)}
+        onToggleFullscreen={() => void toggleFullscreen()}
+      />
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {isSplitDocked && schemeDockSide === 'left' && schemePanelNode}
+
+        {/* 工作紙主欄（relative）：浮動視窗模式下絕不改變紙張寬度與視角；工具箱／全螢幕膠囊／換人換頁皆鎖定於此欄內 */}
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <WorksheetPaneOverlays
+            students={students}
+            activeStudent={activeStudent}
+            earnedScore={studentScoreSummary?.totalScore ?? null}
+            maxScore={studentScoreSummary?.maxScore ?? 0}
+            anonymousMode={anonymousMode}
+            activePageIndex={activePageIndex}
+            pageCount={docPages.length}
+            isFullscreen={isFullscreen}
+            onSelectStudent={store.setActiveStudentId}
+            onStepStudent={stepStudent}
+            onStepPage={stepPage}
+            onToggleFullscreen={() => void toggleFullscreen()}
+          />
+
+          {activePage ? (
+            <WorksheetBoard
+              page={activePage}
+              editableLayer="feedback"
+              activeTool={tool.activeTool === 'zone' ? 'pen' : tool.activeTool}
+              color={tool.color}
+              penWidthRatio={tool.penWidthRatio}
+              highlighterWidthRatio={tool.highlighterWidthRatio}
+              activeStampId={tool.activeStampId}
+              customComments={customComments}
+              customScoreStamps={customScoreStamps}
+              customBookmarkTags={customBookmarkTags}
+              applePencilOnly={tool.applePencilOnly}
+              studentStrokes={currentPageData?.studentStrokes ?? []}
+              studentTexts={currentPageData?.studentTexts ?? []}
+              feedbackStrokes={feedbackStrokes}
+              feedbackTexts={feedbackTexts}
+              stickers={stickers}
+              zones={pageZones}
+              zoneScoreMap={zoneScoreMap}
+              onZoneScoreChange={(zoneId, score) => void handleZoneScoreChange(zoneId, score)}
+              selectedZoneId={viewingSchemeZoneId}
+              viewingSchemeZoneId={viewingSchemeZoneId}
+              zoom={zoom}
+              isFullscreen={isFullscreen}
+              onZoomChange={store.setZoom}
+              onToggleFullscreen={() => void toggleFullscreen()}
+              onSelectZone={(id) => handleSelectZoneForScheme(id, true)}
+              onToggleScheme={(id) => handleSelectZoneForScheme(id, true)}
+              onCommitStrokes={handleCommitStrokes}
+              onCommitTexts={handleCommitTexts}
+              onCommitStickers={handleCommitStickers}
+              onBatchDeleteItems={handleBatchDeleteItems}
+            />
+          ) : (
+            <div className="flex flex-1 items-center justify-center p-8 text-sm text-slate-500">
+              此功課尚未上載任何工作紙頁面，請先切換至「備課頁」上載 PDF／圖片。
+            </div>
+          )}
+
+          {activePage && (
+            <FloatingToolDock
+              mode="grading"
+              contained
+              activeTool={tool.activeTool === 'zone' ? 'pen' : tool.activeTool}
+              color={tool.color}
+              penWidthRatio={tool.penWidthRatio}
+              activeStampId={tool.activeStampId}
+              customComments={customComments}
+              customScoreStamps={customScoreStamps}
+              customBookmarkTags={customBookmarkTags}
+              applePencilOnly={tool.applePencilOnly}
+              dockPosition={tool.dockPosition}
+              openPopover={tool.openPopover}
+              canUndo={tool.canUndo}
+              canRedo={tool.canRedo}
+              nextUndoLabel={tool.nextUndoLabel}
+              nextRedoLabel={tool.nextRedoLabel}
+              canClearPage={
+                feedbackStrokes.length > 0 || feedbackTexts.length > 0 || stickers.length > 0
+              }
+              onSelectTool={tool.setTool}
+              onSelectColor={tool.setColor}
+              onSelectPenWidth={tool.setPenWidthRatio}
+              onSelectStamp={tool.selectStamp}
+              onAddCustomComment={handleAddCustomComment}
+              onRemoveCustomComment={handleRemoveCustomComment}
+              onAddCustomScoreStamp={handleAddCustomScoreStamp}
+              onRemoveCustomScoreStamp={handleRemoveCustomScoreStamp}
+              onAddCustomBookmarkTag={handleAddCustomBookmarkTag}
+              onRemoveCustomBookmarkTag={handleRemoveCustomBookmarkTag}
+              onToggleApplePencilOnly={tool.toggleApplePencilOnly}
+              onChangeDockPosition={tool.setDockPosition}
+              onTogglePopover={tool.setOpenPopover}
+              onClearPage={handleClearPage}
+              onUndo={() => runScopedUndo(scopeKey)}
+              onRedo={() => runScopedRedo(scopeKey)}
+            />
+          )}
+        </div>
+
+        {isSplitDocked && schemeDockSide === 'right' && schemePanelNode}
+      </div>
+
+      {!isSplitDocked && schemePanelNode}
+
+      {airplaySchemeZoneId && (
+        <MarkingSchemeFullscreenModal
+          zones={zones}
+          initialZoneId={airplaySchemeZoneId}
+          onClose={() => setAirplaySchemeZoneId(null)}
+        />
+      )}
+
+      {isPageGridOpen && (
+        <PageGridModal
+          documents={documents}
+          pages={pages}
+          activeDocId={activeDoc?.id ?? null}
+          activePageId={activePage?.id ?? null}
+          onSelectPage={(docId, pageId) => {
+            store.setActiveDocId(docId);
+            store.setActivePageId(pageId);
+          }}
+          onClose={() => store.setPageGridOpen(false)}
+        />
+      )}
+    </div>
+  );
+}

@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS public.lessons (
   work_code TEXT NOT NULL,
   title TEXT NOT NULL,
   archived BOOLEAN NOT NULL DEFAULT FALSE,
+  -- 全份功課共用之老師自訂常用評語／分數貼紙／書籤 Tag（預設空陣列）
+  custom_comments JSONB NOT NULL DEFAULT '[]'::jsonb,
+  custom_score_stamps JSONB NOT NULL DEFAULT '[]'::jsonb,
+  custom_bookmark_tags JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT lessons_work_code_unique UNIQUE (work_code),

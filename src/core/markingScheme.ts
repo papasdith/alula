@@ -46,6 +46,14 @@ function coerceSchemeObject(raw: unknown): { scheme: MarkingScheme; maxScore?: n
         : typeof obj.reference_image_url === 'string'
           ? obj.reference_image_url.trim()
           : undefined;
+    const modelAnswer =
+      typeof obj.modelAnswer === 'string'
+        ? obj.modelAnswer.trim()
+        : typeof obj.model_answer === 'string'
+          ? obj.model_answer.trim()
+          : typeof obj.referenceAnswer === 'string'
+            ? obj.referenceAnswer.trim()
+            : undefined;
     const maxScore =
       typeof obj.maxScore === 'number' && Number.isFinite(obj.maxScore) && obj.maxScore >= 0
         ? obj.maxScore
@@ -53,10 +61,11 @@ function coerceSchemeObject(raw: unknown): { scheme: MarkingScheme; maxScore?: n
           ? obj.max_score
           : undefined;
 
-    if (textVal.trim().length === 0 && !refImg) return null;
+    if (textVal.trim().length === 0 && !refImg && !modelAnswer) return null;
     return {
       scheme: {
         text: textVal.trim(),
+        ...(modelAnswer ? { modelAnswer } : {}),
         ...(refImg ? { referenceImageUrl: refImg } : {}),
       },
       maxScore,
