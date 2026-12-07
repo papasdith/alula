@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -20,6 +20,7 @@ import {
 import {
   getStickerDefinition,
   INK_COLORS,
+  STICKER_PALETTE,
   type CustomBookmarkTag,
   type CustomCommentSticker,
   type CustomScoreSticker,
@@ -118,6 +119,8 @@ export function FloatingToolDock({
 }: FloatingToolDockProps) {
   const [subBarCollapsed, setSubBarCollapsed] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const stampLongPressRef = useRef<number | null>(null);
+  const stampLongPressedRef = useRef(false);
 
   // 切換工具時自動展開對應的第二層選項並重置清空確認狀態
   useEffect(() => {
@@ -155,6 +158,10 @@ export function FloatingToolDock({
         ];
 
   const handleStampDockClick = () => {
+    if (stampLongPressedRef.current) {
+      stampLongPressedRef.current = false;
+      return;
+    }
     if (activeTool === 'stamp' && openPopover === 'stamp') {
       onSelectTool('stamp'); // Untick 進入免誤觸瀏覽模式
       return;
@@ -162,10 +169,92 @@ export function FloatingToolDock({
     onTogglePopover(openPopover === 'stamp' ? null : 'stamp');
   };
 
+  const handleStampPointerDown = () => {
+    if (stampLongPressRef.current !== null) window.clearTimeout(stampLongPressRef.current);
+    stampLongPressedRef.current = false;
+    stampLongPressRef.current = window.setTimeout(() => {
+      stampLongPressedRef.current = true;
+      onTogglePopover(null);
+      setSubBarCollapsed(false);
+      if (activeTool !== 'stamp') {
+        onSelectStamp(activeStampId);
+      }
+    }, 380);
+  };
+
+  const clearStampLongPress = () => {
+    if (stampLongPressRef.current !== null) {
+      window.clearTimeout(stampLongPressRef.current);
+      stampLongPressRef.current = null;
+    }
+  };
+
+  // 計算目前啟用貼紙所屬類別的「同類速選清單」（方便老師像選色條一樣一撳切換同類符號／分數／書籤／評語）
+  const activeStampCategory: 'symbol' | 'score' | 'tag' | 'comment' = activeCustomCmt
+    ? 'comment'
+    : activeCustomScore
+      ? 'score'
+      : activeCustomTag
+        ? 'tag'
+        : (activeStamp?.category ?? 'symbol');
+
+  const sameCategoryStamps: Array<{ id: string; label: string; color?: string; bg?: string; border?: string }> =
+    activeStampCategory === 'symbol'
+      ? STICKER_PALETTE.filter((s) => s.category === 'symbol').map((s) => ({
+          id: s.id,
+          label: s.label,
+          color: s.color,
+          bg: s.bg,
+          border: s.border,
+        }))
+      : activeStampCategory === 'score'
+        ? [
+            ...STICKER_PALETTE.filter((s) => s.category === 'score').map((s) => ({
+              id: s.id,
+              label: s.label,
+              color: s.color,
+              bg: s.bg,
+              border: s.border,
+            })),
+            ...customScoreStamps.map((s) => ({
+              id: s.id,
+              label: s.label,
+              color: '#D9381E',
+              bg: '#FDECE9',
+              border: '#F5B5A9',
+            })),
+          ]
+        : activeStampCategory === 'tag'
+          ? [
+              ...STICKER_PALETTE.filter((s) => s.category === 'tag').map((s) => ({
+                id: s.id,
+                label: s.label,
+                color: s.color,
+                bg: s.bg,
+                border: s.border,
+              })),
+              ...customBookmarkTags.map((t) => ({
+                id: t.id,
+                label: t.label,
+                color: '#1E3A5F',
+                bg: '#E8EEF5',
+                border: '#B8C9DF',
+              })),
+            ]
+          : customComments.map((c) => ({
+              id: c.id,
+              label: c.text,
+              color: '#D9381E',
+              bg: '#FFFFFF',
+              border: '#CBD5E1',
+            }));
+
   const hasColorSubBar =
     activeTool === 'pen' || activeTool === 'highlighter' || activeTool === 'text';
   const hasActionSubBar = activeTool === 'select' || activeTool === 'eraser';
-  const showTier2 = openPopover !== 'stamp' && !subBarCollapsed && (hasColorSubBar || hasActionSubBar);
+  const hasStampSubBar = mode === 'grading' && activeTool === 'stamp' && sameCategoryStamps.length > 0;
+  const showTier2 =
+    openPopover !== 'stamp' && !subBarCollapsed && (hasColorSubBar || hasActionSubBar || hasStampSubBar);
 
   const alignClass =
     dockPosition === 'left'
@@ -315,6 +404,42 @@ export function FloatingToolDock({
         </div>
       )}
 
+      {/* 第二層（D）：同類別貼紙速選條（像選色條一樣浮於上方，長按貼紙掣亦可隨時喚出秒切同類符號／分數／書籤／評語） */}
+      {showTier2 && hasStampSubBar && (
+        <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200/90 bg-white/94 px-2.5 py-1.5 shadow-[0_8px_24px_rgba(30,58,95,0.14)] backdrop-blur-xl">
+          {sameCategoryStamps.map((st) => {
+            const selected = st.id === activeStampId;
+            return (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => {
+                  if (!selected) onSelectStamp(st.id);
+                }}
+                style={{
+                  color: st.color,
+                  backgroundColor: st.bg,
+                  borderColor: selected ? '#1E3A5F' : st.border,
+                }}
+                className={`max-w-36 truncate rounded-xl border px-2.5 py-1 text-xs font-extrabold transition ${
+                  selected ? 'scale-105 ring-2 ring-[#1E3A5F]/25 shadow-2xs' : 'opacity-85 hover:opacity-100'
+                }`}
+              >
+                {st.label}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setSubBarCollapsed(true)}
+            title="收起同類貼紙條"
+            className="ml-0.5 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          >
+            <ChevronDown className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* 第一層：精簡無文字圖示主工具列（釋放更多空間給浮動換學生／換頁掣） */}
       <div className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-slate-200/80 bg-white/92 px-2 py-1.5 shadow-[0_12px_36px_rgba(30,58,95,0.16)] backdrop-blur-xl">
         {tools.map((item) => {
@@ -360,10 +485,21 @@ export function FloatingToolDock({
         {mode === 'grading' && (
           <button
             type="button"
+            onPointerDown={handleStampPointerDown}
+            onPointerUp={clearStampLongPress}
+            onPointerLeave={clearStampLongPress}
+            onPointerCancel={clearStampLongPress}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              clearStampLongPress();
+              onTogglePopover(null);
+              setSubBarCollapsed(false);
+              if (activeTool !== 'stamp') onSelectStamp(activeStampId);
+            }}
             onClick={handleStampDockClick}
             aria-label="貼紙庫"
-            title="開啟貼紙庫（符號／分數／書籤／文字貼紙）"
-            className={`inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-full transition ${
+            title="短按：開啟完整貼紙庫｜長按：展開同類貼紙速選條"
+            className={`no-touch-select inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-full transition ${
               activeTool === 'stamp'
                 ? 'bg-[#D9381E] px-2.5 text-xs font-bold text-white shadow-sm'
                 : 'w-9 bg-[#FDECE9] text-[#B82D16] hover:bg-[#FADBD5]'
@@ -376,8 +512,8 @@ export function FloatingToolDock({
           </button>
         )}
 
-        {/* 若第二層暫時被收起，顯示一粒小箭咀隨時展開選色／清空列 */}
-        {subBarCollapsed && openPopover !== 'stamp' && (hasColorSubBar || hasActionSubBar) && (
+        {/* 若第二層暫時被收起，顯示一粒小箭咀隨時展開選色／清空／貼紙速選列 */}
+        {subBarCollapsed && openPopover !== 'stamp' && (hasColorSubBar || hasActionSubBar || hasStampSubBar) && (
           <button
             type="button"
             onClick={() => setSubBarCollapsed(false)}

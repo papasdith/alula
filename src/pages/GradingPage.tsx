@@ -812,6 +812,9 @@ export function GradingPage() {
             earnedScore={studentScoreSummary?.totalScore ?? null}
             maxScore={studentScoreSummary?.maxScore ?? 0}
             anonymousMode={anonymousMode}
+            documents={documents}
+            activeDocId={activeDoc?.id ?? null}
+            onSelectDoc={store.setActiveDocId}
             activePageIndex={activePageIndex}
             pageCount={docPages.length}
             activeQuestionLabel={activeQuestionZone?.label ?? null}

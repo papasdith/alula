@@ -1,8 +1,9 @@
-import { useMemo } from 'react';
-import { ClipboardList, Link2, Sparkles, SquareDashed, Trash2, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { ClipboardList, Link2, Sparkles, SquareDashed, Trash2, Wand2, X } from 'lucide-react';
 import {
   getSchemeBankPairingStatus,
   normalizeZoneLabelKey,
+  parseMarkingSchemeMarkdownOrText,
   type AnswerZone,
   type SchemeBankItem,
 } from '@/core';
@@ -50,6 +51,37 @@ export function ZoneSchemePanel({
     pageZones[0] ??
     allLessonZones[0] ??
     null;
+
+  const [showMdPatch, setShowMdPatch] = useState(false);
+  const [mdPatchDraft, setMdPatchDraft] = useState('');
+
+  const handleApplyMdPatch = (zone: AnswerZone) => {
+    const trimmed = mdPatchDraft.trim();
+    if (!trimmed) return;
+    const parsed = parseMarkingSchemeMarkdownOrText(trimmed);
+    const refUrl = zone.markingScheme?.referenceImageUrl ?? null;
+    if (parsed.ok && parsed.entries.length > 0) {
+      const first = parsed.entries[0];
+      onUpdateZone(zone.id, {
+        ...(first.maxScore !== undefined ? { maxScore: first.maxScore } : {}),
+        markingScheme: {
+          text: first.scheme.text,
+          modelAnswer: first.scheme.modelAnswer ?? zone.markingScheme?.modelAnswer ?? null,
+          referenceImageUrl: refUrl,
+        },
+      });
+    } else {
+      onUpdateZone(zone.id, {
+        markingScheme: {
+          text: trimmed,
+          modelAnswer: zone.markingScheme?.modelAnswer ?? null,
+          referenceImageUrl: refUrl,
+        },
+      });
+    }
+    setMdPatchDraft('');
+    setShowMdPatch(false);
+  };
 
   const pairing = useMemo(
     () => getSchemeBankPairingStatus(schemeBank, allLessonZones),
@@ -338,9 +370,57 @@ export function ZoneSchemePanel({
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                    評分準則
-                  </label>
+                  <div className="mb-1 flex items-center justify-between gap-2">
+                    <label className="text-[11px] font-semibold text-slate-600">
+                      評分準則
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMdPatch((v) => !v);
+                        setMdPatchDraft('');
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[10px] font-bold transition ${
+                        showMdPatch
+                          ? 'bg-[#9A5B13] text-white'
+                          : 'bg-[#FEF6E7] text-[#9A5B13] ring-1 ring-[#F3D299] hover:bg-[#FCECC8]'
+                      }`}
+                    >
+                      <Wand2 className="h-3 w-3" />
+                      {showMdPatch ? '收起' : '貼上 Markdown 局部更新'}
+                    </button>
+                  </div>
+
+                  {showMdPatch && (
+                    <div className="mb-2 space-y-1.5 rounded-xl border border-[#F3D299] bg-[#FCF9F1] p-2.5">
+                      <textarea
+                        rows={4}
+                        autoFocus
+                        value={mdPatchDraft}
+                        onChange={(e) => setMdPatchDraft(e.target.value)}
+                        placeholder={`直接貼上 AI 重寫的 ${selectedZone.label} Markdown（含表格／滿分／參考答案）...`}
+                        className="w-full rounded-lg border border-[#E5DEC9] bg-white p-2 font-mono text-[11px] text-[#1C2430] outline-none focus:border-[#1E3A5F]"
+                      />
+                      <div className="flex justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowMdPatch(false)}
+                          className="rounded-lg bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!mdPatchDraft.trim()}
+                          onClick={() => handleApplyMdPatch(selectedZone)}
+                          className="rounded-lg bg-[#9A5B13] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#7D490E] disabled:opacity-40"
+                        >
+                          套用更新 {selectedZone.label}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   <RichSchemeEditor
                     key={`scheme_${selectedZone.id}`}
                     label={`${selectedZone.label} 評分準則`}

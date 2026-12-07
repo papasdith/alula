@@ -60,6 +60,23 @@ export function PrepTopBar({
   if (isFullscreen) {
     return (
       <div className="safe-top-offset fixed right-3 z-40 flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/95 px-3 py-1.5 text-xs font-bold text-[#1E3A5F] shadow-xl backdrop-blur-xl">
+        {documents.length > 1 && (
+          <>
+            <select
+              aria-label="切換文件"
+              value={activeDocId ?? ''}
+              onChange={(e) => onSelectDoc(e.target.value)}
+              className="max-w-36 truncate rounded-full border border-slate-200 bg-[#F2F2F7] px-2 py-0.5 text-[11px] font-bold text-[#1E3A5F] outline-none"
+            >
+              {documents.map((doc) => (
+                <option key={doc.id} value={doc.id}>
+                  {doc.title}
+                </option>
+              ))}
+            </select>
+            <div className="mx-0.5 h-3.5 w-px bg-slate-200" />
+          </>
+        )}
         {pageCount > 1 && (
           <>
             <button

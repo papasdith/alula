@@ -288,6 +288,9 @@ export interface WorksheetPaneOverlaysProps {
   earnedScore: number | null;
   maxScore: number;
   anonymousMode: boolean;
+  documents?: LessonDocument[];
+  activeDocId?: string | null;
+  onSelectDoc?: (docId: string) => void;
   activePageIndex: number;
   pageCount: number;
   /** 單人批改模式左下角快速跳題（上一題／下一題） */
@@ -313,6 +316,9 @@ export function WorksheetPaneOverlays({
   earnedScore,
   maxScore,
   anonymousMode,
+  documents = [],
+  activeDocId = null,
+  onSelectDoc,
   activePageIndex,
   pageCount,
   activeQuestionLabel = null,
@@ -407,6 +413,23 @@ export function WorksheetPaneOverlays({
             <span className="rounded-full bg-[#E8F5EE] px-2 py-0.5 text-[11px] text-[#2D6A4F]">
               {badge.text}
             </span>
+          )}
+          {documents.length > 1 && onSelectDoc && (
+            <>
+              <div className="mx-0.5 h-3.5 w-px bg-slate-200" />
+              <select
+                aria-label="切換文件"
+                value={activeDocId ?? ''}
+                onChange={(e) => onSelectDoc(e.target.value)}
+                className="max-w-36 truncate rounded-full border border-slate-200 bg-[#F2F2F7] px-2 py-0.5 text-[11px] font-bold text-[#1E3A5F] outline-none"
+              >
+                {documents.map((doc) => (
+                  <option key={doc.id} value={doc.id}>
+                    {doc.title}
+                  </option>
+                ))}
+              </select>
+            </>
           )}
           {pageCount > 1 && (
             <>
