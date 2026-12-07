@@ -339,10 +339,11 @@ export function ZoneSchemePanel({
 
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                    評分準則（即見即所得：支援點列清單、DSE 表格、粗體與字色）
+                    評分準則
                   </label>
                   <RichSchemeEditor
                     key={`scheme_${selectedZone.id}`}
+                    label={`${selectedZone.label} 評分準則`}
                     value={selectedZone.markingScheme?.text ?? ''}
                     onChange={(html) => handleSchemeTextChange(selectedZone, html)}
                   />
@@ -350,12 +351,13 @@ export function ZoneSchemePanel({
 
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                    老師參考答案（選填，供 AirPlay 全螢幕切換講解）
+                    老師參考答案（選填，留空不顯示）
                   </label>
                   <RichSchemeEditor
                     key={`ans_${selectedZone.id}`}
+                    label={`${selectedZone.label} 老師參考答案`}
                     value={selectedZone.markingScheme?.modelAnswer ?? ''}
-                    placeholder="直接輸入參考答案..."
+                    placeholder="留空即可"
                     onChange={(html) => handleModelAnswerChange(selectedZone, html)}
                   />
                 </div>

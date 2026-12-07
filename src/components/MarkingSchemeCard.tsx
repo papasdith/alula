@@ -308,30 +308,37 @@ export function MarkingSchemeCard({
           </div>
         )}
 
-        {/* 雙分頁：📋 評分標準 ｜ ✅ 參考答案 */}
+        {/* 雙分頁：僅於此題有填寫老師參考答案時才顯示「老師參考答案」分頁（無內容保持乾淨） */}
         <div className="mt-2 flex items-center justify-between gap-2">
-          <div className="flex rounded-xl border border-[#E5DEC9] bg-white/80 p-0.5">
-            <button
-              type="button"
-              onClick={() => setTab('scheme')}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                tab === 'scheme' ? 'bg-[#1E3A5F] text-white' : 'text-slate-600 hover:text-[#1E3A5F]'
-              }`}
-            >
+          {modelAnswer ? (
+            <div className="flex rounded-xl border border-[#E5DEC9] bg-white/80 p-0.5">
+              <button
+                type="button"
+                onClick={() => setTab('scheme')}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                  tab === 'scheme' ? 'bg-[#1E3A5F] text-white' : 'text-slate-600 hover:text-[#1E3A5F]'
+                }`}
+              >
+                <ClipboardList className="h-3 w-3" />
+                評分標準
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('answer')}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
+                  tab === 'answer' ? 'bg-[#2D6A4F] text-white' : 'text-slate-600 hover:text-[#2D6A4F]'
+                }`}
+              >
+                <BookCheck className="h-3 w-3" />
+                老師參考答案
+              </button>
+            </div>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-500">
               <ClipboardList className="h-3 w-3" />
               評分標準
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('answer')}
-              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                tab === 'answer' ? 'bg-[#2D6A4F] text-white' : 'text-slate-600 hover:text-[#2D6A4F]'
-              }`}
-            >
-              <BookCheck className="h-3 w-3" />
-              老師參考答案
-            </button>
-          </div>
+            </span>
+          )}
 
           {gradingMode && activeStudentLabel && (
             <span className="truncate rounded-lg bg-[#E8EEF5] px-2 py-1 text-[11px] font-extrabold text-[#1E3A5F]">
@@ -343,23 +350,13 @@ export function MarkingSchemeCard({
 
       {/* 內容區：評分標準 / 參考答案 + 方式 A 常用評語 */}
       <div className="flex-1 space-y-3 overflow-y-auto p-4">
-        {tab === 'scheme' ? (
-          schemeText ? (
-            <MarkdownRenderer content={schemeText} />
-          ) : (
-            <p className="text-xs italic text-slate-400">
-              此題尚未填寫評分準則（支援貼上 Markdown DSE 給分表格）。
-            </p>
-          )
-        ) : modelAnswer ? (
+        {tab === 'answer' && modelAnswer ? (
           <div className="rounded-2xl border border-[#95D5B2]/60 bg-[#F4FAF6] p-3">
             <MarkdownRenderer content={modelAnswer} />
           </div>
-        ) : (
-          <p className="text-xs italic text-slate-400">
-            此題尚未填寫老師參考答案，可於「備課頁 → 框選答題區」補充。
-          </p>
-        )}
+        ) : schemeText ? (
+          <MarkdownRenderer content={schemeText} />
+        ) : null}
 
         {refImg && (
           <div className="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">

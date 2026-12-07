@@ -1,20 +1,26 @@
-import { useEffect, useRef } from 'react';
-import { Bold, Eraser, List, Table2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Bold,
+  Eraser,
+  List,
+  Maximize2,
+  Minimize2,
+  Redo2,
+  Table2,
+  Trash2,
+  Undo2,
+} from 'lucide-react';
 
-/** 將現有 Markdown（表格／點列／粗體）轉為初始 HTML 供即見即所得編輯器顯示 */
+/** 將現有 Markdown（表格／點列／粗體）轉為乾淨 HTML 供所見即所得編輯器初始化 */
 function markdownToInitialHtml(raw: string): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
-  // 若已為 HTML 片段則直接回傳
   if (/<(?:table|ul|ol|p|div|strong|span|br)\b/i.test(trimmed)) {
     return trimmed;
   }
 
   const escapeHtml = (s: string) =>
-    s
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
+    s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
   const inlineMd = (s: string) =>
     escapeHtml(s)
@@ -33,7 +39,6 @@ function markdownToInitialHtml(raw: string): string {
       continue;
     }
 
-    // Markdown 表格
     if (
       line.includes('|') &&
       i + 1 < lines.length &&
@@ -61,7 +66,6 @@ function markdownToInitialHtml(raw: string): string {
       continue;
     }
 
-    // 點列清單
     if (/^[-*•]\s+/.test(line)) {
       const items: string[] = [];
       while (i < lines.length && /^[-*•]\s+/.test(lines[i].trim())) {
@@ -79,202 +83,516 @@ function markdownToInitialHtml(raw: string): string {
   return out.join('');
 }
 
+/** 清理貼上自 Word / 網頁的雜亂樣式，只保留乾淨文字、換行、清單與表格結構，徹底防止 Cut/Paste 移位 */
+function cleanPastedHtml(rawHtml: string): string {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(rawHtml, 'text/html');
+  const ALLOWED = new Set([
+    'P',
+    'BR',
+    'STRONG',
+    'B',
+    'EM',
+    'I',
+    'UL',
+    'OL',
+    'LI',
+    'TABLE',
+    'THEAD',
+    'TBODY',
+    'TR',
+    'TH',
+    'TD',
+  ]);
+
+  const walk = (node: Node): string => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      return (node.textContent ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return '';
+    const el = node as HTMLElement;
+    const tag = el.tagName.toUpperCase();
+    if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'META' || tag === 'LINK') return '';
+    const inner = Array.from(el.childNodes).map(walk).join('');
+    if (tag === 'BR') return '<br>';
+    if (ALLOWED.has(tag)) {
+      const lower = tag.toLowerCase();
+      return `<${lower}>${inner}</${lower}>`;
+    }
+    if (tag === 'DIV' || /^H[1-6]$/.test(tag)) {
+      return inner.trim() ? `<p>${inner}</p>` : '';
+    }
+    return inner;
+  };
+
+  return Array.from(doc.body.childNodes).map(walk).join('');
+}
+
 export interface RichSchemeEditorProps {
   value: string;
+  label?: string;
   placeholder?: string;
   onChange: (nextHtml: string) => void;
 }
 
 /**
- * 老師友善「即見即所得」迷你編輯器（免學 Markdown）：
- * - 直接打字、按 Enter 即時換行
- * - 一鍵切換「• 點列清單」、「⊞ 插入表格」、「B 粗體」、「紅／藍／綠／黑字色」、「清除格式」
+ * 專為習慣 Word 的老師設計的「即見即所得」編輯器：
+ * - 完整自帶 Undo / Redo 歷史（支援 Cmd/Ctrl+Z、Cmd/Ctrl+Shift+Z 及按鈕）
+ * - 光標放於表格任何格仔，即可按「上插列／下插列／刪此列／左插欄／右插欄／刪此欄」
+ * - 攔截並淨化 Cut / Paste，保留結構且絕不移位變形
+ * - 支援一鍵「⛶ 放大全螢幕編輯」，大畫面寬闊順手修改
  */
 export function RichSchemeEditor({
   value,
-  placeholder = '直接輸入評分標準，或按上方工具列插入清單／表格...',
+  label,
+  placeholder = '直接輸入內容，按 Enter 換行...',
   onChange,
 }: RichSchemeEditorProps) {
   const editorRef = useRef<HTMLDivElement>(null);
-  const lastSyncedRef = useRef<string>('');
+  const initializedRef = useRef(false);
+  const lastEmittedRef = useRef<string>(value);
 
+  // 獨立 Undo / Redo 歷史棧（確保表格增刪列欄與文字編輯皆可 100% 復原）
+  const historyRef = useRef<string[]>([]);
+  const historyIdxRef = useRef<number>(-1);
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
+  const [inTable, setInTable] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  const syncUndoFlags = () => {
+    setCanUndo(historyIdxRef.current > 0);
+    setCanRedo(historyIdxRef.current < historyRef.current.length - 1);
+  };
+
+  const pushHistory = useCallback((html: string) => {
+    const stack = historyRef.current;
+    const idx = historyIdxRef.current;
+    if (idx >= 0 && stack[idx] === html) return;
+    const nextStack = stack.slice(0, idx + 1);
+    nextStack.push(html);
+    if (nextStack.length > 60) nextStack.shift();
+    historyRef.current = nextStack;
+    historyIdxRef.current = nextStack.length - 1;
+    syncUndoFlags();
+  }, []);
+
+  // 初次掛載或外部（例如 AI 局部更新）大幅變更值時同步
   useEffect(() => {
     const el = editorRef.current;
     if (!el) return;
-    if (value === lastSyncedRef.current) return;
+    if (initializedRef.current && value === lastEmittedRef.current) return;
     const html = markdownToInitialHtml(value);
     el.innerHTML = html;
-    lastSyncedRef.current = value;
+    initializedRef.current = true;
+    lastEmittedRef.current = value;
+    historyRef.current = [html];
+    historyIdxRef.current = 0;
+    syncUndoFlags();
   }, [value]);
 
-  const emitChange = () => {
-    const el = editorRef.current;
-    if (!el) return;
-    const html = el.innerHTML;
-    lastSyncedRef.current = html;
+  const emitChange = useCallback(
+    (recordHistory = true) => {
+      const el = editorRef.current;
+      if (!el) return;
+      const html = el.innerHTML;
+      const isEffectivelyEmpty =
+        el.textContent?.trim() === '' && !el.querySelector('table, ul, ol');
+      const finalVal = isEffectivelyEmpty ? '' : html;
+      lastEmittedRef.current = finalVal;
+      if (recordHistory) pushHistory(finalVal);
+      onChange(finalVal);
+    },
+    [onChange, pushHistory],
+  );
+
+  const handleUndo = useCallback(() => {
+    if (historyIdxRef.current <= 0) return;
+    historyIdxRef.current -= 1;
+    const html = historyRef.current[historyIdxRef.current] ?? '';
+    if (editorRef.current) editorRef.current.innerHTML = html;
+    lastEmittedRef.current = html;
+    syncUndoFlags();
     onChange(html);
+  }, [onChange]);
+
+  const handleRedo = useCallback(() => {
+    if (historyIdxRef.current >= historyRef.current.length - 1) return;
+    historyIdxRef.current += 1;
+    const html = historyRef.current[historyIdxRef.current] ?? '';
+    if (editorRef.current) editorRef.current.innerHTML = html;
+    lastEmittedRef.current = html;
+    syncUndoFlags();
+    onChange(html);
+  }, [onChange]);
+
+  const getActiveCellContext = (): {
+    table: HTMLTableElement;
+    row: HTMLTableRowElement;
+    cell: HTMLTableCellElement;
+    colIndex: number;
+  } | null => {
+    const el = editorRef.current;
+    if (!el) return null;
+    const sel = window.getSelection();
+    let node: Node | null = sel?.anchorNode ?? null;
+    let cell: HTMLTableCellElement | null = null;
+    let row: HTMLTableRowElement | null = null;
+    let table: HTMLTableElement | null = null;
+    while (node && node !== el) {
+      if (!cell && (node instanceof HTMLTableCellElement)) cell = node;
+      if (!row && node instanceof HTMLTableRowElement) row = node;
+      if (!table && node instanceof HTMLTableElement) table = node;
+      node = node.parentNode;
+    }
+    if (!table || !row || !cell) return null;
+    return { table, row, cell, colIndex: cell.cellIndex };
+  };
+
+  const refreshSelectionContext = () => {
+    setInTable(Boolean(getActiveCellContext()));
   };
 
   const exec = (cmd: string, arg?: string) => {
     editorRef.current?.focus();
     document.execCommand(cmd, false, arg);
-    emitChange();
+    emitChange(true);
+    refreshSelectionContext();
   };
 
   const insertTable = () => {
     editorRef.current?.focus();
     const html =
-      '<table><thead><tr><th>得分</th><th>評分準則</th></tr></thead><tbody><tr><td>4分</td><td></td></tr><tr><td>2-3分</td><td></td></tr><tr><td>1分</td><td></td></tr></tbody></table><p><br></p>';
+      '<table><thead><tr><th>得分</th><th>評分準則</th></tr></thead><tbody><tr><td>4分</td><td><br></td></tr><tr><td>2-3分</td><td><br></td></tr><tr><td>1分</td><td><br></td></tr></tbody></table><p><br></p>';
     document.execCommand('insertHTML', false, html);
-    emitChange();
+    emitChange(true);
+    refreshSelectionContext();
   };
 
-  const getActiveTable = (): HTMLTableElement | null => {
-    const el = editorRef.current;
-    if (!el) return null;
-    const sel = window.getSelection();
-    let node: Node | null = sel?.anchorNode ?? null;
-    while (node && node !== el) {
-      if (node instanceof HTMLTableElement) return node;
-      node = node.parentNode;
-    }
-    const tables = el.querySelectorAll('table');
-    return tables.length > 0 ? tables[tables.length - 1] : null;
-  };
-
-  const addTableRow = () => {
-    const table = getActiveTable();
-    if (!table) {
-      insertTable();
-      return;
-    }
-    const tbody = table.tBodies[0] ?? table.createTBody();
-    const colCount =
-      table.rows[0]?.cells.length || table.tHead?.rows[0]?.cells.length || 2;
-    const tr = tbody.insertRow();
+  const insertRowRelative = (position: 'above' | 'below') => {
+    const ctx = getActiveCellContext();
+    if (!ctx) return;
+    const colCount = Math.max(1, ctx.row.cells.length);
+    const isInThead = ctx.row.parentElement?.tagName === 'THEAD';
+    const targetParent = isInThead
+      ? (ctx.table.tBodies[0] ?? ctx.table.createTBody())
+      : (ctx.row.parentElement as HTMLTableSectionElement);
+    const newTr = document.createElement('tr');
     for (let i = 0; i < colCount; i++) {
-      const td = tr.insertCell();
+      const td = document.createElement('td');
       td.innerHTML = '<br>';
+      newTr.appendChild(td);
     }
-    emitChange();
+    if (isInThead) {
+      targetParent.insertBefore(newTr, targetParent.firstChild);
+    } else if (position === 'above') {
+      targetParent.insertBefore(newTr, ctx.row);
+    } else {
+      targetParent.insertBefore(newTr, ctx.row.nextSibling);
+    }
+    emitChange(true);
   };
 
-  const addTableColumn = () => {
-    const table = getActiveTable();
-    if (!table) {
-      insertTable();
-      return;
+  const deleteCurrentRow = () => {
+    const ctx = getActiveCellContext();
+    if (!ctx) return;
+    if (ctx.table.rows.length <= 1) {
+      ctx.table.remove();
+      setInTable(false);
+    } else {
+      ctx.row.remove();
     }
-    const rows = Array.from(table.rows);
-    rows.forEach((row, idx) => {
-      const isHeader = row.parentElement?.tagName === 'THEAD' || idx === 0;
-      if (isHeader) {
-        const th = document.createElement('th');
-        th.textContent = `欄 ${row.cells.length + 1}`;
-        row.appendChild(th);
-      } else {
-        const td = row.insertCell();
-        td.innerHTML = '<br>';
-      }
+    emitChange(true);
+  };
+
+  const insertColumnRelative = (side: 'left' | 'right') => {
+    const ctx = getActiveCellContext();
+    if (!ctx) return;
+    const targetIdx = side === 'left' ? ctx.colIndex : ctx.colIndex + 1;
+    Array.from(ctx.table.rows).forEach((r, rIdx) => {
+      const isHeader = r.parentElement?.tagName === 'THEAD' || rIdx === 0;
+      const newCell = document.createElement(isHeader ? 'th' : 'td');
+      newCell.innerHTML = isHeader ? '新欄' : '<br>';
+      const refCell = r.cells[targetIdx] ?? null;
+      r.insertBefore(newCell, refCell);
     });
-    emitChange();
+    emitChange(true);
   };
 
-  return (
-    <div className="overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:border-[#1E3A5F]">
-      {/* 精簡即見即所得工具列 */}
-      <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 bg-[#F8F9FB] px-2 py-1.5 text-[11px] font-bold">
-        <button
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => exec('insertUnorderedList')}
-          title="點列清單"
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-700 hover:bg-[#E8EEF5] hover:text-[#1E3A5F]"
-        >
-          <List className="h-3.5 w-3.5" />
-          清單
-        </button>
-        <button
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={insertTable}
-          title="插入 DSE 給分表格"
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-700 hover:bg-[#E8EEF5] hover:text-[#1E3A5F]"
-        >
-          <Table2 className="h-3.5 w-3.5" />
-          表格
-        </button>
-        <button
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={addTableRow}
-          title="於表格新增一列（橫行）"
-          className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-slate-700 hover:bg-[#E8EEF5] hover:text-[#1E3A5F]"
-        >
-          +列
-        </button>
-        <button
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={addTableColumn}
-          title="於表格新增一欄（直行）"
-          className="rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-slate-700 hover:bg-[#E8EEF5] hover:text-[#1E3A5F]"
-        >
-          +欄
-        </button>
-        <div className="mx-0.5 h-4 w-px bg-slate-200" />
-        <button
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => exec('bold')}
-          title="粗體"
-          className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-700 hover:bg-[#E8EEF5] hover:text-[#1E3A5F]"
-        >
-          <Bold className="h-3.5 w-3.5" />
-          粗體
-        </button>
-        {(
-          [
-            { color: '#D9381E', label: '紅' },
-            { color: '#1E3A5F', label: '藍' },
-            { color: '#2D6A4F', label: '綠' },
-            { color: '#1C2430', label: '黑' },
-          ] as const
-        ).map((c) => (
+  const deleteCurrentColumn = () => {
+    const ctx = getActiveCellContext();
+    if (!ctx) return;
+    const maxCols = ctx.table.rows[0]?.cells.length ?? 0;
+    if (maxCols <= 1) {
+      ctx.table.remove();
+      setInTable(false);
+    } else {
+      Array.from(ctx.table.rows).forEach((r) => {
+        if (r.cells[ctx.colIndex]) r.deleteCell(ctx.colIndex);
+      });
+    }
+    emitChange(true);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        handleUndo();
+        return;
+      }
+      if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault();
+        e.stopPropagation();
+        handleRedo();
+        return;
+      }
+    }
+    if (e.key === 'Escape' && isFullscreen) {
+      e.preventDefault();
+      e.stopPropagation();
+      setIsFullscreen(false);
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const htmlData = e.clipboardData.getData('text/html');
+    const textData = e.clipboardData.getData('text/plain');
+    if (htmlData) {
+      const cleaned = cleanPastedHtml(htmlData);
+      document.execCommand('insertHTML', false, cleaned);
+    } else if (textData) {
+      const escaped = textData
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/\r\n/g, '\n')
+        .replace(/\n/g, '<br>');
+      document.execCommand('insertHTML', false, escaped);
+    }
+    emitChange(true);
+    refreshSelectionContext();
+  };
+
+  const editorBody = (
+    <div
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-[70] flex flex-col bg-[#F2F2F7] p-3 sm:p-6'
+          : 'overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:border-[#1E3A5F]'
+      }
+    >
+      <div
+        className={
+          isFullscreen
+            ? 'mx-auto flex h-full w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl'
+            : 'flex flex-col'
+        }
+      >
+        {isFullscreen && (
+          <div className="flex items-center justify-between border-b border-slate-100 bg-[#FCF9F1] px-5 py-3">
+            <span className="text-sm font-extrabold text-[#1E3A5F]">
+              {label ? `全螢幕編輯：${label}` : '全螢幕評分準則編輯器'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsFullscreen(false)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E3A5F] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#162C49]"
+            >
+              <Minimize2 className="h-3.5 w-3.5" />
+              完成並退出全螢幕
+            </button>
+          </div>
+        )}
+
+        {/* 主格式工具列（支援復原／重做／清單／表格／粗體／字色／全螢幕） */}
+        <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 bg-[#F8F9FB] px-2.5 py-1.5 text-[11px] font-bold">
           <button
-            key={c.color}
+            type="button"
+            disabled={!canUndo}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={handleUndo}
+            title="復原（Cmd/Ctrl+Z）"
+            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-[#E8EEF5] hover:text-[#1E3A5F] disabled:opacity-30"
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            disabled={!canRedo}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={handleRedo}
+            title="重做（Cmd/Ctrl+Shift+Z）"
+            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-[#E8EEF5] hover:text-[#1E3A5F] disabled:opacity-30"
+          >
+            <Redo2 className="h-3.5 w-3.5" />
+          </button>
+
+          <div className="mx-0.5 h-4 w-px bg-slate-200" />
+
+          <button
             type="button"
             onMouseDown={(e) => e.preventDefault()}
-            onClick={() => exec('foreColor', c.color)}
-            title={`反白文字後點選變${c.label}色`}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-700 hover:bg-slate-100"
+            onClick={() => exec('insertUnorderedList')}
+            title="點列清單"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-700 hover:bg-[#E8EEF5] hover:text-[#1E3A5F]"
           >
-            <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.color }} />
-            {c.label}
+            <List className="h-3.5 w-3.5" />
+            清單
           </button>
-        ))}
-        <button
-          type="button"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => exec('removeFormat')}
-          title="清除選取文字格式"
-          className="ml-auto inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-        >
-          <Eraser className="h-3 w-3" />
-          清除格式
-        </button>
-      </div>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={insertTable}
+            title="在光標處插入 DSE 給分表格"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-700 hover:bg-[#E8EEF5] hover:text-[#1E3A5F]"
+          >
+            <Table2 className="h-3.5 w-3.5" />
+            插入表格
+          </button>
 
-      {/* 可編輯紙面區 */}
-      <div
-        ref={editorRef}
-        contentEditable
-        suppressContentEditableWarning
-        data-placeholder={placeholder}
-        onInput={emitChange}
-        onBlur={emitChange}
-        className="rich-scheme-content min-h-[120px] max-h-[300px] overflow-y-auto px-3 py-2.5 text-xs leading-relaxed text-[#1C2430] outline-none"
-      />
+          <div className="mx-0.5 h-4 w-px bg-slate-200" />
+
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => exec('bold')}
+            title="粗體"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-700 hover:bg-[#E8EEF5] hover:text-[#1E3A5F]"
+          >
+            <Bold className="h-3.5 w-3.5" />
+            粗體
+          </button>
+          {(
+            [
+              { color: '#D9381E', label: '紅' },
+              { color: '#1E3A5F', label: '藍' },
+              { color: '#2D6A4F', label: '綠' },
+              { color: '#1C2430', label: '黑' },
+            ] as const
+          ).map((c) => (
+            <button
+              key={c.color}
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => exec('foreColor', c.color)}
+              title={`反白文字後點選變${c.label}色`}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-slate-700 hover:bg-slate-100"
+            >
+              <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.color }} />
+              {c.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => exec('removeFormat')}
+            title="清除選取文字格式"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+          >
+            <Eraser className="h-3 w-3" />
+            清格式
+          </button>
+
+          {!isFullscreen && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setIsFullscreen(true)}
+              title="放大至全螢幕大視窗編輯（好改好多）"
+              className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#E8EEF5] px-2.5 py-1 text-[#1E3A5F] hover:bg-[#DCE6F2]"
+            >
+              <Maximize2 className="h-3 w-3" />
+              放大編輯
+            </button>
+          )}
+        </div>
+
+        {/* 光標位於表格內時出現的 Word 級表格操作列（精準於光標所在列／欄插入或刪除） */}
+        {inTable && (
+          <div className="flex flex-wrap items-center gap-1 border-b border-[#E5DEC9] bg-[#FCF9F1] px-2.5 py-1.5 text-[11px] font-bold text-[#9A5B13]">
+            <span className="mr-1 text-[10px] font-extrabold text-[#1E3A5F]">表格操作：</span>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insertRowRelative('above')}
+              className="rounded-md border border-[#E5DEC9] bg-white px-2 py-0.5 hover:bg-[#FEF6E7]"
+            >
+              上方插列
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insertRowRelative('below')}
+              className="rounded-md border border-[#E5DEC9] bg-white px-2 py-0.5 hover:bg-[#FEF6E7]"
+            >
+              下方插列
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insertColumnRelative('left')}
+              className="rounded-md border border-[#E5DEC9] bg-white px-2 py-0.5 hover:bg-[#FEF6E7]"
+            >
+              左側插欄
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insertColumnRelative('right')}
+              className="rounded-md border border-[#E5DEC9] bg-white px-2 py-0.5 hover:bg-[#FEF6E7]"
+            >
+              右側插欄
+            </button>
+            <div className="mx-0.5 h-3.5 w-px bg-[#E5DEC9]" />
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={deleteCurrentRow}
+              className="inline-flex items-center gap-0.5 rounded-md border border-[#F5B5A9] bg-white px-2 py-0.5 text-[#D9381E] hover:bg-[#FDECE9]"
+            >
+              <Trash2 className="h-3 w-3" />
+              刪此列
+            </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={deleteCurrentColumn}
+              className="inline-flex items-center gap-0.5 rounded-md border border-[#F5B5A9] bg-white px-2 py-0.5 text-[#D9381E] hover:bg-[#FDECE9]"
+            >
+              <Trash2 className="h-3 w-3" />
+              刪此欄
+            </button>
+          </div>
+        )}
+
+        {/* 可編輯紙面區 */}
+        <div
+          ref={editorRef}
+          contentEditable
+          suppressContentEditableWarning
+          data-placeholder={placeholder}
+          onInput={() => emitChange(true)}
+          onBlur={() => emitChange(true)}
+          onKeyUp={refreshSelectionContext}
+          onMouseUp={refreshSelectionContext}
+          onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
+          className={`rich-scheme-content overflow-y-auto text-[#1C2430] outline-none ${
+            isFullscreen
+              ? 'flex-1 px-8 py-6 text-base leading-relaxed'
+              : 'min-h-[130px] max-h-[300px] px-3 py-2.5 text-xs leading-relaxed'
+          }`}
+        />
+      </div>
     </div>
   );
+
+  return editorBody;
 }

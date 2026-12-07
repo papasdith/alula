@@ -5,6 +5,8 @@ import {
   CheckCircle2,
   Copy,
   FileText,
+  Maximize2,
+  Minimize2,
   Pencil,
   Plus,
   Sparkles,
@@ -66,9 +68,10 @@ export function SchemeBankModal({
   onSaveBank,
   onClose,
 }: SchemeBankModalProps) {
-  const [tab, setTab] = useState<'overview' | 'import' | 'edit'>(
-    initialBank.length > 0 || existingZones.length > 0 ? 'overview' : 'import',
+  const [tab, setTab] = useState<'import' | 'edit' | 'overview'>(
+    initialBank.length > 0 ? 'edit' : existingZones.length > 0 ? 'overview' : 'import',
   );
+  const [isModalFullscreen, setIsModalFullscreen] = useState(false);
   const [rawText, setRawText] = useState('');
   const [items, setItems] = useState<SchemeBankItem[]>(() =>
     initialBank.map((item) => ({ ...item })),
@@ -262,43 +265,56 @@ export function SchemeBankModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C2430]/50 p-3 backdrop-blur-xs sm:p-5">
-      <div className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
-        {/* 頂部標題 */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-[#FCF9F1] px-5 py-3.5">
+    <div
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-[#1C2430]/50 backdrop-blur-xs ${
+        isModalFullscreen ? 'p-0' : 'p-3 sm:p-5'
+      }`}
+    >
+      <div
+        className={`flex flex-col overflow-hidden border border-slate-200 bg-white shadow-2xl ${
+          isModalFullscreen
+            ? 'h-full w-full rounded-none'
+            : 'max-h-[90dvh] w-full max-w-4xl rounded-3xl'
+        }`}
+      >
+        {/* 頂部標題 ＋ 全螢幕切換 */}
+        <div className="safe-top flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-[#FCF9F1] px-5 py-3.5">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4.5 w-4.5 text-[#9A5B13]" />
-            <div>
-              <h2 className="text-sm font-extrabold text-[#1E3A5F]">
-                AI 評分準則庫（先匯入 → 拉框自動順序配對）
-              </h2>
-              <p className="text-[11px] text-slate-500">
-                ① 複製表格提示詞給 AI → ② 貼上自動拆題 → ③ 直接在表格格仔修訂（免懂語法）或單題貼上 AI 局部重寫
-              </p>
-            </div>
+            <h2 className="text-sm font-extrabold text-[#1E3A5F]">評分準則庫</h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {/* 三分頁：全卷評分總覽 ｜ 貼上 AI 內容匯入 ｜ 檢視與修訂 */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-white px-5 py-2.5">
-          <div className="flex flex-wrap rounded-xl border border-slate-200 bg-[#F2F2F7] p-0.5 text-xs font-bold">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setTab('overview')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
-                tab === 'overview' ? 'bg-white text-[#1E3A5F] shadow-2xs' : 'text-slate-600'
-              }`}
+              onClick={() => setIsModalFullscreen((v) => !v)}
+              title={isModalFullscreen ? '還原視窗大小' : '全螢幕檢視與編輯'}
+              className="inline-flex items-center gap-1 rounded-xl border border-[#E5DEC9] bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E3A5F] hover:bg-[#E8EEF5]"
             >
-              <CheckCircle2 className="h-3.5 w-3.5 text-[#1E3A5F]" />
-              全卷評分總覽（{overviewList.length} 題）
+              {isModalFullscreen ? (
+                <>
+                  <Minimize2 className="h-3.5 w-3.5" />
+                  還原視窗
+                </>
+              ) : (
+                <>
+                  <Maximize2 className="h-3.5 w-3.5" />
+                  全螢幕
+                </>
+              )}
             </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl p-1.5 text-slate-400 hover:bg-slate-200/60 hover:text-slate-700"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* 順理成章三步分頁：① 貼上 AI 匯入 → ② 編輯各題 → ③ 全卷評分總覽 */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-white px-5 py-2.5">
+          <div className="flex flex-wrap rounded-xl border border-slate-200 bg-[#F2F2F7] p-0.5 text-xs font-bold">
             <button
               type="button"
               onClick={() => {
@@ -310,7 +326,7 @@ export function SchemeBankModal({
               }`}
             >
               <FileText className="h-3.5 w-3.5" />
-              貼上 AI 內容匯入
+              1. 匯入 AI 評分
             </button>
             <button
               type="button"
@@ -320,7 +336,17 @@ export function SchemeBankModal({
               }`}
             >
               <Pencil className="h-3.5 w-3.5 text-[#2D6A4F]" />
-              編輯準則庫（{items.length} 題）
+              2. 編輯各題（{items.length} 題）
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('overview')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                tab === 'overview' ? 'bg-white text-[#1E3A5F] shadow-2xs' : 'text-slate-600'
+              }`}
+            >
+              <CheckCircle2 className="h-3.5 w-3.5 text-[#1E3A5F]" />
+              3. 全卷總覽（{overviewList.length} 題）
             </button>
           </div>
 
@@ -739,9 +765,10 @@ export function SchemeBankModal({
 
                         <div>
                           <label className="mb-1 block text-[11px] font-semibold text-slate-500">
-                            評分準則（即見即所得：直接打字、換行、插清單或表格）
+                            評分準則
                           </label>
                           <RichSchemeEditor
+                            label={`${item.label} 評分準則`}
                             value={item.text}
                             onChange={(nextHtml) => handleUpdateItem(item.id, { text: nextHtml })}
                           />
@@ -749,11 +776,12 @@ export function SchemeBankModal({
 
                         <div>
                           <label className="mb-1 block text-[11px] font-semibold text-slate-500">
-                            老師參考答案（選填）
+                            老師參考答案（選填，留空不顯示）
                           </label>
                           <RichSchemeEditor
+                            label={`${item.label} 老師參考答案`}
                             value={item.modelAnswer ?? ''}
-                            placeholder="直接輸入參考答案..."
+                            placeholder="留空即可；如有需要可輸入參考答案"
                             onChange={(nextHtml) =>
                               handleUpdateItem(item.id, { modelAnswer: nextHtml })
                             }

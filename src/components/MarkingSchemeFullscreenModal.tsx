@@ -69,29 +69,31 @@ export function MarkingSchemeFullscreenModal({
         </div>
 
         <div className="flex items-center gap-2">
-          {/* 切換：評分標準 / 老師參考答案 */}
-          <div className="flex rounded-xl border border-slate-200 bg-[#F2F2F7] p-1">
-            <button
-              type="button"
-              onClick={() => setTab('scheme')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                tab === 'scheme' ? 'bg-white text-[#1E3A5F] shadow-xs' : 'text-slate-600'
-              }`}
-            >
-              <ClipboardList className="h-3.5 w-3.5" />
-              評分標準
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('answer')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
-                tab === 'answer' ? 'bg-white text-[#2D6A4F] shadow-xs' : 'text-slate-600'
-              }`}
-            >
-              <BookCheck className="h-3.5 w-3.5" />
-              老師參考答案
-            </button>
-          </div>
+          {/* 僅於此題有參考答案時顯示雙分頁，避免課堂投影出現「尚未填寫」等尷尬提示 */}
+          {modelAnswer && (
+            <div className="flex rounded-xl border border-slate-200 bg-[#F2F2F7] p-1">
+              <button
+                type="button"
+                onClick={() => setTab('scheme')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  tab === 'scheme' ? 'bg-white text-[#1E3A5F] shadow-xs' : 'text-slate-600'
+                }`}
+              >
+                <ClipboardList className="h-3.5 w-3.5" />
+                評分標準
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('answer')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                  tab === 'answer' ? 'bg-white text-[#2D6A4F] shadow-xs' : 'text-slate-600'
+                }`}
+              >
+                <BookCheck className="h-3.5 w-3.5" />
+                老師參考答案
+              </button>
+            </div>
+          )}
 
           <div className="flex items-center rounded-xl border border-slate-200 bg-white px-1 py-0.5 text-xs font-bold">
             <button
@@ -129,26 +131,18 @@ export function MarkingSchemeFullscreenModal({
         >
           <div className="mb-6 flex items-center justify-between border-b border-slate-100 pb-4">
             <h2 className="text-2xl font-extrabold text-[#1E3A5F] sm:text-3xl">
-              {activeZone.label} · {tab === 'scheme' ? '評分標準（Marking Scheme）' : '老師參考答案'}
+              {activeZone.label} · {tab === 'answer' && modelAnswer ? '老師參考答案' : '評分標準'}
             </h2>
             <span className="rounded-2xl bg-[#FEF6E7] px-4 py-1.5 text-base font-extrabold text-[#9A5B13] ring-1 ring-[#F3D299]">
               滿分 {activeZone.maxScore} 分
             </span>
           </div>
 
-          {tab === 'scheme' ? (
-            schemeText ? (
-              <MarkdownRenderer content={schemeText} large />
-            ) : (
-              <p className="text-base italic text-slate-400">此題尚未填寫評分準則。</p>
-            )
-          ) : modelAnswer ? (
+          {tab === 'answer' && modelAnswer ? (
             <MarkdownRenderer content={modelAnswer} large />
-          ) : (
-            <p className="text-base italic text-slate-400">
-              此題尚未填寫老師參考答案（可於備課頁的答題區側欄補充）。
-            </p>
-          )}
+          ) : schemeText ? (
+            <MarkdownRenderer content={schemeText} large />
+          ) : null}
 
           {refImg && (
             <div className="mt-6 overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 p-3">
