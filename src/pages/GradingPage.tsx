@@ -54,6 +54,7 @@ export function GradingPage() {
   const [schemeDockSide, setSchemeDockSide] = useState<'right' | 'left'>('right');
   const [schemeLayoutMode, setSchemeLayoutMode] = useState<'floating' | 'split'>('floating');
   const [schemeMinimized, setSchemeMinimized] = useState(false);
+  const [focusZoneState, setFocusZoneState] = useState<{ zoneId: string; nonce: number } | null>(null);
   const { isFullscreen, toggleFullscreen } = useRealFullscreen();
 
   const store = useWorkspaceStore();
@@ -86,6 +87,31 @@ export function GradingPage() {
         : [],
     [zones, activePage],
   );
+
+  // 全功課所有答題區依「文件次序 → 頁碼次序 → 題目次序」排列，供單人批改「下一題 →」精準順序跳轉
+  const orderedZones = useMemo(() => {
+    const docOrder = new Map<string, number>();
+    documents
+      .slice()
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .forEach((d, idx) => docOrder.set(d.id, idx));
+
+    const pageOrder = new Map<string, { docIdx: number; pageSort: number }>();
+    pages.forEach((p) => {
+      pageOrder.set(p.id, {
+        docIdx: docOrder.get(p.documentId) ?? 999,
+        pageSort: p.sortOrder,
+      });
+    });
+
+    return zones.slice().sort((a, b) => {
+      const pa = pageOrder.get(a.pageId) ?? { docIdx: 999, pageSort: 999 };
+      const pb = pageOrder.get(b.pageId) ?? { docIdx: 999, pageSort: 999 };
+      if (pa.docIdx !== pb.docIdx) return pa.docIdx - pb.docIdx;
+      if (pa.pageSort !== pb.pageSort) return pa.pageSort - pb.pageSort;
+      return a.sortOrder - b.sortOrder;
+    });
+  }, [documents, pages, zones]);
 
   const currentPageData = useMemo(() => {
     if (!activeStudent || !activePage) return null;
@@ -483,41 +509,58 @@ export function GradingPage() {
       (s) =>
         s.category === 'comment' &&
         s.x >= zone.x &&
-        s.x <= zone.x + zone.w &&
+        s.x <= zone.x + zone.w + 0.02 &&
         s.y >= zone.y &&
-        s.y <= zone.y + zone.h,
+        s.y <= zone.y + zone.h + 0.12,
     );
 
+    // 方案 A：貼於答題框「下框線正下方（外側）」打橫由右向左排，完全不遮擋框內學生作答；若貼近頁底則自動退回內側
+    const estimateWidth = (label: string) => {
+      const charCount = Math.min(16, Math.max(2, label.length));
+      return Math.min(0.28, Math.max(0.065, charCount * 0.0155 + 0.032));
+    };
     const estimateHeight = (label: string) => {
-      const lines = Math.max(1, Math.ceil(label.length / 13));
-      return lines * 0.023 + 0.026;
+      const lines = label.length > 16 ? Math.ceil(label.length / 16) : 1;
+      return lines * 0.022 + 0.016;
     };
 
-    const marginRight = 0.015;
-    const marginBottom = 0.015;
-    const minTopY = zone.y + 0.065; // 避開答題框左上角分數標籤列
+    const marginRight = 0.008;
+    const minLeftX = zone.x + 0.008;
+    const gapX = 0.01;
+    const gapY = 0.008;
     const baseRightX = clamp01(zone.x + zone.w - marginRight);
-    const baseBottomY = clamp01(zone.y + zone.h - marginBottom);
+    const belowBottomY = zone.y + zone.h + 0.04;
+    const useOutsideBelow = belowBottomY <= 0.985;
+    const baseBottomY = useOutsideBelow ? belowBottomY : clamp01(zone.y + zone.h - 0.012);
 
-    let col = 0;
+    let cursorX = baseRightX;
     let cursorY = baseBottomY;
+    let rowMaxH = 0;
+
     for (const prev of existingInZone) {
+      const prevW = estimateWidth(prev.label);
       const prevH = estimateHeight(prev.label);
-      cursorY -= prevH;
-      if (cursorY < minTopY) {
-        col += 1;
-        cursorY = baseBottomY - prevH;
+      if (cursorX - prevW < minLeftX && cursorX < baseRightX) {
+        cursorX = baseRightX;
+        cursorY = useOutsideBelow
+          ? clamp01(cursorY + Math.max(0.034, rowMaxH) + gapY)
+          : Math.max(zone.y + 0.065, cursorY - Math.max(0.034, rowMaxH) - gapY);
+        rowMaxH = 0;
       }
+      cursorX -= prevW + gapX;
+      if (prevH > rowMaxH) rowMaxH = prevH;
     }
 
-    const thisH = estimateHeight(cleaned);
-    if (cursorY - thisH < minTopY && existingInZone.length > 0) {
-      col += 1;
-      cursorY = baseBottomY;
+    const thisW = estimateWidth(cleaned);
+    if (cursorX - thisW < minLeftX && cursorX < baseRightX) {
+      cursorX = baseRightX;
+      cursorY = useOutsideBelow
+        ? clamp01(cursorY + Math.max(0.034, rowMaxH) + gapY)
+        : Math.max(zone.y + 0.065, cursorY - Math.max(0.034, rowMaxH) - gapY);
     }
 
-    const x = clamp01(Math.max(zone.x + 0.22, baseRightX - col * 0.28));
-    const y = clamp01(Math.max(minTopY, cursorY));
+    const x = clamp01(Math.max(minLeftX + thisW, cursorX));
+    const y = clamp01(cursorY);
 
     const item: StickerItem = {
       id: `st_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -579,7 +622,11 @@ export function GradingPage() {
     store.setActivePageId(docPages[nextIdx].id);
   };
 
-  const handleSelectZoneForScheme = (zoneId: string, toggleIfSame = false) => {
+  const handleSelectZoneForScheme = (
+    zoneId: string,
+    toggleIfSame = false,
+    shouldScrollToZone = false,
+  ) => {
     if (toggleIfSame && schemeLayoutMode === 'floating' && viewingSchemeZoneId === zoneId && !schemeMinimized) {
       store.setViewingSchemeZoneId(null);
       return;
@@ -594,6 +641,62 @@ export function GradingPage() {
     }
     store.setViewingSchemeZoneId(zoneId);
     setSchemeMinimized(false);
+    if (shouldScrollToZone) {
+      setFocusZoneState({ zoneId, nonce: Date.now() });
+    }
+  };
+
+  const stepQuestion = (delta: -1 | 1, openSchemeIfClosed = true) => {
+    if (orderedZones.length === 0) return;
+    const currentId =
+      viewingSchemeZoneId ??
+      focusZoneState?.zoneId ??
+      pageZones[0]?.id ??
+      orderedZones[0].id;
+    const idx = orderedZones.findIndex((z) => z.id === currentId);
+    const nextIdx =
+      idx < 0
+        ? 0
+        : (idx + delta + orderedZones.length) % orderedZones.length;
+    const nextZone = orderedZones[nextIdx];
+
+    if (nextZone.pageId !== activePage?.id) {
+      const targetPage = pages.find((p) => p.id === nextZone.pageId);
+      if (targetPage && targetPage.documentId !== activeDoc?.id) {
+        store.setActiveDocId(targetPage.documentId);
+      }
+      store.setActivePageId(nextZone.pageId);
+    }
+
+    if (openSchemeIfClosed || viewingSchemeZoneId !== null) {
+      store.setViewingSchemeZoneId(nextZone.id);
+      if (openSchemeIfClosed) setSchemeMinimized(false);
+    }
+
+    setFocusZoneState({ zoneId: nextZone.id, nonce: Date.now() });
+
+    if (delta === 1 && idx >= 0 && nextIdx === 0 && orderedZones.length > 1) {
+      store.showToast(`已循環回到第一題 ${nextZone.label}`, 'info');
+    } else if (delta === -1 && idx === 0 && orderedZones.length > 1) {
+      store.showToast(`已循環回到最後一題 ${nextZone.label}`, 'info');
+    }
+  };
+
+  const activeQuestionId =
+    viewingSchemeZoneId ??
+    focusZoneState?.zoneId ??
+    pageZones[0]?.id ??
+    orderedZones[0]?.id ??
+    null;
+  const activeQuestionIndex = Math.max(
+    0,
+    orderedZones.findIndex((z) => z.id === activeQuestionId),
+  );
+  const activeQuestionZone = orderedZones[activeQuestionIndex] ?? null;
+
+  const handleQuickSwitchPenEraser = () => {
+    const nextTool = tool.quickSwitchPenEraser();
+    store.showToast(nextTool === 'eraser' ? '已切換為橡皮擦' : '已切換為批改筆', 'info');
   };
 
   const handleToggleSplitMarking = () => {
@@ -618,9 +721,10 @@ export function GradingPage() {
   const schemePanelNode = viewingSchemeZone ? (
     <MarkingSchemeCard
       zone={viewingSchemeZone}
-      allZones={zones}
-      onSelectZone={(id) => handleSelectZoneForScheme(id, false)}
+      allZones={orderedZones}
+      onSelectZone={(id) => handleSelectZoneForScheme(id, false, true)}
       gradingMode
+      gradingScope="single"
       layoutMode={schemeLayoutMode}
       onToggleLayoutMode={() =>
         setSchemeLayoutMode((m) => (m === 'split' ? 'floating' : 'split'))
@@ -638,6 +742,8 @@ export function GradingPage() {
       zoneStickerSum={zoneResultMap.get(viewingSchemeZone.id)?.stickerSum ?? 0}
       customComments={customComments}
       onScoreChange={(score) => void handleZoneScoreChange(viewingSchemeZone.id, score)}
+      onStepPrevQuestion={() => stepQuestion(-1, true)}
+      onStepNextQuestion={() => stepQuestion(1, true)}
       onStepNextStudent={() => stepStudent(1)}
       onAddCustomComment={handleAddCustomComment}
       onAddAndInsertCommentAtZone={handleAddAndInsertCommentAtZone}
@@ -645,8 +751,8 @@ export function GradingPage() {
       onInsertCommentAtZone={handleInsertCommentAtZone}
       onInsertOneOffCommentAtZone={handleInsertOneOffCommentAtZone}
       onOpenAirplayFullscreen={() => {
+        // 保留 viewingSchemeZoneId 與 schemeLayoutMode（左右欄／浮動），退出全螢幕後自動還原原狀
         setAirplaySchemeZoneId(viewingSchemeZone.id);
-        store.setViewingSchemeZoneId(null);
       }}
       onClose={() => {
         setSchemeMinimized(false);
@@ -708,6 +814,10 @@ export function GradingPage() {
             anonymousMode={anonymousMode}
             activePageIndex={activePageIndex}
             pageCount={docPages.length}
+            activeQuestionLabel={activeQuestionZone?.label ?? null}
+            activeQuestionIndex={activeQuestionIndex}
+            questionCount={orderedZones.length}
+            onStepQuestion={(delta) => stepQuestion(delta, false)}
             isFullscreen={isFullscreen}
             onSelectStudent={store.setActiveStudentId}
             onStepStudent={stepStudent}
@@ -728,6 +838,7 @@ export function GradingPage() {
               customScoreStamps={customScoreStamps}
               customBookmarkTags={customBookmarkTags}
               applePencilOnly={tool.applePencilOnly}
+              doubleTapSwitchEnabled={tool.doubleTapSwitchEnabled}
               studentStrokes={currentPageData?.studentStrokes ?? []}
               studentTexts={currentPageData?.studentTexts ?? []}
               feedbackStrokes={feedbackStrokes}
@@ -738,6 +849,8 @@ export function GradingPage() {
               onZoneScoreChange={(zoneId, score) => void handleZoneScoreChange(zoneId, score)}
               selectedZoneId={viewingSchemeZoneId}
               viewingSchemeZoneId={viewingSchemeZoneId}
+              focusZoneId={focusZoneState?.zoneId ?? null}
+              focusZoneNonce={focusZoneState?.nonce ?? 0}
               zoom={zoom}
               isFullscreen={isFullscreen}
               onZoomChange={store.setZoom}
@@ -748,6 +861,9 @@ export function GradingPage() {
               onCommitTexts={handleCommitTexts}
               onCommitStickers={handleCommitStickers}
               onBatchDeleteItems={handleBatchDeleteItems}
+              onGestureUndo={() => runScopedUndo(scopeKey)}
+              onGestureRedo={() => runScopedRedo(scopeKey)}
+              onQuickSwitchPenEraser={handleQuickSwitchPenEraser}
             />
           ) : (
             <div className="flex flex-1 items-center justify-center p-8 text-sm text-slate-500">
@@ -767,6 +883,7 @@ export function GradingPage() {
               customScoreStamps={customScoreStamps}
               customBookmarkTags={customBookmarkTags}
               applePencilOnly={tool.applePencilOnly}
+              doubleTapSwitchEnabled={tool.doubleTapSwitchEnabled}
               dockPosition={tool.dockPosition}
               openPopover={tool.openPopover}
               canUndo={tool.canUndo}
@@ -787,6 +904,7 @@ export function GradingPage() {
               onAddCustomBookmarkTag={handleAddCustomBookmarkTag}
               onRemoveCustomBookmarkTag={handleRemoveCustomBookmarkTag}
               onToggleApplePencilOnly={tool.toggleApplePencilOnly}
+              onToggleDoubleTapSwitch={tool.toggleDoubleTapSwitch}
               onChangeDockPosition={tool.setDockPosition}
               onTogglePopover={tool.setOpenPopover}
               onClearPage={handleClearPage}
@@ -803,9 +921,14 @@ export function GradingPage() {
 
       {airplaySchemeZoneId && (
         <MarkingSchemeFullscreenModal
-          zones={zones}
+          zones={orderedZones}
           initialZoneId={airplaySchemeZoneId}
-          onClose={() => setAirplaySchemeZoneId(null)}
+          onClose={(lastZoneId) => {
+            setAirplaySchemeZoneId(null);
+            if (lastZoneId) {
+              store.setViewingSchemeZoneId(lastZoneId);
+            }
+          }}
         />
       )}
 

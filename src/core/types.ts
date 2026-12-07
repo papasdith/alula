@@ -50,8 +50,9 @@ export interface Size2D {
 /** 可編輯繪圖／文字圖層（嚴格分離，確保真橡皮擦不跨層誤刪） */
 export type EditableLayer = 'master' | 'student' | 'feedback';
 
-/** 浮動工具列工具類型 */
+/** 浮動工具列工具類型（hand 為全部工具未選中的免誤觸瀏覽／移動 PDF 模式） */
 export type ToolType =
+  | 'hand'
   | 'select'
   | 'pen'
   | 'highlighter'
@@ -162,6 +163,15 @@ export interface CustomBookmarkTag {
   createdAt: number;
 }
 
+/** 老師匯入之 AI 評分準則庫單題（支援「先匯入 → 框題自動順序配對」與待配對池管理） */
+export interface SchemeBankItem {
+  id: string;
+  label: string;
+  maxScore: number;
+  text: string;
+  modelAnswer?: string;
+}
+
 /** 第 1 層：單一堂課／功課（具備唯一 Work Code） */
 export interface Lesson {
   id: string;
@@ -177,6 +187,8 @@ export interface Lesson {
   customScoreStamps?: CustomScoreSticker[];
   /** 老師自訂書籤 Tag（預設空陣列，疊加於系統預設 佳句/錯別字/需跟進 後方） */
   customBookmarkTags?: CustomBookmarkTag[];
+  /** 先匯入之 AI 評分準則庫（供備課頁拉框自動順序配對及隨時改配） */
+  schemeBank?: SchemeBankItem[];
 }
 
 /** 老師總管理頁面（Teacher Dashboard）列表摘要 */

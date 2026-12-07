@@ -2,8 +2,11 @@ import { useMemo, useState } from 'react';
 import { Upload } from 'lucide-react';
 import {
   createCommand,
+  getSchemeBankPairingStatus,
+  normalizeZoneLabelKey,
   type NormalizedRect,
   type ParsedSchemeEntry,
+  type SchemeBankItem,
   type Stroke,
   type TextBox,
 } from '@/core';
@@ -24,6 +27,7 @@ import { MarkingSchemeFullscreenModal } from '@/components/MarkingSchemeFullscre
 import { PageGridModal } from '@/components/PageGridModal';
 import { PageOrganizerView } from '@/components/PageOrganizerView';
 import { PrepTopBar, type PrepSubMode } from '@/components/PrepTopBar';
+import { SchemeBankModal } from '@/components/SchemeBankModal';
 import { StudentJoinQrModal } from '@/components/StudentJoinQrModal';
 import { ZoneSchemePanel } from '@/components/ZoneSchemePanel';
 import { useToolStore } from '@/store/useToolStore';
@@ -54,6 +58,8 @@ export function PrepPage() {
   const [subMode, setSubMode] = useState<PrepSubMode>('teach');
   const [airplaySchemeZoneId, setAirplaySchemeZoneId] = useState<string | null>(null);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+  const [isSchemeBankOpen, setIsSchemeBankOpen] = useState(false);
+  const [focusZoneState, setFocusZoneState] = useState<{ zoneId: string; nonce: number } | null>(null);
   const { isFullscreen, toggleFullscreen } = useRealFullscreen();
 
   const store = useWorkspaceStore();
@@ -80,6 +86,50 @@ export function PrepPage() {
         : [],
     [zones, activePage],
   );
+
+  // 全功課題目依文件與頁碼排序，並標註頁碼（如 P1、P2）供右側欄一鍵跨頁跳轉
+  const { orderedAllZones, zonePageLabelMap } = useMemo(() => {
+    const docOrder = new Map<string, number>();
+    documents
+      .slice()
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .forEach((d, idx) => docOrder.set(d.id, idx));
+
+    const pageInfo = new Map<string, { docIdx: number; pageIdxInDoc: number; pageSort: number }>();
+    const pagesByDoc = new Map<string, typeof pages>();
+    pages.forEach((p) => {
+      const list = pagesByDoc.get(p.documentId) ?? [];
+      list.push(p);
+      pagesByDoc.set(p.documentId, list);
+    });
+    pagesByDoc.forEach((list, docId) => {
+      list
+        .slice()
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .forEach((p, idx) => {
+          pageInfo.set(p.id, {
+            docIdx: docOrder.get(docId) ?? 999,
+            pageIdxInDoc: idx + 1,
+            pageSort: p.sortOrder,
+          });
+        });
+    });
+
+    const sorted = zones.slice().sort((a, b) => {
+      const pa = pageInfo.get(a.pageId) ?? { docIdx: 999, pageIdxInDoc: 1, pageSort: 999 };
+      const pb = pageInfo.get(b.pageId) ?? { docIdx: 999, pageIdxInDoc: 1, pageSort: 999 };
+      if (pa.docIdx !== pb.docIdx) return pa.docIdx - pb.docIdx;
+      if (pa.pageSort !== pb.pageSort) return pa.pageSort - pb.pageSort;
+      return a.sortOrder - b.sortOrder;
+    });
+
+    const map = new Map<string, string>();
+    sorted.forEach((z) => {
+      const info = pageInfo.get(z.pageId);
+      if (info) map.set(z.id, `P${info.pageIdxInDoc}`);
+    });
+    return { orderedAllZones: sorted, zonePageLabelMap: map };
+  }, [documents, pages, zones]);
   const viewingSchemeZone = useMemo(
     () => zones.find((z) => z.id === viewingSchemeZoneId) ?? null,
     [zones, viewingSchemeZoneId],
@@ -202,18 +252,87 @@ export function PrepPage() {
     store.showToast('已清空本頁母版筆記（可按復原還原）', 'info');
   };
 
+  const schemeBank = lesson.schemeBank ?? [];
+
+  const handleSaveSchemeBank = async (nextBank: SchemeBankItem[]) => {
+    const saved = await lessonRepo.saveSchemeBank(lesson.id, nextBank);
+    const bankByKey = new Map(saved.map((it) => [normalizeZoneLabelKey(it.label), it]));
+
+    // 若工作紙上已有同題號答題區，自動把最新修訂的滿分、評分標準與參考答案同步過去
+    let syncedZonesCount = 0;
+    const updatedZones = zones.map((z) => {
+      const hit = bankByKey.get(normalizeZoneLabelKey(z.label));
+      if (!hit) return z;
+      syncedZonesCount += 1;
+      const nextPatch = {
+        maxScore: hit.maxScore,
+        markingScheme: {
+          text: hit.text,
+          modelAnswer: hit.modelAnswer ?? null,
+          referenceImageUrl: z.markingScheme?.referenceImageUrl ?? null,
+        },
+      };
+      void zoneRepo.updateZone(z.id, nextPatch);
+      return { ...z, ...nextPatch };
+    });
+
+    useWorkspaceStore.setState((s) => ({
+      activeLesson: s.activeLesson ? { ...s.activeLesson, schemeBank: saved } : null,
+      zones: updatedZones,
+    }));
+
+    store.showToast(
+      syncedZonesCount > 0
+        ? `已儲存評分準則庫（${saved.length} 題），並同步更新了 ${syncedZonesCount} 個已框選答題區`
+        : `已儲存評分準則庫（共 ${saved.length} 題），拉框即自動順序配對`,
+      'success',
+    );
+  };
+
+  const handleAssignBankItemToZone = (zoneId: string, item: SchemeBankItem) => {
+    const patch = {
+      label: item.label,
+      maxScore: item.maxScore,
+      markingScheme: {
+        text: item.text,
+        modelAnswer: item.modelAnswer ?? null,
+      },
+    };
+    useWorkspaceStore.setState((s) => ({
+      zones: s.zones.map((z) => (z.id === zoneId ? { ...z, ...patch } : z)),
+    }));
+    void zoneRepo.updateZone(zoneId, patch);
+    store.showToast(`已將此答題區配對為 ${item.label}（${item.maxScore}分）`, 'success');
+  };
+
   const handleCreateZone = async (rect: NormalizedRect) => {
     if (!activePage || !activeDoc) return;
+    // 若已匯入 AI 評分準則庫，按框題次序自動配對第一個尚未配對的題目
+    const pairing = getSchemeBankPairingStatus(schemeBank, zones);
+    const autoItem = pairing.nextAutoItem;
     const created = await zoneRepo.createZone({
       pageId: activePage.id,
       documentId: activeDoc.id,
       rect,
+      ...(autoItem
+        ? {
+            label: autoItem.label,
+            maxScore: autoItem.maxScore,
+            markingScheme: {
+              text: autoItem.text,
+              modelAnswer: autoItem.modelAnswer ?? null,
+            },
+          }
+        : {}),
     });
     useWorkspaceStore.setState((s) => ({
       zones: [...s.zones, created],
       selectedZoneId: created.id,
     }));
     setSubMode('zones');
+    if (autoItem) {
+      store.showToast(`已自動配對 ${autoItem.label}（${autoItem.maxScore}分）`, 'success');
+    }
     workspaceHistory.getStack(scopeKey).push(
       createCommand({
         kind: 'zone:add',
@@ -337,6 +456,19 @@ export function PrepPage() {
     store.showToast(`已套用 ${res.updatedCount} 題評分準則`, 'success');
   };
 
+  const handleSelectAndJumpToZone = (zoneId: string) => {
+    const targetZone = zones.find((z) => z.id === zoneId);
+    if (targetZone && targetZone.pageId !== activePage?.id) {
+      const targetPage = pages.find((p) => p.id === targetZone.pageId);
+      if (targetPage && targetPage.documentId !== activeDoc?.id) {
+        store.setActiveDocId(targetPage.documentId);
+      }
+      store.setActivePageId(targetZone.pageId);
+    }
+    store.setSelectedZoneId(zoneId);
+    setFocusZoneState({ zoneId, nonce: Date.now() });
+  };
+
   const showZonesSidebar = !isFullscreen && subMode === 'zones';
 
   return (
@@ -402,9 +534,12 @@ export function PrepPage() {
               highlighterWidthRatio={tool.highlighterWidthRatio}
               activeStampId={tool.activeStampId}
               applePencilOnly={tool.applePencilOnly}
+              doubleTapSwitchEnabled={tool.doubleTapSwitchEnabled}
               zones={pageZones}
               selectedZoneId={selectedZoneId}
               viewingSchemeZoneId={viewingSchemeZoneId}
+              focusZoneId={focusZoneState?.zoneId ?? null}
+              focusZoneNonce={focusZoneState?.nonce ?? 0}
               zoom={zoom}
               isFullscreen={isFullscreen}
               onZoomChange={store.setZoom}
@@ -420,6 +555,12 @@ export function PrepPage() {
               onCommitStrokes={handleCommitMasterStrokes}
               onCommitTexts={handleCommitMasterTexts}
               onBatchDeleteItems={handleBatchDeleteMasterItems}
+              onGestureUndo={() => runScopedUndo(scopeKey)}
+              onGestureRedo={() => runScopedRedo(scopeKey)}
+              onQuickSwitchPenEraser={() => {
+                const nextTool = tool.quickSwitchPenEraser();
+                store.showToast(nextTool === 'eraser' ? '已切換為橡皮擦' : '已切換為母版畫筆', 'info');
+              }}
             />
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
@@ -452,15 +593,18 @@ export function PrepPage() {
           {showZonesSidebar && (
             <ZoneSchemePanel
               pageZones={pageZones}
-              allLessonZonesCount={zones.length}
+              allLessonZones={orderedAllZones}
+              zonePageLabelMap={zonePageLabelMap}
+              schemeBank={schemeBank}
               selectedZoneId={selectedZoneId}
               viewingSchemeZoneId={viewingSchemeZoneId}
-              onSelectZone={store.setSelectedZoneId}
+              onSelectZone={handleSelectAndJumpToZone}
               onToggleSchemePreview={(id) =>
                 store.setViewingSchemeZoneId(viewingSchemeZoneId === id ? null : id)
               }
               onStartDrawZone={() => handleChangeSubMode('zones')}
-              onOpenBatchJson={() => store.setBatchSchemeModalOpen(true)}
+              onOpenSchemeBank={() => setIsSchemeBankOpen(true)}
+              onAssignBankItemToZone={handleAssignBankItemToZone}
               onUpdateZone={(zoneId, patch) => {
                 useWorkspaceStore.setState((s) => ({
                   zones: s.zones.map((z) => (z.id === zoneId ? { ...z, ...patch } : z)),
@@ -482,6 +626,7 @@ export function PrepPage() {
           penWidthRatio={tool.penWidthRatio}
           activeStampId={tool.activeStampId}
           applePencilOnly={tool.applePencilOnly}
+          doubleTapSwitchEnabled={tool.doubleTapSwitchEnabled}
           dockPosition={tool.dockPosition}
           openPopover={tool.openPopover}
           canUndo={tool.canUndo}
@@ -493,7 +638,7 @@ export function PrepPage() {
             if (t === 'zone') {
               if (subMode === 'zones') {
                 setSubMode('teach');
-                tool.forceTool('select');
+                tool.forceTool('hand');
               } else {
                 handleChangeSubMode('zones');
               }
@@ -506,6 +651,7 @@ export function PrepPage() {
           onSelectPenWidth={tool.setPenWidthRatio}
           onSelectStamp={tool.selectStamp}
           onToggleApplePencilOnly={tool.toggleApplePencilOnly}
+          onToggleDoubleTapSwitch={tool.toggleDoubleTapSwitch}
           onChangeDockPosition={tool.setDockPosition}
           onTogglePopover={tool.setOpenPopover}
           onClearPage={handleClearMasterPage}
@@ -519,7 +665,6 @@ export function PrepPage() {
           zone={viewingSchemeZone}
           onOpenAirplayFullscreen={() => {
             setAirplaySchemeZoneId(viewingSchemeZone.id);
-            store.setViewingSchemeZoneId(null);
           }}
           onEditScheme={() => {
             store.setSelectedZoneId(viewingSchemeZone.id);
@@ -534,7 +679,12 @@ export function PrepPage() {
         <MarkingSchemeFullscreenModal
           zones={zones}
           initialZoneId={airplaySchemeZoneId}
-          onClose={() => setAirplaySchemeZoneId(null)}
+          onClose={(lastZoneId) => {
+            setAirplaySchemeZoneId(null);
+            if (lastZoneId) {
+              store.setViewingSchemeZoneId(lastZoneId);
+            }
+          }}
         />
       )}
 
@@ -592,6 +742,15 @@ export function PrepPage() {
           zones={zones}
           onApply={handleBatchApplySchemes}
           onClose={() => store.setBatchSchemeModalOpen(false)}
+        />
+      )}
+
+      {isSchemeBankOpen && (
+        <SchemeBankModal
+          initialBank={schemeBank}
+          existingZones={orderedAllZones}
+          onSaveBank={handleSaveSchemeBank}
+          onClose={() => setIsSchemeBankOpen(false)}
         />
       )}
 

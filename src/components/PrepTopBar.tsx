@@ -59,7 +59,7 @@ export function PrepTopBar({
 }: PrepTopBarProps) {
   if (isFullscreen) {
     return (
-      <div className="fixed top-3 right-3 z-40 flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/88 px-3 py-1.5 text-xs font-bold text-[#1E3A5F] shadow-xl backdrop-blur-xl">
+      <div className="safe-top-offset fixed right-3 z-40 flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/95 px-3 py-1.5 text-xs font-bold text-[#1E3A5F] shadow-xl backdrop-blur-xl">
         {pageCount > 1 && (
           <>
             <button
@@ -97,7 +97,7 @@ export function PrepTopBar({
   }
 
   return (
-    <div className="z-20 border-b border-slate-200 bg-white/95 backdrop-blur-md">
+    <div className="safe-top z-20 border-b border-slate-200 bg-white">
       {/* 第 1 行：功課標題、功課管理、切換批改、真全螢幕 */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 sm:px-5">
         <div className="flex min-w-0 items-center gap-2">

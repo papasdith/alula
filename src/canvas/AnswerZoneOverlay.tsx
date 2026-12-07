@@ -42,6 +42,7 @@ export function AnswerZoneOverlay({
         return (
           <div
             key={zone.id}
+            data-zone-id={zone.id}
             style={{
               left: `${safe.x * 100}%`,
               top: `${safe.y * 100}%`,

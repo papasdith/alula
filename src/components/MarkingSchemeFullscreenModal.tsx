@@ -6,7 +6,7 @@ import { MarkdownRenderer } from './MarkdownRenderer';
 export interface MarkingSchemeFullscreenModalProps {
   zones: AnswerZone[];
   initialZoneId: string;
-  onClose: () => void;
+  onClose: (lastZoneId?: string) => void;
 }
 
 /**
@@ -27,11 +27,11 @@ export function MarkingSchemeFullscreenModal({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') onClose(activeZoneId);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, activeZoneId]);
 
   if (!activeZone) return null;
 
@@ -42,7 +42,7 @@ export function MarkingSchemeFullscreenModal({
   return (
     <div className="fixed inset-0 z-50 flex flex-col bg-[#FDFCF8] text-[#1C2430]">
       {/* 精簡課堂講解頂欄 */}
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DEC9] bg-white px-5 py-3.5 shadow-2xs">
+      <header className="safe-top flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DEC9] bg-white px-5 py-3.5 shadow-2xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-xl bg-[#1E3A5F] px-3 py-1 text-xs font-extrabold tracking-wide text-white">
             AirPlay 課堂講解模式
@@ -112,7 +112,7 @@ export function MarkingSchemeFullscreenModal({
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => onClose(activeZoneId)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E3A5F] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#162C49]"
           >
             <Minimize2 className="h-3.5 w-3.5" />

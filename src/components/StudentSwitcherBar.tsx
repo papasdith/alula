@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ChevronLeft,
@@ -24,6 +24,11 @@ export interface StudentSwitcherBarProps {
   activeDocId: string | null;
   activePageIndex: number;
   pageCount: number;
+  /** 單人批改模式左下角快速跳題（上一題／下一題） */
+  activeQuestionLabel?: string | null;
+  activeQuestionIndex?: number;
+  questionCount?: number;
+  onStepQuestion?: (delta: -1 | 1) => void;
   isFullscreen: boolean;
   isSplitMarkingOpen?: boolean;
   onToggleSplitMarking?: () => void;
@@ -75,7 +80,8 @@ export function StudentSwitcherBar({
   }
 
   return (
-    <header className="sticky top-0 z-25 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/90 bg-white/95 px-3 py-2 shadow-2xs backdrop-blur-md sm:px-5">
+    <header className="safe-top sticky top-0 z-25 border-b border-slate-200/90 bg-white shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
           {/* 左：返回 + 學生選擇 + 求助 + 直接輸入數字分數 */}
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -271,7 +277,8 @@ export function StudentSwitcherBar({
               <span className="hidden sm:inline">全螢幕</span>
             </button>
           </div>
-        </header>
+      </div>
+    </header>
   );
 }
 
@@ -283,6 +290,11 @@ export interface WorksheetPaneOverlaysProps {
   anonymousMode: boolean;
   activePageIndex: number;
   pageCount: number;
+  /** 單人批改模式左下角快速跳題（上一題／下一題） */
+  activeQuestionLabel?: string | null;
+  activeQuestionIndex?: number;
+  questionCount?: number;
+  onStepQuestion?: (delta: -1 | 1) => void;
   isFullscreen: boolean;
   onSelectStudent: (studentId: string) => void;
   onStepStudent: (delta: -1 | 1) => void;
@@ -303,6 +315,10 @@ export function WorksheetPaneOverlays({
   anonymousMode,
   activePageIndex,
   pageCount,
+  activeQuestionLabel = null,
+  activeQuestionIndex = 0,
+  questionCount = 0,
+  onStepQuestion,
   isFullscreen,
   onSelectStudent,
   onStepStudent,
@@ -310,8 +326,29 @@ export function WorksheetPaneOverlays({
   onToggleFullscreen,
 }: WorksheetPaneOverlaysProps) {
   const [pickerSide, setPickerSide] = useState<'left' | 'right' | null>(null);
+  const leftStuBtnRef = useRef<HTMLButtonElement>(null);
+  const rightStuBtnRef = useRef<HTMLButtonElement>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
+  const pressingSideRef = useRef<'left' | 'right' | null>(null);
+
+  // 徹底防止 iPad Safari 長按左右浮動學生名字時彈出 Copy / 選字反白選單（必須使用 non-passive 原生 touchstart）
+  useEffect(() => {
+    const nodes = [leftStuBtnRef.current, rightStuBtnRef.current].filter(
+      (el): el is HTMLButtonElement => Boolean(el),
+    );
+    const blockTouchCallout = (e: TouchEvent) => {
+      e.preventDefault();
+    };
+    nodes.forEach((node) => {
+      node.addEventListener('touchstart', blockTouchCallout, { passive: false });
+    });
+    return () => {
+      nodes.forEach((node) => {
+        node.removeEventListener('touchstart', blockTouchCallout);
+      });
+    };
+  }, [students.length]);
 
   const clearLongPress = () => {
     if (longPressTimerRef.current !== null) {
@@ -320,21 +357,34 @@ export function WorksheetPaneOverlays({
     }
   };
 
-  const handleStudentBtnDown = (side: 'left' | 'right') => {
+  const handleStudentBtnPointerDown = (e: React.PointerEvent, side: 'left' | 'right') => {
+    e.preventDefault();
     clearLongPress();
     longPressedRef.current = false;
+    pressingSideRef.current = side;
     longPressTimerRef.current = window.setTimeout(() => {
       longPressedRef.current = true;
+      pressingSideRef.current = null;
       setPickerSide(side);
     }, 400);
   };
 
-  const handleStudentBtnClick = (delta: -1 | 1) => {
+  const handleStudentBtnPointerUp = (delta: -1 | 1, side: 'left' | 'right') => {
+    clearLongPress();
     if (longPressedRef.current) {
       longPressedRef.current = false;
+      pressingSideRef.current = null;
       return;
     }
-    onStepStudent(delta);
+    if (pressingSideRef.current === side) {
+      pressingSideRef.current = null;
+      onStepStudent(delta);
+    }
+  };
+
+  const handleStudentBtnCancel = () => {
+    clearLongPress();
+    pressingSideRef.current = null;
   };
 
   const badge = formatScoreBadge(earnedScore, maxScore);
@@ -347,7 +397,7 @@ export function WorksheetPaneOverlays({
   return (
     <>
       {isFullscreen && (
-        <div className="absolute top-3 right-3 z-30 flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/90 px-3 py-1.5 text-xs font-bold text-[#1E3A5F] shadow-xl backdrop-blur-xl">
+        <div className="safe-top-offset absolute right-3 z-30 flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/95 px-3 py-1.5 text-xs font-bold text-[#1E3A5F] shadow-xl backdrop-blur-xl">
           <span>
             {anonymousMode
               ? '匿名學生'
@@ -393,72 +443,105 @@ export function WorksheetPaneOverlays({
         </div>
       )}
 
-      {/* 浮動快速換頁膠囊（左下角，與右下角縮放膠囊對稱，單手一撳切換頁碼） */}
-      {pageCount > 1 && (
-        <div className="absolute bottom-24 left-3 z-25 flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/88 px-1.5 py-1 text-xs font-bold text-[#1E3A5F] shadow-lg backdrop-blur-xl sm:bottom-20">
+      {/* 左下角浮動快速導覽膠囊：單人批改有答題區時切換「上一題／下一題」（與頂欄頁碼分工）；未框題時才顯示換頁 */}
+      {questionCount > 0 && onStepQuestion ? (
+        <div className="absolute bottom-24 left-3 z-25 flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/92 px-1.5 py-1 text-xs font-bold text-[#1E3A5F] shadow-lg backdrop-blur-xl sm:bottom-20">
           <button
             type="button"
-            disabled={activePageIndex <= 0}
-            onClick={() => onStepPage(-1)}
-            title="上一頁"
-            className="rounded-full p-1.5 transition hover:bg-slate-200/70 disabled:opacity-30"
+            disabled={questionCount <= 1}
+            onClick={() => onStepQuestion(-1)}
+            title="上一題（自動跳頁並對準答題框）"
+            className="inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-bold transition hover:bg-[#E8EEF5] disabled:opacity-30"
           >
-            <ChevronLeft className="h-4 w-4" />
+            <ChevronLeft className="h-3.5 w-3.5" />
+            上一題
           </button>
-          <span className="px-1.5 text-[11px] font-extrabold tabular-nums">
-            P.{activePageIndex + 1}/{pageCount}
+          <span className="px-1 text-[11px] font-extrabold tabular-nums text-[#D9381E]">
+            {activeQuestionLabel ?? `Q${activeQuestionIndex + 1}`}
+            <span className="ml-1 font-semibold text-slate-400">
+              {activeQuestionIndex + 1}/{questionCount}
+            </span>
           </span>
           <button
             type="button"
-            disabled={activePageIndex >= pageCount - 1}
-            onClick={() => onStepPage(1)}
-            title="下一頁"
-            className="rounded-full p-1.5 transition hover:bg-slate-200/70 disabled:opacity-30"
+            disabled={questionCount <= 1}
+            onClick={() => onStepQuestion(1)}
+            title="下一題（自動跳頁並對準答題框）"
+            className="inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-bold transition hover:bg-[#E8EEF5] disabled:opacity-30"
           >
-            <ChevronRight className="h-4 w-4" />
+            下一題
+            <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </div>
+      ) : (
+        pageCount > 1 && (
+          <div className="absolute bottom-24 left-3 z-25 flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/88 px-1.5 py-1 text-xs font-bold text-[#1E3A5F] shadow-lg backdrop-blur-xl sm:bottom-20">
+            <button
+              type="button"
+              disabled={activePageIndex <= 0}
+              onClick={() => onStepPage(-1)}
+              title="上一頁"
+              className="rounded-full p-1.5 transition hover:bg-slate-200/70 disabled:opacity-30"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <span className="px-1.5 text-[11px] font-extrabold tabular-nums">
+              第 {activePageIndex + 1}/{pageCount} 頁
+            </span>
+            <button
+              type="button"
+              disabled={activePageIndex >= pageCount - 1}
+              onClick={() => onStepPage(1)}
+              title="下一頁"
+              className="rounded-full p-1.5 transition hover:bg-slate-200/70 disabled:opacity-30"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        )
       )}
 
       {prevStu && nextStu && (
         <>
           <button
+            ref={leftStuBtnRef}
             type="button"
-            onPointerDown={() => handleStudentBtnDown('left')}
-            onPointerUp={clearLongPress}
-            onPointerLeave={clearLongPress}
-            onPointerCancel={clearLongPress}
+            draggable={false}
+            onPointerDown={(e) => handleStudentBtnPointerDown(e, 'left')}
+            onPointerUp={() => handleStudentBtnPointerUp(-1, 'left')}
+            onPointerLeave={handleStudentBtnCancel}
+            onPointerCancel={handleStudentBtnCancel}
             onContextMenu={(e) => {
               e.preventDefault();
-              clearLongPress();
+              handleStudentBtnCancel();
               setPickerSide('left');
             }}
-            onClick={() => handleStudentBtnClick(-1)}
             title={`短按：上一位（${prevStu.studentNo ?? ''} ${prevStu.displayName}）｜長按開啟全班名單`}
-            className="absolute top-1/2 left-2 z-25 flex -translate-y-1/2 select-none flex-col items-center gap-0.5 rounded-2xl border border-slate-200/80 bg-white/86 px-2 py-3 text-[#1E3A5F] shadow-lg backdrop-blur-xl transition hover:bg-white active:scale-95 sm:left-3 sm:px-2.5"
+            className="no-touch-select absolute top-1/2 left-2 z-25 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-2xl border border-slate-200/80 bg-white/86 px-2 py-3 text-[#1E3A5F] shadow-lg backdrop-blur-xl transition hover:bg-white active:scale-95 sm:left-3 sm:px-2.5"
           >
-            <ChevronLeft className="h-5 w-5" />
-            <span className="max-w-12 truncate text-[10px] font-bold">
+            <ChevronLeft className="pointer-events-none h-5 w-5" />
+            <span className="no-touch-select pointer-events-none max-w-12 truncate text-[10px] font-bold">
               {anonymousMode ? '上一位' : prevStu.displayName}
             </span>
           </button>
           <button
+            ref={rightStuBtnRef}
             type="button"
-            onPointerDown={() => handleStudentBtnDown('right')}
-            onPointerUp={clearLongPress}
-            onPointerLeave={clearLongPress}
-            onPointerCancel={clearLongPress}
+            draggable={false}
+            onPointerDown={(e) => handleStudentBtnPointerDown(e, 'right')}
+            onPointerUp={() => handleStudentBtnPointerUp(1, 'right')}
+            onPointerLeave={handleStudentBtnCancel}
+            onPointerCancel={handleStudentBtnCancel}
             onContextMenu={(e) => {
               e.preventDefault();
-              clearLongPress();
+              handleStudentBtnCancel();
               setPickerSide('right');
             }}
-            onClick={() => handleStudentBtnClick(1)}
             title={`短按：下一位（${nextStu.studentNo ?? ''} ${nextStu.displayName}）｜長按開啟全班名單`}
-            className="absolute top-1/2 right-2 z-25 flex -translate-y-1/2 select-none flex-col items-center gap-0.5 rounded-2xl border border-slate-200/80 bg-white/86 px-2 py-3 text-[#1E3A5F] shadow-lg backdrop-blur-xl transition hover:bg-white active:scale-95 sm:right-3 sm:px-2.5"
+            className="no-touch-select absolute top-1/2 right-2 z-25 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-2xl border border-slate-200/80 bg-white/86 px-2 py-3 text-[#1E3A5F] shadow-lg backdrop-blur-xl transition hover:bg-white active:scale-95 sm:right-3 sm:px-2.5"
           >
-            <ChevronRight className="h-5 w-5" />
-            <span className="max-w-12 truncate text-[10px] font-bold">
+            <ChevronRight className="pointer-events-none h-5 w-5" />
+            <span className="no-touch-select pointer-events-none max-w-12 truncate text-[10px] font-bold">
               {anonymousMode ? '下一位' : nextStu.displayName}
             </span>
           </button>

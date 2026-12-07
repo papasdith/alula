@@ -44,6 +44,7 @@ export interface FloatingToolDockProps {
   customScoreStamps?: CustomScoreSticker[];
   customBookmarkTags?: CustomBookmarkTag[];
   applePencilOnly: boolean;
+  doubleTapSwitchEnabled?: boolean;
   dockPosition?: DockPosition;
   /** 若為 true，工具箱以 absolute 鎖定在工作紙欄位內，永不遮擋左右並排評分欄 */
   contained?: boolean;
@@ -64,6 +65,7 @@ export interface FloatingToolDockProps {
   onAddCustomBookmarkTag?: (label: string) => Promise<void>;
   onRemoveCustomBookmarkTag?: (tagId: string) => Promise<void>;
   onToggleApplePencilOnly: () => void;
+  onToggleDoubleTapSwitch?: () => void;
   onChangeDockPosition?: (pos: DockPosition) => void;
   onTogglePopover: (popover: 'color' | 'stamp' | null) => void;
   onClearPage?: () => void;
@@ -87,6 +89,7 @@ export function FloatingToolDock({
   customScoreStamps = [],
   customBookmarkTags = [],
   applePencilOnly,
+  doubleTapSwitchEnabled = true,
   dockPosition = 'center',
   contained = false,
   openPopover,
@@ -106,6 +109,7 @@ export function FloatingToolDock({
   onAddCustomBookmarkTag,
   onRemoveCustomBookmarkTag,
   onToggleApplePencilOnly,
+  onToggleDoubleTapSwitch,
   onChangeDockPosition,
   onTogglePopover,
   onClearPage,
@@ -152,7 +156,7 @@ export function FloatingToolDock({
 
   const handleStampDockClick = () => {
     if (activeTool === 'stamp' && openPopover === 'stamp') {
-      onSelectTool('select');
+      onSelectTool('stamp'); // Untick 進入免誤觸瀏覽模式
       return;
     }
     onTogglePopover(openPopover === 'stamp' ? null : 'stamp');
@@ -333,8 +337,8 @@ export function FloatingToolDock({
               type="button"
               aria-label={item.label}
               title={
-                isActive && item.id !== 'select'
-                  ? `${item.label}（再按一次取消並回到選取模式）`
+                isActive
+                  ? `${item.label}（再按一次取消並進入免誤觸瀏覽模式）`
                   : item.label
               }
               onClick={() => onSelectTool(item.id)}
@@ -393,8 +397,8 @@ export function FloatingToolDock({
           aria-label={applePencilOnly ? '防誤觸已開啟' : '開啟防誤觸'}
           title={
             applePencilOnly
-              ? '防誤觸已開啟：僅 Apple Pencil 寫字，單指平滑拖曳'
-              : '點擊開啟「只限 Apple Pencil 書寫」（單指改為平移防手掌誤觸）'
+              ? '防誤觸已開啟：僅觸控筆寫字，單指平滑捲動'
+              : '點擊開啟「防誤觸」（單指改為捲動，防止手掌誤劃）'
           }
           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
             applePencilOnly
@@ -404,6 +408,26 @@ export function FloatingToolDock({
         >
           <Hand className="h-4 w-4" />
         </button>
+
+        {applePencilOnly && onToggleDoubleTapSwitch && (
+          <button
+            type="button"
+            onClick={onToggleDoubleTapSwitch}
+            aria-label={doubleTapSwitchEnabled ? '單指雙點切筆擦已開啟' : '單指雙點切筆擦已關閉'}
+            title={
+              doubleTapSwitchEnabled
+                ? '單指雙點切筆／擦：已開啟（防誤觸時另一隻手單指快點兩下秒切批改筆與橡皮擦）'
+                : '單指雙點切筆／擦：已關閉（點擊開啟）'
+            }
+            className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-[10px] font-bold transition ${
+              doubleTapSwitchEnabled
+                ? 'bg-[#E8EEF5] text-[#1E3A5F] ring-1 ring-[#1E3A5F]/20'
+                : 'bg-slate-100 text-slate-400 hover:text-slate-600'
+            }`}
+          >
+            雙點切擦
+          </button>
+        )}
 
         <div className="mx-0.5 h-5 w-px bg-slate-200" />
 

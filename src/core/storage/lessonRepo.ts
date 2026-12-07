@@ -5,6 +5,7 @@ import type {
   LessonDocument,
   LessonSummary,
   Page,
+  SchemeBankItem,
   ScoreRecord,
   StudentDoc,
   StudentPageData,
@@ -297,5 +298,16 @@ export const lessonRepo = {
     lesson.customBookmarkTags = next;
     await saveLocalWorkspaceData(data);
     return next;
+  },
+
+  /** 儲存功課的 AI 評分準則庫（供備課頁拉框自動順序配對及隨時增刪修訂） */
+  async saveSchemeBank(lessonId: string, bank: SchemeBankItem[]): Promise<SchemeBankItem[]> {
+    const data = await loadLocalWorkspaceData();
+    const lesson = data.lessons.find((l) => l.id === lessonId);
+    if (!lesson) return [];
+    lesson.schemeBank = bank.map((item) => ({ ...item }));
+    lesson.updatedAt = new Date().toISOString();
+    await saveLocalWorkspaceData(data);
+    return lesson.schemeBank;
   },
 };

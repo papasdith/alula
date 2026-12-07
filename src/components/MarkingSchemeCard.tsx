@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   ArrowLeftRight,
   BookCheck,
+  ChevronLeft,
   ChevronRight,
   ClipboardList,
   Columns2,
@@ -24,6 +25,8 @@ export interface MarkingSchemeCardProps {
   allZones?: AnswerZone[];
   onSelectZone?: (zoneId: string) => void;
   gradingMode?: boolean;
+  /** 批改模式範圍：single 單人批改（底部顯示下一題）｜ batch 全班逐頁／逐題（底部顯示下一位學生） */
+  gradingScope?: 'single' | 'batch';
   /** 顯示模式：floating 浮動卡 ｜ split 左右並排長駐面板 */
   layoutMode?: 'floating' | 'split';
   onToggleLayoutMode?: () => void;
@@ -40,6 +43,8 @@ export interface MarkingSchemeCardProps {
   zoneStickerSum?: number;
   customComments?: CustomCommentSticker[];
   onScoreChange?: (score: number | null) => void;
+  onStepPrevQuestion?: () => void;
+  onStepNextQuestion?: () => void;
   onStepNextStudent?: () => void;
   onAddCustomComment?: (text: string) => Promise<void>;
   /** 新增至全班共用評語／文字貼紙庫，並即時貼於本題右下角 */
@@ -65,6 +70,7 @@ export function MarkingSchemeCard({
   allZones = [],
   onSelectZone,
   gradingMode = false,
+  gradingScope = 'single',
   layoutMode = 'floating',
   onToggleLayoutMode,
   minimized = false,
@@ -76,6 +82,8 @@ export function MarkingSchemeCard({
   zoneStickerSum = 0,
   customComments = [],
   onScoreChange,
+  onStepPrevQuestion,
+  onStepNextQuestion,
   onStepNextStudent,
   onAddCustomComment,
   onAddAndInsertCommentAtZone,
@@ -91,14 +99,19 @@ export function MarkingSchemeCard({
   const [showOneOffBox, setShowOneOffBox] = useState(false);
   const [oneOffDraft, setOneOffDraft] = useState('');
   const [autoAdvance, setAutoAdvance] = useState(false);
+  const [allowHalfPoints, setAllowHalfPoints] = useState(false);
 
   const schemeText = zone.markingScheme?.text?.trim() ?? '';
   const modelAnswer = zone.markingScheme?.modelAnswer?.trim() ?? '';
   const refImg = zone.markingScheme?.referenceImageUrl?.trim() ?? '';
 
+  const effectiveHalf = allowHalfPoints || !Number.isInteger(zone.maxScore);
   const quickButtons: number[] = [];
-  if (gradingMode && zone.maxScore > 0 && zone.maxScore <= 12 && Number.isInteger(zone.maxScore)) {
-    for (let s = 0; s <= zone.maxScore; s++) quickButtons.push(s);
+  if (gradingMode && zone.maxScore > 0 && zone.maxScore <= 12) {
+    const step = effectiveHalf ? 0.5 : 1;
+    for (let v = 0; v <= zone.maxScore + 1e-6; v += step) {
+      quickButtons.push(Math.round(v * 2) / 2);
+    }
   }
 
   const handleAddComment = async (e: React.FormEvent) => {
@@ -122,7 +135,10 @@ export function MarkingSchemeCard({
 
   const handleQuickScore = (val: number) => {
     onScoreChange?.(val);
-    if (autoAdvance && onStepNextStudent) {
+    if (!autoAdvance) return;
+    if (gradingScope === 'single' && onStepNextQuestion) {
+      onStepNextQuestion();
+    } else if (gradingScope === 'batch' && onStepNextStudent) {
       onStepNextStudent();
     }
   };
@@ -131,7 +147,7 @@ export function MarkingSchemeCard({
   if (minimized) {
     return (
       <div
-        className={`fixed top-16 z-35 flex items-center gap-1.5 rounded-full border border-[#E5DEC9] bg-white/95 py-1.5 pr-1.5 pl-3 shadow-[0_10px_28px_rgba(30,58,95,0.18)] backdrop-blur-xl ${
+        className={`safe-float-top fixed z-35 flex items-center gap-1.5 rounded-full border border-[#E5DEC9] bg-white/95 py-1.5 pr-1.5 pl-3 shadow-[0_10px_28px_rgba(30,58,95,0.18)] backdrop-blur-xl ${
           dockSide === 'left' ? 'left-4' : 'right-4'
         }`}
       >
@@ -175,7 +191,7 @@ export function MarkingSchemeCard({
                 ? 'border-r border-[#E5DEC9]'
                 : 'border-l border-[#E5DEC9]'
             }`
-          : `fixed top-16 z-35 flex max-h-[calc(100dvh-168px)] w-[min(92vw,380px)] flex-col overflow-hidden rounded-3xl border border-[#E5DEC9] bg-white/96 shadow-[0_16px_42px_rgba(30,58,95,0.20)] backdrop-blur-xl ${
+          : `safe-float-top fixed z-35 flex max-h-[calc(100dvh-180px)] w-[min(92vw,380px)] flex-col overflow-hidden rounded-3xl border border-[#E5DEC9] bg-white/96 shadow-[0_16px_42px_rgba(30,58,95,0.20)] backdrop-blur-xl ${
               dockSide === 'left' ? 'left-4' : 'right-4'
             }`
       }
@@ -474,7 +490,7 @@ export function MarkingSchemeCard({
         )}
       </div>
 
-      {/* 批改模式：一鍵給分 + 連改下一位學生 */}
+      {/* 批改模式：一鍵給分（支援含 0.5 分開關）+ 按模式區分「下一題／下一位學生」 */}
       {gradingMode && onScoreChange && (
         <div className="space-y-2 border-t border-slate-100 bg-[#F8F9FB] px-4 py-3">
           <div className="flex items-center justify-between gap-2">
@@ -489,6 +505,18 @@ export function MarkingSchemeCard({
               )}
             </div>
             <div className="flex items-center gap-1.5">
+              {zone.maxScore > 0 && zone.maxScore <= 12 && (
+                <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[10px] font-bold text-slate-600 select-none hover:border-[#1E3A5F] hover:text-[#1E3A5F]">
+                  <input
+                    type="checkbox"
+                    checked={effectiveHalf}
+                    disabled={!Number.isInteger(zone.maxScore)}
+                    onChange={(e) => setAllowHalfPoints(e.target.checked)}
+                    className="h-3 w-3 rounded accent-[#1E3A5F]"
+                  />
+                  含 0.5 分
+                </label>
+              )}
               <input
                 type="number"
                 min={0}
@@ -504,7 +532,7 @@ export function MarkingSchemeCard({
                     if (Number.isFinite(num) && num >= 0) onScoreChange(num);
                   }
                 }}
-                className="w-18 rounded-xl border border-slate-300 bg-white px-2 py-1 text-right text-sm font-extrabold text-[#2D6A4F] outline-none focus:border-[#1E3A5F]"
+                className="w-16 rounded-xl border border-slate-300 bg-white px-2 py-1 text-right text-sm font-extrabold text-[#2D6A4F] outline-none focus:border-[#1E3A5F]"
               />
               <span className="text-xs font-semibold text-slate-500">/ {zone.maxScore}</span>
             </div>
@@ -519,7 +547,7 @@ export function MarkingSchemeCard({
                     key={val}
                     type="button"
                     onClick={() => handleQuickScore(val)}
-                    className={`min-w-8 rounded-xl px-2.5 py-1 text-xs font-extrabold transition ${
+                    className={`min-w-8 rounded-xl px-2 py-1 text-xs font-extrabold tabular-nums transition ${
                       selected
                         ? 'bg-[#2D6A4F] text-white shadow-xs'
                         : 'border border-slate-200 bg-white text-slate-700 hover:border-[#1E3A5F] hover:text-[#1E3A5F]'
@@ -532,7 +560,43 @@ export function MarkingSchemeCard({
             </div>
           )}
 
-          {onStepNextStudent && (
+          {gradingScope === 'single' && (onStepPrevQuestion || onStepNextQuestion) && allZones.length > 1 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={autoAdvance}
+                  onChange={(e) => setAutoAdvance(e.target.checked)}
+                  className="h-3.5 w-3.5 rounded accent-[#1E3A5F]"
+                />
+                點分後自動跳下一題
+              </label>
+              <div className="flex items-center gap-1">
+                {onStepPrevQuestion && (
+                  <button
+                    type="button"
+                    onClick={onStepPrevQuestion}
+                    className="inline-flex items-center gap-0.5 rounded-lg bg-[#E8EEF5] px-2 py-1 text-[11px] font-bold text-[#1E3A5F] hover:bg-[#DCE6F2]"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    上一題
+                  </button>
+                )}
+                {onStepNextQuestion && (
+                  <button
+                    type="button"
+                    onClick={onStepNextQuestion}
+                    className="inline-flex items-center gap-0.5 rounded-lg bg-[#E8EEF5] px-2 py-1 text-[11px] font-bold text-[#1E3A5F] hover:bg-[#DCE6F2]"
+                  >
+                    下一題
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {gradingScope === 'batch' && onStepNextStudent && (
             <div className="flex items-center justify-between pt-1">
               <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] font-semibold text-slate-600">
                 <input

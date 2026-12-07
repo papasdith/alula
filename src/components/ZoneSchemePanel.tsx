@@ -1,15 +1,26 @@
-import { ClipboardList, Sparkles, SquareDashed, Trash2, X } from 'lucide-react';
-import type { AnswerZone } from '@/core';
+import { useMemo } from 'react';
+import { ClipboardList, Link2, Sparkles, SquareDashed, Trash2, X } from 'lucide-react';
+import {
+  getSchemeBankPairingStatus,
+  normalizeZoneLabelKey,
+  type AnswerZone,
+  type SchemeBankItem,
+} from '@/core';
+import { RichSchemeEditor } from './RichSchemeEditor';
 
 export interface ZoneSchemePanelProps {
   pageZones: AnswerZone[];
-  allLessonZonesCount: number;
+  allLessonZones: AnswerZone[];
+  /** 每題所屬頁碼（供全功課題目按鈕顯示 P1 / P2 並一按即自動跳頁對準該格） */
+  zonePageLabelMap?: ReadonlyMap<string, string>;
+  schemeBank: SchemeBankItem[];
   selectedZoneId: string | null;
   viewingSchemeZoneId: string | null;
   onSelectZone: (zoneId: string) => void;
   onToggleSchemePreview: (zoneId: string) => void;
   onStartDrawZone: () => void;
-  onOpenBatchJson: () => void;
+  onOpenSchemeBank: () => void;
+  onAssignBankItemToZone: (zoneId: string, item: SchemeBankItem) => void;
   onUpdateZone: (
     zoneId: string,
     patch: Partial<Pick<AnswerZone, 'label' | 'maxScore' | 'markingScheme'>>,
@@ -20,19 +31,30 @@ export interface ZoneSchemePanelProps {
 
 export function ZoneSchemePanel({
   pageZones,
-  allLessonZonesCount,
+  allLessonZones,
+  zonePageLabelMap,
+  schemeBank,
   selectedZoneId,
   viewingSchemeZoneId,
   onSelectZone,
   onToggleSchemePreview,
   onStartDrawZone,
-  onOpenBatchJson,
+  onOpenSchemeBank,
+  onAssignBankItemToZone,
   onUpdateZone,
   onDeleteZone,
   onClose,
 }: ZoneSchemePanelProps) {
   const selectedZone =
-    pageZones.find((z) => z.id === selectedZoneId) ?? pageZones[0] ?? null;
+    allLessonZones.find((z) => z.id === selectedZoneId) ??
+    pageZones[0] ??
+    allLessonZones[0] ??
+    null;
+
+  const pairing = useMemo(
+    () => getSchemeBankPairingStatus(schemeBank, allLessonZones),
+    [schemeBank, allLessonZones],
+  );
 
   const handleSchemeTextChange = (zone: AnswerZone, text: string) => {
     const refUrl = zone.markingScheme?.referenceImageUrl ?? null;
@@ -68,7 +90,7 @@ export function ZoneSchemePanel({
         <div>
           <h2 className="text-sm font-bold text-[#1E3A5F]">本頁答題區與評分準則</h2>
           <p className="text-[11px] text-slate-500">
-            本頁 {pageZones.length} 題 · 全功課 {allLessonZonesCount} 題
+            本頁 {pageZones.length} 題 · 全功課 {allLessonZones.length} 題
           </p>
         </div>
         <button
@@ -81,60 +103,146 @@ export function ZoneSchemePanel({
         </button>
       </div>
 
-      <div className="flex items-center gap-2 border-b border-slate-100 bg-[#F2F2F7]/60 px-4 py-2.5">
+      {/* 頂部核心行動列：先匯入 AI 評分準則庫 → 框選自動順序配對 */}
+      <div className="space-y-2 border-b border-slate-100 bg-[#F2F2F7]/60 px-4 py-2.5">
+        <button
+          type="button"
+          onClick={onOpenSchemeBank}
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#F3D299] bg-[#FEF6E7] px-3 py-2 text-xs font-extrabold text-[#9A5B13] shadow-2xs transition hover:bg-[#FCECC8]"
+        >
+          <Sparkles className="h-3.5 w-3.5" />
+          {schemeBank.length > 0
+            ? `管理 AI 評分準則庫（已匯入 ${schemeBank.length} 題）`
+            : '匯入 AI 評分準則庫（Markdown／文字）'}
+        </button>
+
         <button
           type="button"
           onClick={onStartDrawZone}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1E3A5F] px-3 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-[#162C49]"
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1E3A5F] px-3 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-[#162C49]"
         >
           <SquareDashed className="h-3.5 w-3.5" />
-          框選新題目
+          {pairing.nextAutoItem
+            ? `框選新題目（自動配對 ${pairing.nextAutoItem.label} · ${pairing.nextAutoItem.maxScore}分）`
+            : '框選新題目'}
         </button>
-        <button
-          type="button"
-          onClick={onOpenBatchJson}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-[#F3D299] bg-[#FEF6E7] px-3 py-2 text-xs font-bold text-[#9A5B13] transition hover:bg-[#FCECC8]"
-        >
-          <Sparkles className="h-3.5 w-3.5" />
-          批次 JSON
-        </button>
+
+        {/* 配對進度條 ＋ 待配對池 */}
+        {schemeBank.length > 0 && (
+          <div className="rounded-xl border border-slate-200/90 bg-white p-2.5 space-y-2">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-extrabold text-[#1E3A5F]">
+                配對進度：{pairing.pairedCount} / {pairing.totalCount} 題
+              </span>
+              <span
+                className={`font-bold ${
+                  pairing.unpairedItems.length === 0 ? 'text-[#2D6A4F]' : 'text-[#9A5B13]'
+                }`}
+              >
+                {pairing.unpairedItems.length === 0
+                  ? '全部已配對 ✓'
+                  : `尚餘 ${pairing.unpairedItems.length} 題待配對`}
+              </span>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="h-full rounded-full bg-[#2D6A4F] transition-all"
+                style={{
+                  width: `${
+                    pairing.totalCount > 0
+                      ? Math.round((pairing.pairedCount / pairing.totalCount) * 100)
+                      : 0
+                  }%`,
+                }}
+              />
+            </div>
+
+            {pairing.unpairedItems.length > 0 && (
+              <div className="space-y-1">
+                <p className="text-[10px] font-semibold text-slate-400">
+                  待配對池（拉框自動順序配對，或點一下配給目前答題區）：
+                </p>
+                <div className="flex flex-wrap gap-1">
+                  {pairing.unpairedItems.map((item, idx) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={!selectedZone}
+                      onClick={() => {
+                        if (selectedZone) onAssignBankItemToZone(selectedZone.id, item);
+                      }}
+                      title={
+                        selectedZone
+                          ? `將 ${item.label}（${item.maxScore}分）配對給目前答題區 ${selectedZone.label}`
+                          : '直接在工作紙拖曳拉框即可自動配對'
+                      }
+                      className={`rounded-lg px-2 py-0.5 text-[11px] font-bold transition disabled:cursor-default ${
+                        idx === 0
+                          ? 'bg-[#D9381E] text-white shadow-2xs hover:bg-[#B82D16] disabled:opacity-90'
+                          : 'bg-[#FEF6E7] text-[#9A5B13] ring-1 ring-[#F3D299] hover:bg-[#FCECC8] disabled:opacity-80'
+                      }`}
+                    >
+                      {item.label} ({item.maxScore}分)
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
-        {pageZones.length === 0 ? (
+        {allLessonZones.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-[#F2F2F7]/70 p-6 text-center">
-            <p className="mb-1.5 text-xs font-bold text-[#1E3A5F]">此頁尚未建立答題區</p>
+            <p className="mb-1.5 text-xs font-bold text-[#1E3A5F]">尚未建立任何答題區</p>
             <p className="text-xs leading-relaxed text-slate-500">
-              點擊「🔲 框選答題區」後，直接在紙張上拖曳框選即可設定 Q1、Q2、滿分與評分準則。
+              點擊「🔲 框選新題目」後，直接在紙張上拖曳框選即可設定 Q1、Q2、滿分與評分準則。
             </p>
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap gap-1.5">
-              {pageZones.map((zone) => {
-                const active = selectedZone?.id === zone.id;
-                const hasScheme = Boolean(zone.markingScheme?.text?.trim());
-                return (
-                  <button
-                    key={zone.id}
-                    type="button"
-                    onClick={() => onSelectZone(zone.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                      active
-                        ? 'bg-[#1E3A5F] text-white shadow-xs'
-                        : 'bg-[#F2F2F7] text-slate-700 hover:bg-slate-200'
-                    }`}
-                  >
-                    <span>{zone.label}</span>
-                    <span className="opacity-75">({zone.maxScore}分)</span>
-                    {hasScheme && (
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-[#F3D299]' : 'bg-[#9A5B13]'}`}
-                      />
-                    )}
-                  </button>
-                );
-              })}
+            {/* 全功課所有已框題目一覽：直接點擊任意題目即自動跳去該頁並對準該答題框，不用自己逐頁翻 */}
+            <div className="space-y-1.5">
+              <p className="text-[10px] font-bold text-slate-400">
+                全功課已框題目（點擊即自動跳頁並對準該題答題框）：
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {allLessonZones.map((zone) => {
+                  const active = selectedZone?.id === zone.id;
+                  const hasScheme = Boolean(zone.markingScheme?.text?.trim());
+                  const pageTag = zonePageLabelMap?.get(zone.id);
+                  return (
+                    <button
+                      key={zone.id}
+                      type="button"
+                      onClick={() => onSelectZone(zone.id)}
+                      className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition ${
+                        active
+                          ? 'bg-[#1E3A5F] text-white shadow-xs'
+                          : 'bg-[#F2F2F7] text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      <span>{zone.label}</span>
+                      <span className="opacity-75">({zone.maxScore}分)</span>
+                      {pageTag && (
+                        <span
+                          className={`rounded px-1 py-0 text-[10px] font-semibold ${
+                            active ? 'bg-white/20 text-white' : 'bg-white text-slate-500'
+                          }`}
+                        >
+                          {pageTag}
+                        </span>
+                      )}
+                      {hasScheme && (
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-[#F3D299]' : 'bg-[#9A5B13]'}`}
+                        />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {selectedZone && (
@@ -167,6 +275,40 @@ export function ZoneSchemePanel({
                   </div>
                 </div>
 
+                {/* 從準則庫隨時下拉改號／重新人手配對 */}
+                {schemeBank.length > 0 && (
+                  <div className="rounded-xl border border-[#E5DEC9] bg-[#FCF9F1] p-2.5">
+                    <label className="mb-1 flex items-center gap-1 text-[11px] font-bold text-[#9A5B13]">
+                      <Link2 className="h-3 w-3" />
+                      從評分準則庫改配題號
+                    </label>
+                    <select
+                      value={
+                        schemeBank.find(
+                          (item) =>
+                            normalizeZoneLabelKey(item.label) ===
+                            normalizeZoneLabelKey(selectedZone.label),
+                        )?.id ?? ''
+                      }
+                      onChange={(e) => {
+                        const hit = schemeBank.find((item) => item.id === e.target.value);
+                        if (hit) onAssignBankItemToZone(selectedZone.id, hit);
+                      }}
+                      className="w-full rounded-lg border border-[#E5DEC9] bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E3A5F] outline-none focus:border-[#1E3A5F]"
+                    >
+                      <option value="">-- 選擇準則庫題目重新配對 --</option>
+                      {schemeBank.map((item) => {
+                        const isPaired = pairing.pairedItemIds.has(item.id);
+                        return (
+                          <option key={item.id} value={item.id}>
+                            {item.label}（{item.maxScore}分）{isPaired ? ' · 已配對' : ' · 待配對'}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="mb-1 block text-[11px] font-semibold text-slate-500">題號</label>
@@ -197,14 +339,12 @@ export function ZoneSchemePanel({
 
                 <div>
                   <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                    Marking Scheme（支援 Markdown 與 DSE 給分表格）
+                    評分準則（即見即所得：支援點列清單、DSE 表格、粗體與字色）
                   </label>
-                  <textarea
-                    rows={6}
+                  <RichSchemeEditor
+                    key={`scheme_${selectedZone.id}`}
                     value={selectedZone.markingScheme?.text ?? ''}
-                    onChange={(e) => handleSchemeTextChange(selectedZone, e.target.value)}
-                    placeholder="可直接貼上 Markdown 表格，如：&#10;| 得分 | 評分準則 |&#10;| --- | --- |&#10;| 4分 | 準確分析... |"
-                    className="w-full rounded-xl border border-slate-300 bg-white p-3 font-mono text-xs leading-relaxed text-[#1C2430] outline-none focus:border-[#1E3A5F]"
+                    onChange={(html) => handleSchemeTextChange(selectedZone, html)}
                   />
                 </div>
 
@@ -212,12 +352,11 @@ export function ZoneSchemePanel({
                   <label className="mb-1 block text-[11px] font-semibold text-slate-600">
                     老師參考答案（選填，供 AirPlay 全螢幕切換講解）
                   </label>
-                  <textarea
-                    rows={3}
+                  <RichSchemeEditor
+                    key={`ans_${selectedZone.id}`}
                     value={selectedZone.markingScheme?.modelAnswer ?? ''}
-                    onChange={(e) => handleModelAnswerChange(selectedZone, e.target.value)}
-                    placeholder="輸入參考答案（支援 Markdown 粗體與項目符號）..."
-                    className="w-full rounded-xl border border-slate-300 bg-white p-3 text-xs leading-relaxed text-[#1C2430] outline-none focus:border-[#1E3A5F]"
+                    placeholder="直接輸入參考答案..."
+                    onChange={(html) => handleModelAnswerChange(selectedZone, html)}
                   />
                 </div>
 

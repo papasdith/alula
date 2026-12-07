@@ -19,9 +19,35 @@ body,
   -webkit-tap-highlight-color: transparent;
 }
 
-/* 畫布與工作紙互動保護：徹底防止 iPad Safari 長按誤選整頁文字或彈出放大鏡 */
+/* iPad PWA（加入主畫面）安全頂距，防止與系統狀態列及頂部圓點重疊或模糊 */
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-top-offset {
+  top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+}
+
+.safe-float-top {
+  top: calc(env(safe-area-inset-top, 0px) + 4rem);
+}
+
+@media (display-mode: standalone) {
+  .safe-top {
+    padding-top: max(env(safe-area-inset-top, 0px), 26px);
+  }
+  .safe-top-offset {
+    top: calc(max(env(safe-area-inset-top, 0px), 26px) + 0.75rem);
+  }
+  .safe-float-top {
+    top: calc(max(env(safe-area-inset-top, 0px), 26px) + 4rem);
+  }
+}
+
+/* 畫布、工作紙與長按互動控制件保護：徹底防止 iPad Safari 長按誤選文字或彈出放大鏡 */
 .draw-surface,
-.paper-no-select {
+.paper-no-select,
+.no-touch-select {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
@@ -51,4 +77,46 @@ textarea {
 
 .animate-focus-pulse {
   animation: focusPulse 0.75s ease-out 2;
+}
+
+/* 即見即所得評分準則編輯器與富文本渲染樣式（表格、清單、換行） */
+.rich-scheme-content:empty::before {
+  content: attr(data-placeholder);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.rich-scheme-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.4rem 0;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.rich-scheme-content th,
+.rich-scheme-content td {
+  border: 1px solid #cbd5e1;
+  padding: 0.35rem 0.5rem;
+  vertical-align: top;
+  text-align: left;
+}
+
+.rich-scheme-content th {
+  background-color: #e8eef5;
+  color: #1e3a5f;
+  font-weight: 800;
+}
+
+.rich-scheme-content ul {
+  list-style-type: disc;
+  padding-left: 1.25rem;
+  margin: 0.25rem 0;
+}
+
+.rich-scheme-content ol {
+  list-style-type: decimal;
+  padding-left: 1.25rem;
+  margin: 0.25rem 0;
 }

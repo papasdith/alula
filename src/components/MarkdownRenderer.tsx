@@ -8,7 +8,7 @@ interface MarkdownRendererProps {
 
 function renderInline(text: string): ReactNode[] {
   const parts: ReactNode[] = [];
-  const regex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
+  const regex = /(<br\s*\/?>|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/gi;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   let key = 0;
@@ -18,7 +18,9 @@ function renderInline(text: string): ReactNode[] {
       parts.push(text.slice(lastIndex, match.index));
     }
     const token = match[0];
-    if (token.startsWith('**') && token.endsWith('**')) {
+    if (/^<br\s*\/?>$/i.test(token)) {
+      parts.push(<br key={key++} />);
+    } else if (token.startsWith('**') && token.endsWith('**')) {
       parts.push(
         <strong key={key++} className="font-extrabold text-[#1E3A5F]">
           {token.slice(2, -2)}
@@ -58,11 +60,32 @@ function isTableSeparator(line: string): boolean {
   return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
 }
 
+function sanitizeRichHtml(raw: string): string {
+  return raw
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/\son\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+    .replace(/javascript:/gi, '');
+}
+
 /**
- * 輕量零依賴 Markdown 渲染器：
- * 完整支援 DSE 給分表格（| 得分 | 評分準則 |）、粗體、標題與項目清單。
+ * 輕量零依賴 Markdown 與即見即所得富文本渲染器：
+ * 完整支援 DSE 給分表格（| 得分 | 評分準則 |）、富文本編輯器 HTML、粗體、標題與項目清單。
  */
 export function MarkdownRenderer({ content, large = false }: MarkdownRendererProps) {
+  const trimmedAll = content.trim();
+  if (/<(?:table|ul|ol|p|div|strong|font|span)\b/i.test(trimmedAll)) {
+    const safeHtml = sanitizeRichHtml(trimmedAll);
+    return (
+      <div
+        className={`rich-scheme-content space-y-1.5 text-slate-800 ${
+          large ? 'text-lg sm:text-xl leading-relaxed' : 'text-xs sm:text-sm leading-relaxed'
+        }`}
+        dangerouslySetInnerHTML={{ __html: safeHtml }}
+      />
+    );
+  }
+
   const lines = content.replace(/\r\n/g, '\n').split('\n');
   const blocks: ReactNode[] = [];
   let i = 0;

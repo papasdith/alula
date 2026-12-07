@@ -5,6 +5,7 @@ export type DockPosition = 'left' | 'center' | 'right';
 
 const DOCK_POS_STORAGE_KEY = 'markingboard_dock_position';
 const PENCIL_ONLY_STORAGE_KEY = 'markingboard_apple_pencil_only';
+const DOUBLE_TAP_SWITCH_STORAGE_KEY = 'markingboard_double_tap_switch';
 
 function detectIPadDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -27,6 +28,19 @@ function loadSavedApplePencilOnly(): boolean {
   return detectIPadDevice();
 }
 
+function loadSavedDoubleTapSwitch(): boolean {
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem(DOUBLE_TAP_SWITCH_STORAGE_KEY);
+      if (raw === 'true') return true;
+      if (raw === 'false') return false;
+    } catch {
+      // 忽略隱私模式讀寫限制
+    }
+  }
+  return true;
+}
+
 function loadSavedDockPosition(): DockPosition {
   if (typeof window === 'undefined') return 'center';
   try {
@@ -45,6 +59,7 @@ export interface ToolState {
   highlighterWidthRatio: number;
   activeStampId: string;
   applePencilOnly: boolean;
+  doubleTapSwitchEnabled: boolean;
   dockPosition: DockPosition;
   openPopover: 'color' | 'stamp' | null;
   canUndo: boolean;
@@ -58,6 +73,8 @@ export interface ToolState {
   setPenWidthRatio: (ratio: number) => void;
   selectStamp: (stampId: string) => void;
   toggleApplePencilOnly: () => void;
+  toggleDoubleTapSwitch: () => void;
+  quickSwitchPenEraser: () => ToolType;
   setDockPosition: (pos: DockPosition) => void;
   setOpenPopover: (popover: 'color' | 'stamp' | null) => void;
   syncHistoryState: (snapshot: {
@@ -75,6 +92,7 @@ export const useToolStore = create<ToolState>((set) => ({
   highlighterWidthRatio: 0.018,
   activeStampId: STICKER_PALETTE[0].id,
   applePencilOnly: loadSavedApplePencilOnly(),
+  doubleTapSwitchEnabled: loadSavedDoubleTapSwitch(),
   dockPosition: loadSavedDockPosition(),
   openPopover: null,
   canUndo: false,
@@ -84,8 +102,8 @@ export const useToolStore = create<ToolState>((set) => ({
 
   setTool: (tool) =>
     set((state) => ({
-      // 再點一下已選中的工具按鈕 = 取消選取 = 變回「選取模式」(select)
-      activeTool: tool !== 'select' && state.activeTool === tool ? 'select' : tool,
+      // 再點一下已選中的工具按鈕 = 取消選取 = 進入「免誤觸瀏覽模式」(hand，全部工具未選中)
+      activeTool: state.activeTool === tool ? 'hand' : tool,
       openPopover: null,
     })),
   forceTool: (activeTool: ToolType) => set({ activeTool, openPopover: null }),
@@ -93,9 +111,9 @@ export const useToolStore = create<ToolState>((set) => ({
   setPenWidthRatio: (penWidthRatio) => set({ penWidthRatio }),
   selectStamp: (stampId) =>
     set((state) => {
-      // 再點一次已啟用的同一張貼紙 = 取消蓋印，回到「選取模式」
+      // 再點一次已啟用的同一張貼紙 = 取消蓋印，回到「免誤觸瀏覽模式」
       if (state.activeTool === 'stamp' && state.activeStampId === stampId) {
-        return { activeTool: 'select', openPopover: null };
+        return { activeTool: 'hand', openPopover: null };
       }
       return { activeStampId: stampId, activeTool: 'stamp', openPopover: null };
     }),
@@ -111,6 +129,27 @@ export const useToolStore = create<ToolState>((set) => ({
       }
       return { applePencilOnly: next };
     }),
+  toggleDoubleTapSwitch: () =>
+    set((s) => {
+      const next = !s.doubleTapSwitchEnabled;
+      if (typeof window !== 'undefined') {
+        try {
+          window.localStorage.setItem(DOUBLE_TAP_SWITCH_STORAGE_KEY, String(next));
+        } catch {
+          // 忽略
+        }
+      }
+      return { doubleTapSwitchEnabled: next };
+    }),
+  quickSwitchPenEraser: () => {
+    let nextTool: ToolType = 'pen';
+    set((s) => {
+      // 永遠優先切入「批改筆」模式；只有目前正在使用畫筆／螢光筆時才切去「橡皮擦」
+      nextTool = s.activeTool === 'pen' || s.activeTool === 'highlighter' ? 'eraser' : 'pen';
+      return { activeTool: nextTool, openPopover: null };
+    });
+    return nextTool;
+  },
   setDockPosition: (dockPosition) => {
     if (typeof window !== 'undefined') {
       try {

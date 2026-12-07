@@ -117,7 +117,7 @@ export function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-[#F2F2F7]">
-      <header className="sticky top-0 z-20 border-b border-slate-200/90 bg-white/92 backdrop-blur-xl">
+      <header className="safe-top sticky top-0 z-20 border-b border-slate-200/90 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#1E3A5F] text-white shadow-sm">

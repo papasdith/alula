@@ -24,6 +24,7 @@ import { renderLayerStrokes } from './LayerRenderer';
 import { StickerLayer } from './StickerLayer';
 import { StrokeEraser } from './StrokeEraser';
 import { TextBoxLayer } from './TextBoxLayer';
+import { TouchGestureDetector } from './TouchGestureDetector';
 import { clampZoom, ViewportGestureController } from './ViewportGestureController';
 
 export interface WorksheetBoardProps {
@@ -38,6 +39,7 @@ export interface WorksheetBoardProps {
   customScoreStamps?: CustomScoreSticker[];
   customBookmarkTags?: CustomBookmarkTag[];
   applePencilOnly: boolean;
+  doubleTapSwitchEnabled?: boolean;
   studentStrokes?: Stroke[];
   studentTexts?: TextBox[];
   feedbackStrokes?: Stroke[];
@@ -48,6 +50,9 @@ export interface WorksheetBoardProps {
   onZoneScoreChange?: (zoneId: string, score: number | null) => void;
   selectedZoneId: string | null;
   viewingSchemeZoneId: string | null;
+  /** 指定要捲動對準的答題框 ID 與觸發序號（例如單人批改點「下一題 →」時自動對準） */
+  focusZoneId?: string | null;
+  focusZoneNonce?: number;
   zoom: number;
   onZoomChange: (zoom: number) => void;
   onToggleFullscreen?: () => void;
@@ -60,6 +65,10 @@ export interface WorksheetBoardProps {
   onCommitStickers?: (prev: StickerItem[], next: StickerItem[], kind: 'sticker:add' | 'sticker:move' | 'sticker:delete', label: string) => void;
   /** 框選多物件時一次批次刪除（單一步驟可復原） */
   onBatchDeleteItems?: (payload: { strokeIds: string[]; textIds: string[]; stickerIds: string[] }) => void;
+  /** 跨平台螢幕手勢：雙指輕點復原、三指輕點重做、防誤觸單指雙點切筆擦 */
+  onGestureUndo?: () => void;
+  onGestureRedo?: () => void;
+  onQuickSwitchPenEraser?: () => void;
 }
 
 function rectsIntersect(a: NormalizedRect, b: NormalizedRect): boolean {
@@ -110,6 +119,7 @@ export function WorksheetBoard({
   customScoreStamps = [],
   customBookmarkTags = [],
   applePencilOnly,
+  doubleTapSwitchEnabled = true,
   studentStrokes = [],
   studentTexts = [],
   feedbackStrokes = [],
@@ -120,6 +130,8 @@ export function WorksheetBoard({
   onZoneScoreChange,
   selectedZoneId,
   viewingSchemeZoneId,
+  focusZoneId = null,
+  focusZoneNonce = 0,
   zoom,
   onZoomChange,
   onToggleFullscreen,
@@ -131,6 +143,9 @@ export function WorksheetBoard({
   onCommitTexts,
   onCommitStickers,
   onBatchDeleteItems,
+  onGestureUndo,
+  onGestureRedo,
+  onQuickSwitchPenEraser,
 }: WorksheetBoardProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const paperRef = useRef<HTMLDivElement>(null);
@@ -156,6 +171,16 @@ export function WorksheetBoard({
   const eraserRef = useRef(new StrokeEraser(0.018));
   const zoneDragStartRef = useRef<NormalizedPoint | null>(null);
   const gestureRef = useRef(new ViewportGestureController());
+  const touchGestureRef = useRef(new TouchGestureDetector());
+  const handPanRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startScrollLeft: number;
+    startScrollTop: number;
+    moved: boolean;
+  } | null>(null);
+  const handStickerTapRef = useRef<{ id: string; time: number; x: number; y: number } | null>(null);
   const pendingScrollRef = useRef<{ left: number; top: number } | null>(null);
 
   const activeCanvasRef = editableLayer === 'master' ? masterCanvasRef : feedbackCanvasRef;
@@ -180,7 +205,7 @@ export function WorksheetBoard({
     const preventSafariSelect = (e: TouchEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT')) return;
-      if (activeTool !== 'select' || !applePencilOnly || e.touches.length >= 2) {
+      if ((activeTool !== 'select' && activeTool !== 'hand') || !applePencilOnly || e.touches.length >= 2) {
         e.preventDefault();
       }
     };
@@ -203,7 +228,7 @@ export function WorksheetBoard({
   }, [zoom]);
 
   useEffect(() => {
-    if (scrollerRef.current) {
+    if (scrollerRef.current && !focusZoneId) {
       scrollerRef.current.scrollTop = 0;
       scrollerRef.current.scrollLeft = 0;
     }
@@ -214,7 +239,39 @@ export function WorksheetBoard({
     setMultiSelectedTextIds([]);
     setMultiSelectedStickerIds([]);
     setMarqueeRect(null);
-  }, [page.id]);
+  }, [page.id, focusZoneId]);
+
+  // 切換題目（如點「下一題 →」）時，自動平滑捲動對準目標答題框
+  useEffect(() => {
+    if (!focusZoneId) return;
+    const targetZone = zones.find((z) => z.id === focusZoneId);
+    if (!targetZone) return;
+    const scroller = scrollerRef.current;
+    const paper = paperRef.current;
+    if (!scroller || !paper) return;
+
+    const raf = window.requestAnimationFrame(() => {
+      const zoneEl = Array.from(paper.querySelectorAll<HTMLElement>('[data-zone-id]')).find(
+        (el) => el.dataset.zoneId === focusZoneId,
+      );
+      if (!zoneEl) return;
+      const scrollerRect = scroller.getBoundingClientRect();
+      const zoneRect = zoneEl.getBoundingClientRect();
+      const zoneTopInContent = scroller.scrollTop + (zoneRect.top - scrollerRect.top);
+      const zoneLeftInContent = scroller.scrollLeft + (zoneRect.left - scrollerRect.left);
+      const targetTop = Math.max(0, zoneTopInContent - Math.min(120, scroller.clientHeight * 0.22));
+      const targetLeft = Math.max(
+        0,
+        zoneLeftInContent - Math.max(24, (scroller.clientWidth - zoneRect.width) * 0.5),
+      );
+      scroller.scrollTo({
+        top: targetTop,
+        left: targetLeft,
+        behavior: 'smooth',
+      });
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [focusZoneId, focusZoneNonce, page.id, zones]);
 
   // 離開選取模式時清除框選狀態
   useEffect(() => {
@@ -501,6 +558,60 @@ export function WorksheetBoard({
     setMultiSelectedStickerIds(matchedStickers);
   };
 
+  const findStickerIdAt = (clientX: number, clientY: number): string | null => {
+    if (editableLayer !== 'feedback' || !onCommitStickers) return null;
+    const paper = paperRef.current;
+    if (!paper) return null;
+    const nodes = paper.querySelectorAll<HTMLElement>('[data-sticker-id]');
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const node = nodes[i];
+      const rect = node.getBoundingClientRect();
+      if (
+        clientX >= rect.left - 8 &&
+        clientX <= rect.right + 8 &&
+        clientY >= rect.top - 8 &&
+        clientY <= rect.bottom + 8
+      ) {
+        const id = node.dataset.stickerId;
+        if (id && stickers.some((s) => s.id === id)) {
+          return id;
+        }
+      }
+    }
+    return null;
+  };
+
+  const tryStickerTapAt = (clientX: number, clientY: number): 'deleted' | 'selected' | 'none' => {
+    const hitId = findStickerIdAt(clientX, clientY);
+    if (!hitId || !onCommitStickers) {
+      handStickerTapRef.current = null;
+      return 'none';
+    }
+    const now = Date.now();
+    const prev = handStickerTapRef.current;
+    if (
+      prev &&
+      prev.id === hitId &&
+      now - prev.time < 500 &&
+      Math.hypot(clientX - prev.x, clientY - prev.y) < 42
+    ) {
+      handStickerTapRef.current = null;
+      setSelectedStickerId(null);
+      onCommitStickers(
+        stickers,
+        stickers.filter((s) => s.id !== hitId),
+        'sticker:delete',
+        '刪除貼紙',
+      );
+      return 'deleted';
+    }
+    handStickerTapRef.current = { id: hitId, time: now, x: clientX, y: clientY };
+    setSelectedStickerId(hitId);
+    setSelectedTextId(null);
+    clearMultiSelection();
+    return 'selected';
+  };
+
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const ctrl = gestureRef.current;
     const scroller = scrollerRef.current;
@@ -508,18 +619,18 @@ export function WorksheetBoard({
     if (e.pointerType === 'touch' && activePointerTypeRef.current === 'pen') return;
 
     if (e.pointerType === 'touch') {
+      touchGestureRef.current.onTouchDown(e.pointerId, e.clientX, e.clientY);
       const enteredPinch = ctrl.onTouchDown(e.pointerId, e.clientX, e.clientY, scroller, zoom);
       if (enteredPinch) {
         e.currentTarget.setPointerCapture(e.pointerId);
         abortTouchStrokeForPinch();
+        handPanRef.current = null;
         return;
       }
-      if (applePencilOnly) {
+      if (applePencilOnly || activeTool === 'hand') {
         e.currentTarget.setPointerCapture(e.pointerId);
         ctrl.beginSinglePan(e.pointerId, e.clientX, e.clientY, scroller);
-        if (activeTool === 'select') {
-          selectTapOriginRef.current = { x: e.clientX, y: e.clientY };
-        }
+        selectTapOriginRef.current = { x: e.clientX, y: e.clientY };
         return;
       }
     }
@@ -528,6 +639,23 @@ export function WorksheetBoard({
 
     if (editingTextId) {
       setEditingTextId(null);
+      return;
+    }
+
+    // 免誤觸瀏覽模式（全部工具未選中）：滑鼠或觸控筆拖曳直接平滑捲動 PDF，絕不誤劃或拉歪物件
+    if (activeTool === 'hand') {
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      if (scroller) {
+        handPanRef.current = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          startScrollLeft: scroller.scrollLeft,
+          startScrollTop: scroller.scrollTop,
+          moved: false,
+        };
+      }
       return;
     }
 
@@ -563,6 +691,11 @@ export function WorksheetBoard({
 
     if (activeTool === 'stamp' && editableLayer === 'feedback' && onCommitStickers) {
       e.preventDefault();
+      // 貼紙模式下點正已存在的符號／貼紙：單點彈出紅色 × 刪除掣，雙擊即時刪除（不重複疊蓋）
+      const stickerRes = tryStickerTapAt(e.clientX, e.clientY);
+      if (stickerRes !== 'none') {
+        return;
+      }
       const customCmt = customComments.find((c) => c.id === activeStampId);
       if (customCmt) {
         const item: StickerItem = {
@@ -677,10 +810,31 @@ export function WorksheetBoard({
   const handleCanvasPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (e.pointerType === 'touch' && activePointerTypeRef.current === 'pen') return;
 
+    if (handPanRef.current && handPanRef.current.pointerId === e.pointerId) {
+      const scroller = scrollerRef.current;
+      if (scroller) {
+        const dx = e.clientX - handPanRef.current.startX;
+        const dy = e.clientY - handPanRef.current.startY;
+        if (Math.hypot(dx, dy) > 10) {
+          handPanRef.current.moved = true;
+        }
+        scroller.scrollLeft = handPanRef.current.startScrollLeft - dx;
+        scroller.scrollTop = handPanRef.current.startScrollTop - dy;
+      }
+      return;
+    }
+
+    if (e.pointerType === 'touch') {
+      touchGestureRef.current.onTouchMove(e.pointerId, e.clientX, e.clientY);
+    }
+
     if (e.pointerType === 'touch' && activePointerIdRef.current !== e.pointerId) {
       const res = gestureRef.current.onTouchMove(e.pointerId, e.clientX, e.clientY, scrollerRef.current);
       if (res === 'panned') return;
       if (res) {
+        if (Math.abs(res.zoom - zoom) > 0.015) {
+          touchGestureRef.current.invalidate();
+        }
         pendingScrollRef.current = { left: res.scrollLeft, top: res.scrollTop };
         onZoomChange(res.zoom);
         return;
@@ -724,17 +878,57 @@ export function WorksheetBoard({
   };
 
   const handleCanvasPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const isCancel = e.type === 'pointercancel';
+
+    if (handPanRef.current && handPanRef.current.pointerId === e.pointerId) {
+      const wasMoved = handPanRef.current.moved;
+      handPanRef.current = null;
+      if (!isCancel && !wasMoved) {
+        const res = tryStickerTapAt(e.clientX, e.clientY);
+        if (res === 'none') setSelectedStickerId(null);
+      }
+      return;
+    }
+
     if (e.pointerType === 'touch') {
       gestureRef.current.onTouchUp(e.pointerId, scrollerRef.current, zoom);
-      // 選取模式下單指輕點（非拖曳捲動）即可點選該處筆跡並顯示刪除按鈕
-      if (activeTool === 'select' && selectTapOriginRef.current) {
+
+      let stickerTapRes: 'deleted' | 'selected' | 'none' = 'none';
+      if (!isCancel && selectTapOriginRef.current) {
         const dist = Math.hypot(
           e.clientX - selectTapOriginRef.current.x,
           e.clientY - selectTapOriginRef.current.y,
         );
         selectTapOriginRef.current = null;
-        if (dist < 8) {
-          trySelectStrokeAt(toNormalized(e.clientX, e.clientY));
+        if (dist < 14) {
+          if (activeTool === 'hand' || applePencilOnly) {
+            stickerTapRes = tryStickerTapAt(e.clientX, e.clientY);
+            if (stickerTapRes === 'none') setSelectedStickerId(null);
+          }
+          if (stickerTapRes === 'none' && activeTool === 'select') {
+            trySelectStrokeAt(toNormalized(e.clientX, e.clientY));
+          }
+        }
+      }
+
+      if (isCancel) {
+        touchGestureRef.current.onTouchCancel(e.pointerId);
+      } else {
+        const gesture = touchGestureRef.current.onTouchUp(e.pointerId, e.clientX, e.clientY, {
+          allowSingleDoubleTap:
+            applePencilOnly && doubleTapSwitchEnabled && stickerTapRes === 'none',
+        });
+        if (gesture === 'two_finger_tap') {
+          onGestureUndo?.();
+          return;
+        }
+        if (gesture === 'three_finger_tap') {
+          onGestureRedo?.();
+          return;
+        }
+        if (gesture === 'single_double_tap') {
+          onQuickSwitchPenEraser?.();
+          return;
         }
       }
     }
@@ -765,6 +959,23 @@ export function WorksheetBoard({
     if (activeStrokeRef.current) {
       const finished = activeStrokeRef.current;
       activeStrokeRef.current = null;
+
+      // 畫筆／螢光筆模式下：若僅係極短輕點並精準命中現有貼紙，改為選取顯示「×」或雙擊即時刪除（不留紅點）
+      const pts = finished.points;
+      let maxSpan = 0;
+      if (pts.length > 0) {
+        const p0 = pts[0];
+        for (let i = 1; i < pts.length; i++) {
+          const d = Math.hypot(pts[i].x - p0.x, pts[i].y - p0.y);
+          if (d > maxSpan) maxSpan = d;
+        }
+      }
+      if (!isCancel && maxSpan < 0.008 && findStickerIdAt(e.clientX, e.clientY)) {
+        renderLayerStrokes(activeCanvasRef.current, activeStrokes, null);
+        tryStickerTapAt(e.clientX, e.clientY);
+        return;
+      }
+
       onCommitStrokes(
         activeStrokes,
         [...activeStrokes, finished],
@@ -775,7 +986,11 @@ export function WorksheetBoard({
     }
     if (eraserRef.current.isActive()) {
       const res = eraserRef.current.end();
-      if (res.changed) onCommitStrokes(res.initialStrokes, res.finalStrokes, 'stroke:erase', '擦除筆跡');
+      if (res.changed) {
+        onCommitStrokes(res.initialStrokes, res.finalStrokes, 'stroke:erase', '擦除筆跡');
+      } else if (!isCancel) {
+        tryStickerTapAt(e.clientX, e.clientY);
+      }
     }
   };
 
@@ -795,7 +1010,13 @@ export function WorksheetBoard({
   };
 
   const cursorClass =
-    activeTool === 'select' ? 'cursor-default' : activeTool === 'text' ? 'cursor-text' : 'cursor-crosshair';
+    activeTool === 'hand'
+      ? 'cursor-grab active:cursor-grabbing'
+      : activeTool === 'select'
+        ? 'cursor-default'
+        : activeTool === 'text'
+          ? 'cursor-text'
+          : 'cursor-crosshair';
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#F2F2F7]">
