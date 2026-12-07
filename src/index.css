@@ -101,6 +101,9 @@ textarea {
   padding: 0.35rem 0.5rem;
   vertical-align: top;
   text-align: left;
+  resize: both;
+  overflow: auto;
+  min-width: 54px;
 }
 
 .rich-scheme-content th {

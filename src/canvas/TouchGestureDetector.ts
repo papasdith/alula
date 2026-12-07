@@ -56,7 +56,7 @@ export class TouchGestureDetector {
     if (dist > track.maxMove) {
       track.maxMove = dist;
     }
-    const threshold = this.maxConcurrentFingers >= 2 ? 14 : 10;
+    const threshold = this.maxConcurrentFingers >= 2 ? 16 : 14;
     if (dist > threshold) {
       this.invalidated = true;
     }
@@ -104,12 +104,12 @@ export class TouchGestureDetector {
       return 'three_finger_tap';
     }
 
-    if (peakFingers === 1 && duration <= 240 && options.allowSingleDoubleTap) {
+    if (peakFingers === 1 && duration <= 300 && options.allowSingleDoubleTap) {
       const prev = this.lastSingleTap;
       if (
         prev &&
-        now - prev.time <= 340 &&
-        Math.hypot(clientX - prev.x, clientY - prev.y) <= 34
+        now - prev.time <= 420 &&
+        Math.hypot(clientX - prev.x, clientY - prev.y) <= 44
       ) {
         this.lastSingleTap = null;
         return 'single_double_tap';

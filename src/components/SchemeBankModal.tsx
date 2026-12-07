@@ -73,9 +73,30 @@ export function SchemeBankModal({
   );
   const [isModalFullscreen, setIsModalFullscreen] = useState(false);
   const [rawText, setRawText] = useState('');
-  const [items, setItems] = useState<SchemeBankItem[]>(() =>
-    initialBank.map((item) => ({ ...item })),
-  );
+  const [items, setItems] = useState<SchemeBankItem[]>(() => {
+    // 永遠把「準則庫」與「工作紙已框選答題區」統一合併，確保「2. 編輯各題」與「3. 全卷總覽」題數 100% 一致對應
+    const merged: SchemeBankItem[] = [];
+    const seenKeys = new Set<string>();
+    for (const it of initialBank) {
+      seenKeys.add(normalizeZoneLabelKey(it.label));
+      merged.push({ ...it });
+    }
+    for (const z of existingZones) {
+      const key = normalizeZoneLabelKey(z.label);
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+      merged.push({
+        id: `sb_zone_${z.id}`,
+        label: z.label,
+        maxScore: z.maxScore,
+        text: z.markingScheme?.text?.trim() ?? '',
+        ...(z.markingScheme?.modelAnswer?.trim()
+          ? { modelAnswer: z.markingScheme.modelAnswer.trim() }
+          : {}),
+      });
+    }
+    return merged;
+  });
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [aiPatchItemId, setAiPatchItemId] = useState<string | null>(null);
   const [aiPatchDraft, setAiPatchDraft] = useState('');

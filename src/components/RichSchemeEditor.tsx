@@ -162,6 +162,9 @@ export function RichSchemeEditor({
   const [canRedo, setCanRedo] = useState(false);
   const [inTable, setInTable] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [tablePickerOpen, setTablePickerOpen] = useState(false);
+  const [hoverGrid, setHoverGrid] = useState<{ rows: number; cols: number }>({ rows: 3, cols: 2 });
+  const savedRangeRef = useRef<Range | null>(null);
 
   const syncUndoFlags = () => {
     setCanUndo(historyIdxRef.current > 0);
@@ -263,13 +266,47 @@ export function RichSchemeEditor({
     refreshSelectionContext();
   };
 
-  const insertTable = () => {
-    editorRef.current?.focus();
-    const html =
-      '<table><thead><tr><th>得分</th><th>評分準則</th></tr></thead><tbody><tr><td>4分</td><td><br></td></tr><tr><td>2-3分</td><td><br></td></tr><tr><td>1分</td><td><br></td></tr></tbody></table><p><br></p>';
+  const saveCurrentSelection = () => {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && editorRef.current?.contains(sel.anchorNode)) {
+      savedRangeRef.current = sel.getRangeAt(0).cloneRange();
+    }
+  };
+
+  const insertTableWithSize = (rows: number, cols: number) => {
+    const el = editorRef.current;
+    if (!el) return;
+    el.focus();
+    const sel = window.getSelection();
+    if (sel && savedRangeRef.current) {
+      sel.removeAllRanges();
+      sel.addRange(savedRangeRef.current);
+    }
+
+    const headerCells = Array.from({ length: cols }, (_, ci) => {
+      if (cols === 2 && ci === 0) return '<th>得分</th>';
+      if (cols === 2 && ci === 1) return '<th>評分準則</th>';
+      return `<th>標題 ${ci + 1}</th>`;
+    }).join('');
+    const bodyRowCount = Math.max(1, rows - 1);
+    const bodyRows = Array.from({ length: bodyRowCount }, () => {
+      const tds = Array.from({ length: cols }, () => '<td><br></td>').join('');
+      return `<tr>${tds}</tr>`;
+    }).join('');
+
+    const html = `<table><thead><tr>${headerCells}</tr></thead><tbody>${bodyRows}</tbody></table><p><br></p>`;
     document.execCommand('insertHTML', false, html);
+    setTablePickerOpen(false);
     emitChange(true);
     refreshSelectionContext();
+  };
+
+  const deleteWholeTable = () => {
+    const ctx = getActiveCellContext();
+    if (!ctx) return;
+    ctx.table.remove();
+    setInTable(false);
+    emitChange(true);
   };
 
   const insertRowRelative = (position: 'above' | 'below') => {
@@ -338,6 +375,28 @@ export function RichSchemeEditor({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Tab') {
+      const ctx = getActiveCellContext();
+      if (ctx) {
+        e.preventDefault();
+        const allCells = Array.from(ctx.table.querySelectorAll<HTMLTableCellElement>('th, td'));
+        const curIdx = allCells.indexOf(ctx.cell);
+        const nextIdx = e.shiftKey ? curIdx - 1 : curIdx + 1;
+        if (nextIdx >= 0 && nextIdx < allCells.length) {
+          const target = allCells[nextIdx];
+          const range = document.createRange();
+          range.selectNodeContents(target);
+          range.collapse(false);
+          const sel = window.getSelection();
+          sel?.removeAllRanges();
+          sel?.addRange(range);
+        } else if (!e.shiftKey && nextIdx >= allCells.length) {
+          insertRowRelative('below');
+        }
+        return;
+      }
+    }
+
     if ((e.metaKey || e.ctrlKey) && !e.altKey) {
       const key = e.key.toLowerCase();
       if (key === 'z' && !e.shiftKey) {
@@ -385,7 +444,7 @@ export function RichSchemeEditor({
       className={
         isFullscreen
           ? 'fixed inset-0 z-[70] flex flex-col bg-[#F2F2F7] p-3 sm:p-6'
-          : 'overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:border-[#1E3A5F]'
+          : 'overflow-visible rounded-xl border border-slate-300 bg-white focus-within:border-[#1E3A5F]'
       }
     >
       <div
@@ -446,16 +505,65 @@ export function RichSchemeEditor({
             <List className="h-3.5 w-3.5" />
             清單
           </button>
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={insertTable}
-            title="在光標處插入 DSE 給分表格"
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-700 hover:bg-[#E8EEF5] hover:text-[#1E3A5F]"
-          >
-            <Table2 className="h-3.5 w-3.5" />
-            插入表格
-          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                saveCurrentSelection();
+              }}
+              onClick={() => setTablePickerOpen((v) => !v)}
+              title="點選格仔插入任意大小表格"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 transition ${
+                tablePickerOpen
+                  ? 'border-[#1E3A5F] bg-[#E8EEF5] text-[#1E3A5F]'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-[#E8EEF5] hover:text-[#1E3A5F]'
+              }`}
+            >
+              <Table2 className="h-3.5 w-3.5" />
+              表格
+            </button>
+
+            {tablePickerOpen && (
+              <div
+                onMouseDown={(e) => e.preventDefault()}
+                className="absolute top-full left-0 z-50 mt-1.5 w-52 rounded-2xl border border-slate-200 bg-white p-3 shadow-xl space-y-2.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => insertTableWithSize(4, 2)}
+                  className="w-full rounded-xl bg-[#FEF6E7] px-2.5 py-1.5 text-[11px] font-extrabold text-[#9A5B13] ring-1 ring-[#F3D299] hover:bg-[#FCECC8]"
+                >
+                  一鍵插入 DSE 給分表（2欄）
+                </button>
+                <div className="border-t border-slate-100 pt-2">
+                  <p className="mb-1.5 text-center text-[11px] font-bold text-[#1E3A5F]">
+                    自訂格仔：{hoverGrid.rows} 行 × {hoverGrid.cols} 欄
+                  </p>
+                  <div className="grid grid-cols-6 gap-1">
+                    {Array.from({ length: 36 }, (_, idx) => {
+                      const r = Math.floor(idx / 6) + 1;
+                      const c = (idx % 6) + 1;
+                      const active = r <= hoverGrid.rows && c <= hoverGrid.cols;
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          onMouseEnter={() => setHoverGrid({ rows: r, cols: c })}
+                          onClick={() => insertTableWithSize(r, c)}
+                          className={`h-5 w-full rounded border transition ${
+                            active
+                              ? 'border-[#1E3A5F] bg-[#DCE6F2]'
+                              : 'border-slate-200 bg-[#F8F9FB] hover:border-slate-300'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
 
           <div className="mx-0.5 h-4 w-px bg-slate-200" />
 
@@ -569,6 +677,18 @@ export function RichSchemeEditor({
               <Trash2 className="h-3 w-3" />
               刪此欄
             </button>
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={deleteWholeTable}
+              className="inline-flex items-center gap-0.5 rounded-md border border-[#F5B5A9] bg-[#FDECE9] px-2 py-0.5 text-[#B82D16] hover:bg-[#FADBD5]"
+            >
+              <Trash2 className="h-3 w-3" />
+              刪表格
+            </button>
+            <span className="ml-auto hidden text-[10px] font-semibold text-slate-400 sm:inline">
+              Tab 跳下一格
+            </span>
           </div>
         )}
 
