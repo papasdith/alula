@@ -1,0 +1,278 @@
+/**
+ * 核心領域型別定義（純 TypeScript，零 DOM／零 React 依賴）
+ * 對應系統 5 層結構：Lesson -> Document -> Page -> AnswerZone / Layers -> StudentDoc
+ */
+
+// ---------------------------------------------------------------------------
+// 基礎幾何與歸一化座標 (0..1)
+// ---------------------------------------------------------------------------
+
+/** 歸一化座標點（x, y 皆落在 0..1，相對於頁面自然寬高） */
+export interface NormalizedPoint {
+  x: number;
+  y: number;
+  /** Apple Pencil / 壓感筆壓力值（0..1，滑鼠或觸控可省略） */
+  pressure?: number;
+}
+
+/** 歸一化矩形（x, y 為左上角，w, h 為寬高，皆落在 0..1） */
+export interface NormalizedRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** 畫布或 PDF 像素座標點 */
+export interface PixelPoint {
+  x: number;
+  y: number;
+}
+
+/** 畫布或 PDF 像素矩形 */
+export interface PixelRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** 二維尺寸（像素或 PDF 點數） */
+export interface Size2D {
+  width: number;
+  height: number;
+}
+
+// ---------------------------------------------------------------------------
+// 圖層與工具型別
+// ---------------------------------------------------------------------------
+
+/** 可編輯繪圖／文字圖層（嚴格分離，確保真橡皮擦不跨層誤刪） */
+export type EditableLayer = 'master' | 'student' | 'feedback';
+
+/** 浮動工具列工具類型 */
+export type ToolType =
+  | 'select'
+  | 'pen'
+  | 'highlighter'
+  | 'eraser'
+  | 'text'
+  | 'stamp'
+  | 'zone';
+
+export type StrokeKind = 'pen' | 'highlighter';
+
+// ---------------------------------------------------------------------------
+// 繪圖、文字框與貼紙物件
+// ---------------------------------------------------------------------------
+
+/** 單一筆畫物件（寬度採相對於頁寬比例 widthRatio，徹底杜絕 DPI／縮放移位） */
+export interface Stroke {
+  id: string;
+  kind: StrokeKind;
+  color: string;
+  /** 筆畫粗幼相對於頁面寬度的比例（例如 0.003 ≈ 1240px 寬下約 3.7px） */
+  widthRatio: number;
+  opacity: number;
+  points: NormalizedPoint[];
+  createdAt: number;
+}
+
+/**
+ * 文字輸入框物件（§3.4 規格）：
+ * - 僅儲存歸一化左上角 (x, y) 與框體闊度 w（拖曳左右中點把手只改變 w 並自動換行）
+ * - 字體大小以 fontSizeRatio 明確儲存（由 A- / A+ 按鈕控制），嚴禁拉伸變形
+ */
+export interface TextBox {
+  id: string;
+  x: number;
+  y: number;
+  /** 歸一化文字框闊度 (0..1)，高度依自動換行結果動態計算 */
+  w: number;
+  text: string;
+  /** 字體大小相對於頁面寬度的比例（例如 0.022） */
+  fontSizeRatio: number;
+  color: string;
+  backgroundColor?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+/**
+ * 貼紙三大分類（§3.5 嚴格分離）：
+ * - symbol：符號（✓、✗、★、？）
+ * - score：分數貼紙（+1、+2、+5）
+ * - tag：書籤 Tag（佳句、錯別字、需跟進）— 唯一會顯示於 Class View 書籤列的類別
+ */
+export type StickerCategory = 'symbol' | 'score' | 'tag';
+
+export interface StickerDefinition {
+  id: string;
+  category: StickerCategory;
+  label: string;
+  text: string;
+  color: string;
+  bg: string;
+  border: string;
+  /** 僅 category === 'score' 時具備分值 */
+  points?: number;
+}
+
+/** 落於畫布上的單一貼紙實例 */
+export interface StickerItem {
+  id: string;
+  presetId: string;
+  category: StickerCategory;
+  label: string;
+  points?: number;
+  /** 歸一化中心點座標 (0..1) */
+  x: number;
+  y: number;
+  /** 等比例預設縮放倍率（預設 1） */
+  scale?: number;
+  createdAt: number;
+}
+
+// ---------------------------------------------------------------------------
+// 5 層系統核心資料模型（對齊 Postgres 資料表）
+// ---------------------------------------------------------------------------
+
+/** 第 1 層：單一堂課／功課（具備唯一 Work Code） */
+export interface Lesson {
+  id: string;
+  teacherId: string;
+  workCode: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  archived: boolean;
+}
+
+/** 老師總管理頁面（Teacher Dashboard）列表摘要 */
+export interface LessonSummary {
+  lesson: Lesson;
+  documentCount: number;
+  pageCount: number;
+  studentCount: number;
+  needHelpCount: number;
+  lastUpdatedAt: string;
+}
+
+/** 第 2 層：功課內的多份文件（如「閱讀材料」、「答題紙」） */
+export interface LessonDocument {
+  id: string;
+  lessonId: string;
+  title: string;
+  sortOrder: number;
+  createdAt?: string;
+}
+
+/** 與設計規格書相容的別名 */
+export type Document = LessonDocument;
+
+/** 第 3 層：文件內的單一頁面，含底圖尺寸與母版解題層 */
+export interface Page {
+  id: string;
+  documentId: string;
+  sortOrder: number;
+  baseImageUrl: string;
+  /** 底圖自然寬度（像素） */
+  width: number;
+  /** 底圖自然高度（像素） */
+  height: number;
+  masterStrokes: Stroke[];
+  masterTexts: TextBox[];
+}
+
+/** 答題區綁定之評分準則（Marking Scheme，選填：支援文字與參考圖連結） */
+export interface MarkingScheme {
+  text: string;
+  referenceImageUrl?: string | null;
+}
+
+/** 第 4 層（其一）：框選答題區（Q1, Q2...），採歸一化座標與滿分設定 */
+export interface AnswerZone extends NormalizedRect {
+  id: string;
+  pageId: string;
+  documentId?: string;
+  label: string;
+  maxScore: number;
+  sortOrder: number;
+  /** 選填：該題評分準則（供批改與講解時快速對照／投屏） */
+  markingScheme?: MarkingScheme | null;
+}
+
+/** 第 4 層（其二）：單一學生在某功課下的作答檔案主紀錄 */
+export interface StudentDoc {
+  id: string;
+  lessonId: string;
+  /** 經 trim 與正規化的唯一識別鍵（同功課內唯一） */
+  studentKey: string;
+  /** 選填學號（供班級排序與 Excel 匯出使用） */
+  studentNo?: string;
+  displayName: string;
+  needHelp: boolean;
+  /** 若老師直接輸入總分（而非逐題計分）時的覆寫值 */
+  manualTotalScore?: number | null;
+  updatedAt: string;
+}
+
+/** 第 5 層：學生在單一頁面的完整雙向作答、批改與貼紙資料 */
+export interface StudentPageData {
+  id: string;
+  studentDocId: string;
+  pageId: string;
+  studentStrokes: Stroke[];
+  studentTexts: TextBox[];
+  feedbackStrokes: Stroke[];
+  feedbackTexts: TextBox[];
+  stickers: StickerItem[];
+  pageThumbUrl: string | null;
+  /** 預留欄位（Phase 7）：實體紙本 Scan 卷獨立底圖覆蓋連結 */
+  customBaseImageUrl?: string | null;
+  updatedAt?: string;
+}
+
+/** 分數確認狀態（預留 Phase 7：支援外部 AI 預改草稿微調） */
+export type ScoreRecordStatus = 'draft' | 'confirmed';
+
+/** 學生單一答題區的分數與預切縮圖紀錄 */
+export interface ScoreRecord {
+  id: string;
+  studentDocId: string;
+  zoneId: string;
+  numericScore: number | null;
+  zoneThumbUrl: string | null;
+  /** 預設 'confirmed'；預留 Phase 7 外部預改結果匯入為 'draft' */
+  status?: ScoreRecordStatus;
+  updatedAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// 精準跳轉 openStudentAt(target) 與匯出設定
+// ---------------------------------------------------------------------------
+
+/** 統一精準跳轉目標（支援按頁、按題答題框閃爍、按書籤貼紙光圈閃爍） */
+export interface FocusTarget {
+  studentDocId: string;
+  documentId: string;
+  pageId: string;
+  kind: 'page' | 'zone' | 'sticker';
+  zoneId?: string;
+  stickerId?: string;
+  /** 貼紙跳轉座標 (0..1)，捲動定位並閃爍 1.5 秒 */
+  focusPoint?: NormalizedPoint;
+  /** 答題框跳轉範圍 (0..1)，捲動定位並閃爍 1.5 秒 */
+  focusRect?: NormalizedRect;
+}
+
+export type PdfExportMode = 'merged_pdf' | 'split_zip';
+
+export interface PdfExportOptions {
+  mode: PdfExportMode;
+  includeMasterLayer: boolean;
+  includeFeedbackLayer: boolean;
+  includeStickers: boolean;
+  /** 合成基準寬度（像素），最低保證 2000px */
+  targetWidthPx?: number;
+}

@@ -1,0 +1,1 @@
+# Phase 2 / 5 / 6：後端資料存取、Storage、PDF 載入與高清匯出服務（supabaseClient, lessonRepo, studentSyncRepo, storageService, pdfLoader, pdfExporter, excelExporter）

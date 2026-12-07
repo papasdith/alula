@@ -1,0 +1,2236 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>中文科互動工作紙與課堂批改系統 — 最終版雛形</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <!-- PDF.js, pdf-lib, JSZip -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas.draw-surface {
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .glass-dock {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+    @keyframes zonePulse {
+      0%   { box-shadow: 0 0 0 0 rgba(79, 70, 229, 0.9), inset 0 0 0 3px rgba(79, 70, 229, 0.95); background: rgba(79, 70, 229, 0.16); }
+      50%  { box-shadow: 0 0 0 16px rgba(79, 70, 229, 0), inset 0 0 0 3px rgba(79, 70, 229, 0.95); background: rgba(79, 70, 229, 0.08); }
+      100% { box-shadow: 0 0 0 0 rgba(79, 70, 229, 0), inset 0 0 0 2px rgba(79, 70, 229, 0.35); background: transparent; }
+    }
+    .animate-zone-pulse { animation: zonePulse 0.75s ease-out 2; }
+
+    @keyframes stickerPulse {
+      0%   { transform: translate(-50%, -50%) scale(1); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.95); }
+      50%  { transform: translate(-50%, -50%) scale(1.25); box-shadow: 0 0 0 20px rgba(245, 158, 11, 0); }
+      100% { transform: translate(-50%, -50%) scale(1); box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+    }
+    .animate-sticker-pulse { animation: stickerPulse 0.75s ease-out 2; }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-x-hidden">
+
+  <!-- 頂部系統列（非 sticky，讓批改頁 Sticky Header 獨佔頂部空間） -->
+  <header class="bg-white border-b border-slate-200 px-3 sm:px-5 h-14 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white font-bold text-base flex items-center justify-center shrink-0 shadow-sm">文</div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 id="hdr-lesson-title" class="font-bold text-slate-900 text-sm sm:text-base truncate">中三閱讀理解：《背影》</h1>
+          <span id="hdr-work-code" class="px-2 py-0.5 text-[11px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-md shrink-0">CHI-2026</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <!-- 老師專用：功課與文件管理彈窗按鈕 -->
+      <button id="btn-doc-manager" onclick="UI.openDocManagerModal()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition flex items-center gap-1.5">
+        <span>📂</span><span class="hidden sm:inline">功課與文件管理</span>
+      </button>
+
+      <!-- 老師版 / 學生版切換 -->
+      <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+        <button id="btn-role-teacher" onclick="UI.switchRole('teacher')" class="px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold transition">👨‍🏫 老師</button>
+        <button id="btn-role-student" onclick="UI.switchRole('student')" class="px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold transition">🎓 學生</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容區 -->
+  <main id="app-root" class="flex-1 flex flex-col w-full"></main>
+
+  <!-- 全域彈窗容器 -->
+  <div id="modal-root" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-3 sm:p-5"></div>
+
+  <!-- Toast 提示容器 -->
+  <div id="toast-root" class="fixed top-16 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    /* =========================================================================
+       MODULE 1: Core — 基礎工具、貼紙定義、色票、預設高清中文底圖生成
+       ========================================================================= */
+    const Core = (() => {
+      if (window.pdfjsLib) {
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+      }
+
+      const uid = (prefix = 'id') => `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
+
+      const randomWorkCode = () => {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+        const p = Array.from({ length: 3 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+        return `${p}-${Math.floor(100 + Math.random() * 900)}`;
+      };
+
+      const COLORS = [
+        { hex: '#0f172a', name: '炭黑' },
+        { hex: '#2563eb', name: '深藍' },
+        { hex: '#dc2626', name: '批改紅' },
+        { hex: '#16a34a', name: '翠綠' },
+        { hex: '#7c3aed', name: '紫羅蘭' },
+        { hex: '#ea580c', name: '亮橙' },
+        { hex: '#eab308', name: '螢光黃' },
+      ];
+
+      const STICKER_PALETTE = [
+        // 符號
+        { id: 'sym_tick',  category: 'symbol', label: '✓', text: '✓', color: '#16a34a', bg: '#dcfce7', border: '#86efac' },
+        { id: 'sym_cross', category: 'symbol', label: '✗', text: '✗', color: '#dc2626', bg: '#fee2e2', border: '#fca5a5' },
+        { id: 'sym_star',  category: 'symbol', label: '★', text: '★', color: '#d97706', bg: '#fef3c7', border: '#fcd34d' },
+        { id: 'sym_q',     category: 'symbol', label: '？', text: '？', color: '#7c3aed', bg: '#f3e8ff', border: '#d8b4fe' },
+        // 分數
+        { id: 'scr_1', category: 'score', label: '+1', text: '+1', color: '#dc2626', bg: '#fff1f2', border: '#fda4af', points: 1 },
+        { id: 'scr_2', category: 'score', label: '+2', text: '+2', color: '#dc2626', bg: '#fff1f2', border: '#fda4af', points: 2 },
+        { id: 'scr_5', category: 'score', label: '+5', text: '+5', color: '#dc2626', bg: '#fff1f2', border: '#fda4af', points: 5 },
+        // 書籤 Tag（只有此類會顯示於 Class View 卡片作為可跳轉書籤）
+        { id: 'tag_good', category: 'tag', label: '佳句',   text: '佳句',   color: '#047857', bg: '#d1fae5', border: '#6ee7b7' },
+        { id: 'tag_typo', category: 'tag', label: '錯別字', text: '錯別字', color: '#be123c', bg: '#ffe4e6', border: '#fda4af' },
+        { id: 'tag_help', category: 'tag', label: '需跟進', text: '需跟進', color: '#b45309', bg: '#fef3c7', border: '#fcd34d' },
+      ];
+
+      const getStickerDef = (typeId) => STICKER_PALETTE.find(s => s.id === typeId) || STICKER_PALETTE[0];
+
+      // 產生高清 A4 比例中文科底圖 (1240 x 1754)
+      function createMockPageImage(kind, pageNum) {
+        const w = 1240, h = 1754;
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(36, 36, w - 72, h - 72);
+
+        if (kind === 'reading') {
+          ctx.fillStyle = '#eef2ff';
+          ctx.fillRect(72, 70, w - 144, 115);
+          ctx.fillStyle = '#312e81';
+          ctx.font = 'bold 38px "Noto Sans TC", sans-serif';
+          ctx.fillText('中三級中國語文科 · 閱讀材料', 100, 125);
+          ctx.fillStyle = '#4f46e5';
+          ctx.font = '24px "Noto Sans TC", sans-serif';
+          ctx.fillText(`篇目：《背影》朱自清（節錄）　　第 ${pageNum} 頁`, 100, 166);
+
+          const lines = pageNum === 1 ? [
+            '（一）我與父親不相見已二年餘了，我最不能忘記的是他的背影。',
+            '',
+            '（二）那年冬天，祖母死了，父親的差使也交卸了，正是禍不單行',
+            '的日子。我從北京到徐州，打算跟著父親奔喪回家。到徐州見著父親，',
+            '看見滿院狼藉的東西，又想起祖母，不禁簌簌地流下眼淚。父親說：',
+            '「事已如此，不必難過，好在天無絕人之路！」',
+            '',
+            '（三）回家變賣典質，父親還了虧空；又借錢辦了喪事。這些日子，',
+            '家中光景很是慘淡，一半為了喪事，一半為了父親賦閒。喪事完畢，',
+            '父親要到南京謀事，我也要回北京念書，我們便同行。',
+            '',
+            '（四）到南京時，有朋友約去遊逛，勾留了一日；第二日上午便須',
+            '渡江到浦口，下午上車北去。父親因為事忙，本已說定不送我，叫',
+            '旅館裡一個熟識的茶房陪我同去。他再三囑咐茶房，甚是仔細。',
+            '但他終於不放心，怕茶房不妥帖；頗躊躇了一會。'
+          ] : [
+            '（五）我看見他戴著黑布小帽，穿著黑布大馬褂，深青布棉袍，',
+            '蹣跚地走到鐵道邊，慢慢探身下去，尚不大難。可是他穿過鐵道，',
+            '要爬上那邊月台，就不容易了。',
+            '',
+            '（六）他用兩手攀著上面，兩腳再向上縮；他肥胖的身子向左微傾，',
+            '顯出努力的樣子。這時我看見他的背影，我的淚很快地流下來了。',
+            '我趕緊拭乾了淚，怕他看見，也怕別人看見。',
+            '',
+            '（七）過鐵道時，他先將橘子散放在地上，自己慢慢爬下，再抱起',
+            '橘子走。到這邊時，我趕緊去攙他。他和我走到車上，將橘子一股',
+            '腦兒放在我的皮大衣上。於是撲撲衣上的泥土，心裡很輕鬆似的。',
+            '',
+            '（八）等他的背影混入來來往往的人裡，再找不著了，我便進來坐下，',
+            '我的眼淚又來了。'
+          ];
+
+          ctx.fillStyle = '#1e293b';
+          ctx.font = '32px "Noto Sans TC", serif';
+          let y = 265;
+          lines.forEach(line => {
+            ctx.fillText(line, 86, y);
+            y += 74;
+          });
+        } else {
+          ctx.fillStyle = '#f0fdf4';
+          ctx.fillRect(72, 70, w - 144, 110);
+          ctx.fillStyle = '#166534';
+          ctx.font = 'bold 38px "Noto Sans TC", sans-serif';
+          ctx.fillText('中三級中國語文科 · 閱讀理解答題紙', 100, 125);
+          ctx.fillStyle = '#15803d';
+          ctx.font = '24px "Noto Sans TC", sans-serif';
+          ctx.fillText(`課題：《背影》　　答題紙第 ${pageNum} 頁　　（請於答題框內作答）`, 100, 162);
+
+          const drawLines = (startY, count, gap = 78) => {
+            ctx.strokeStyle = '#cbd5e1';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < count; i++) {
+              const ly = startY + i * gap;
+              ctx.beginPath(); ctx.moveTo(86, ly); ctx.lineTo(w - 86, ly); ctx.stroke();
+            }
+          };
+
+          if (pageNum === 1) {
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 30px "Noto Sans TC", sans-serif';
+            ctx.fillText('一、詞義與修辭分析（4分）', 80, 260);
+            ctx.font = '26px "Noto Sans TC", sans-serif';
+            ctx.fillStyle = '#334155';
+            ctx.fillText('試解釋「禍不單行」在文中的意思，並指出作者在第（二）段流淚的原因。', 80, 308);
+            drawLines(395, 5, 82);
+
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 30px "Noto Sans TC", sans-serif';
+            ctx.fillText('二、內容理解與人物描寫（6分）', 80, 880);
+            ctx.font = '26px "Noto Sans TC", sans-serif';
+            ctx.fillStyle = '#334155';
+            ctx.fillText('作者在第（六）段如何透過動作描寫刻畫父親過鐵道買橘子的艱辛？試舉例說明。', 80, 928);
+            drawLines(1015, 7, 82);
+          } else {
+            ctx.fillStyle = '#0f172a';
+            ctx.font = 'bold 30px "Noto Sans TC", sans-serif';
+            ctx.fillText('三、深層體會與個人反思（5分）', 80, 260);
+            ctx.font = '26px "Noto Sans TC", sans-serif';
+            ctx.fillStyle = '#334155';
+            ctx.fillText('結合全文，談談你對「父愛往往藏於細微處」的理解，並分享一次生活經歷。', 80, 308);
+            drawLines(395, 13, 86);
+          }
+        }
+
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '22px "Inter", sans-serif';
+        ctx.fillText(`Page ${pageNum}`, w / 2 - 36, h - 55);
+
+        return { dataUrl: c.toDataURL('image/png'), width: w, height: h };
+      }
+
+      function showToast(msg, type = 'info') {
+        const root = document.getElementById('toast-root');
+        const el = document.createElement('div');
+        const map = {
+          info: 'bg-slate-900 text-white',
+          success: 'bg-emerald-600 text-white',
+          warn: 'bg-amber-600 text-white',
+          error: 'bg-rose-600 text-white',
+        };
+        el.className = `${map[type] || map.info} px-4 py-2.5 rounded-xl shadow-lg text-xs sm:text-sm font-semibold pointer-events-auto transition-all duration-300`;
+        el.textContent = msg;
+        root.appendChild(el);
+        setTimeout(() => {
+          el.classList.add('opacity-0', 'translate-x-4');
+          setTimeout(() => el.remove(), 280);
+        }, 2500);
+      }
+
+      return { uid, randomWorkCode, COLORS, STICKER_PALETTE, getStickerDef, createMockPageImage, showToast };
+    })();
+
+    /* =========================================================================
+       MODULE 2: PdfService — 高清上載 (PDF / 多圖)、高清合併 PDF & ZIP 匯出
+       ========================================================================= */
+    const PdfService = (() => {
+      async function parseUploadedFiles(fileList) {
+        const pages = [];
+        for (const file of Array.from(fileList)) {
+          if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+            const buf = await file.arrayBuffer();
+            const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+            for (let i = 1; i <= pdf.numPages; i++) {
+              const page = await pdf.getPage(i);
+              // 使用 2.2x 高清渲染，確保放大與匯出銳利
+              const viewport = page.getViewport({ scale: 2.2 });
+              const c = document.createElement('canvas');
+              c.width = viewport.width;
+              c.height = viewport.height;
+              await page.render({ canvasContext: c.getContext('2d'), viewport }).promise;
+              pages.push({
+                id: Core.uid('pg'),
+                bgImage: c.toDataURL('image/png'),
+                width: viewport.width,
+                height: viewport.height,
+              });
+            }
+          } else if (file.type.startsWith('image/')) {
+            const dataUrl = await new Promise((res, rej) => {
+              const r = new FileReader();
+              r.onload = () => res(r.result);
+              r.onerror = rej;
+              r.readAsDataURL(file);
+            });
+            const dims = await new Promise((res) => {
+              const img = new Image();
+              img.onload = () => res({ w: img.naturalWidth || 1240, h: img.naturalHeight || 1754 });
+              img.src = dataUrl;
+            });
+            pages.push({ id: Core.uid('pg'), bgImage: dataUrl, width: dims.w, height: dims.h });
+          }
+        }
+        return pages;
+      }
+
+      /**
+       * 高清合成單頁（目標解像度 >= 2000px 闊，等比高清，零空白、零移位）
+       */
+      async function renderHDCompositePage(page, studentId, includeTeacher = true) {
+        const aspect = (page.height || 1754) / (page.width || 1240);
+        const targetW = Math.max(2000, Math.min(2600, Math.round((page.width || 1240) * 1.8)));
+        const targetH = Math.round(targetW * aspect);
+
+        const c = document.createElement('canvas');
+        c.width = targetW;
+        c.height = targetH;
+        const ctx = c.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+
+        // 1. 底圖
+        await new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => { ctx.drawImage(img, 0, 0, targetW, targetH); resolve(); };
+          img.onerror = () => { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, targetW, targetH); resolve(); };
+          img.src = page.bgImage;
+        });
+
+        // 2. 老師母版講解層（全班共用）
+        CanvasEngine.drawStrokes(ctx, AppStore.getMasterStrokes(page.id), targetW, targetH);
+        CanvasEngine.drawTextBoxes(ctx, AppStore.getMasterTexts(page.id), targetW, targetH);
+
+        // 3. 學生筆跡與文字層
+        CanvasEngine.drawStrokes(ctx, AppStore.getStrokes(studentId, page.id, 'student'), targetW, targetH);
+        CanvasEngine.drawTextBoxes(ctx, AppStore.getTexts(studentId, page.id, 'student'), targetW, targetH);
+
+        // 4. 老師個人批改層與貼紙
+        if (includeTeacher) {
+          CanvasEngine.drawStrokes(ctx, AppStore.getStrokes(studentId, page.id, 'teacher'), targetW, targetH);
+          CanvasEngine.drawTextBoxes(ctx, AppStore.getTexts(studentId, page.id, 'teacher'), targetW, targetH);
+          CanvasEngine.drawStickersOnCanvas(ctx, AppStore.getStickers(studentId, page.id), targetW, targetH);
+        }
+
+        return c;
+      }
+
+      async function buildPdfBytes(pages, studentId, includeTeacher = true) {
+        const { PDFDocument } = PDFLib;
+        const pdfDoc = await PDFDocument.create();
+        for (const page of pages) {
+          const hdCanvas = await renderHDCompositePage(page, studentId, includeTeacher);
+          const jpgDataUrl = hdCanvas.toDataURL('image/jpeg', 0.94);
+          const jpgBytes = await fetch(jpgDataUrl).then(r => r.arrayBuffer());
+          const jpgImg = await pdfDoc.embedJpg(jpgBytes);
+          // 以標準 A4 點數比例放入 PDF，但內嵌 2000px+ 高清圖，列印與放大極清晰
+          const pdfW = 595.28;
+          const pdfH = pdfW * (hdCanvas.height / hdCanvas.width);
+          const pdfPage = pdfDoc.addPage([pdfW, pdfH]);
+          pdfPage.drawImage(jpgImg, { x: 0, y: 0, width: pdfW, height: pdfH });
+        }
+        return await pdfDoc.save();
+      }
+
+      function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1200);
+      }
+
+      async function exportMergedPdf(studentId, includeTeacher = true) {
+        const stu = AppStore.getStudent(studentId);
+        const allPages = AppStore.getAllPagesFlat();
+        if (!allPages.length) return Core.showToast('沒有可匯出的頁面', 'warn');
+        Core.showToast('正在以高清解像度合成 PDF...', 'info');
+        try {
+          const bytes = await buildPdfBytes(allPages, studentId, includeTeacher);
+          const blob = new Blob([bytes], { type: 'application/pdf' });
+          const safeTitle = AppStore.state.lesson.title.replace(/[\\/:*?"<>|]/g, '_');
+          triggerDownload(blob, `${stu.no}_${stu.name}_${safeTitle}_高清合併.pdf`);
+          Core.showToast('已下載高清合併 PDF！', 'success');
+        } catch (err) {
+          console.error(err);
+          Core.showToast('匯出失敗：' + err.message, 'error');
+        }
+      }
+
+      async function exportZipByDocument(studentId, includeTeacher = true) {
+        const stu = AppStore.getStudent(studentId);
+        const docs = AppStore.state.lesson.documents;
+        if (!docs.length) return Core.showToast('沒有可匯出的文件', 'warn');
+        Core.showToast('正在高清合成並打包 ZIP...', 'info');
+        try {
+          const zip = new JSZip();
+          for (let i = 0; i < docs.length; i++) {
+            const doc = docs[i];
+            if (!doc.pages.length) continue;
+            const bytes = await buildPdfBytes(doc.pages, studentId, includeTeacher);
+            const cleanDoc = doc.name.replace(/[\\/:*?"<>|]/g, '_');
+            zip.file(`${i + 1}_${cleanDoc}.pdf`, bytes);
+          }
+          const zipBlob = await zip.generateAsync({ type: 'blob' });
+          triggerDownload(zipBlob, `${stu.no}_${stu.name}_${AppStore.state.lesson.workCode}_高清分開文件.zip`);
+          Core.showToast('已下載高清 ZIP！', 'success');
+        } catch (err) {
+          console.error(err);
+          Core.showToast('打包 ZIP 失敗：' + err.message, 'error');
+        }
+      }
+
+      return { parseUploadedFiles, renderHDCompositePage, exportMergedPdf, exportZipByDocument };
+    })();
+
+    /* =========================================================================
+       MODULE 3: CanvasEngine — 歸一化筆跡、文字方塊、貼紙渲染、真橡皮擦、縮圖
+       ========================================================================= */
+    const CanvasEngine = (() => {
+      function drawStrokes(ctx, strokes, w, h) {
+        if (!strokes || !strokes.length) return;
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        for (const s of strokes) {
+          if (!s.points || s.points.length === 0) continue;
+          ctx.save();
+          ctx.strokeStyle = s.color || '#0f172a';
+          ctx.lineWidth = (s.width || 0.0035) * w;
+          ctx.globalAlpha = s.isHighlighter ? 0.34 : 1.0;
+          ctx.beginPath();
+          ctx.moveTo(s.points[0].x * w, s.points[0].y * h);
+          if (s.points.length === 1) {
+            ctx.lineTo(s.points[0].x * w + 0.5, s.points[0].y * h + 0.5);
+          } else {
+            for (let i = 1; i < s.points.length; i++) {
+              ctx.lineTo(s.points[i].x * w, s.points[i].y * h);
+            }
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      function drawTextBoxes(ctx, texts, w, h) {
+        if (!texts || !texts.length) return;
+        ctx.save();
+        for (const tb of texts) {
+          if (!tb.text) continue;
+          const fontPx = Math.max(12, Math.round((tb.fontSize || 0.022) * w));
+          ctx.font = `600 ${fontPx}px "Noto Sans TC", sans-serif`;
+          ctx.fillStyle = tb.color || '#0f172a';
+          ctx.textBaseline = 'top';
+          const lines = tb.text.split('\n');
+          const lineH = fontPx * 1.35;
+          const x = tb.x * w;
+          let y = tb.y * h;
+          lines.forEach(line => {
+            ctx.fillText(line, x, y);
+            y += lineH;
+          });
+        }
+        ctx.restore();
+      }
+
+      function drawStickersOnCanvas(ctx, stickers, w, h) {
+        if (!stickers || !stickers.length) return;
+        ctx.save();
+        for (const st of stickers) {
+          const def = Core.getStickerDef(st.typeId);
+          const cx = st.x * w;
+          const cy = st.y * h;
+          ctx.save();
+          if (def.category === 'symbol') {
+            const fontSize = Math.max(22, w * 0.044);
+            ctx.font = `bold ${fontSize}px "Noto Sans TC", sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillStyle = def.color;
+            ctx.fillText(def.text, cx, cy);
+          } else {
+            const fontSize = Math.max(13, w * 0.02);
+            ctx.font = `bold ${fontSize}px "Noto Sans TC", sans-serif`;
+            const textW = ctx.measureText(def.text).width;
+            const padX = fontSize * 0.65;
+            const boxW = textW + padX * 2;
+            const boxH = fontSize * 1.65;
+            ctx.fillStyle = def.bg;
+            ctx.strokeStyle = def.border;
+            ctx.lineWidth = Math.max(1.5, w * 0.0022);
+            ctx.beginPath();
+            ctx.roundRect(cx - boxW / 2, cy - boxH / 2, boxW, boxH, boxH / 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = def.color;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(def.text, cx, cy + 1);
+          }
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      function hitTestStroke(stroke, nx, ny, threshold = 0.02) {
+        const pts = stroke.points || [];
+        const t2 = threshold * threshold;
+        for (let i = 0; i < pts.length; i++) {
+          const dx = pts[i].x - nx;
+          const dy = pts[i].y - ny;
+          if (dx * dx + dy * dy <= t2) return true;
+        }
+        return false;
+      }
+
+      function renderCardThumbnail(canvasEl, page, studentId, zone = null) {
+        const ctx = canvasEl.getContext('2d');
+        const cw = canvasEl.width;
+        const ch = canvasEl.height;
+        ctx.clearRect(0, 0, cw, ch);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, cw, ch);
+
+        const img = new Image();
+        img.onload = () => {
+          const pw = 620;
+          const ph = Math.round(pw * ((page.height || 1754) / (page.width || 1240)));
+          const off = document.createElement('canvas');
+          off.width = pw; off.height = ph;
+          const octx = off.getContext('2d');
+          octx.drawImage(img, 0, 0, pw, ph);
+          drawStrokes(octx, AppStore.getMasterStrokes(page.id), pw, ph);
+          drawTextBoxes(octx, AppStore.getMasterTexts(page.id), pw, ph);
+          drawStrokes(octx, AppStore.getStrokes(studentId, page.id, 'student'), pw, ph);
+          drawTextBoxes(octx, AppStore.getTexts(studentId, page.id, 'student'), pw, ph);
+          drawStrokes(octx, AppStore.getStrokes(studentId, page.id, 'teacher'), pw, ph);
+          drawTextBoxes(octx, AppStore.getTexts(studentId, page.id, 'teacher'), pw, ph);
+          drawStickersOnCanvas(octx, AppStore.getStickers(studentId, page.id), pw, ph);
+
+          if (zone) {
+            ctx.drawImage(off, zone.x * pw, zone.y * ph, zone.w * pw, zone.h * ph, 0, 0, cw, ch);
+          } else {
+            ctx.drawImage(off, 0, 0, pw, ph, 0, 0, cw, ch);
+          }
+        };
+        img.src = page.bgImage;
+      }
+
+      return { drawStrokes, drawTextBoxes, drawStickersOnCanvas, hitTestStroke, renderCardThumbnail };
+    })();
+
+    /* =========================================================================
+       MODULE 4: AppStore — 4 層結構、母版層、學生與批改資料、Undo 紀錄
+       ========================================================================= */
+    const AppStore = (() => {
+      const rP1 = Core.createMockPageImage('reading', 1);
+      const rP2 = Core.createMockPageImage('reading', 2);
+      const wP1 = Core.createMockPageImage('worksheet', 1);
+      const wP2 = Core.createMockPageImage('worksheet', 2);
+
+      const docReadingId = 'doc_reading';
+      const docWorksheetId = 'doc_worksheet';
+      const rp1Id = 'pg_r1', rp2Id = 'pg_r2';
+      const wp1Id = 'pg_w1', wp2Id = 'pg_w2';
+      const zQ1Id = 'zn_q1', zQ2Id = 'zn_q2', zQ3Id = 'zn_q3';
+
+      function makeWave(x1, y1, x2, amp, color, width = 0.0038, isHighlighter = false) {
+        const pts = [];
+        for (let i = 0; i <= 20; i++) {
+          const t = i / 20;
+          pts.push({ x: x1 + (x2 - x1) * t, y: y1 + Math.sin(t * Math.PI * 5) * amp });
+        }
+        return { id: Core.uid('stk'), color, width, isHighlighter, points: pts };
+      }
+
+      const students = [
+        { id: 'stu_01', no: '01', name: '陳小明', raisedHand: false, score: 12, maxScore: 15 },
+        { id: 'stu_02', no: '02', name: '林詩雅', raisedHand: false, score: 14, maxScore: 15 },
+        { id: 'stu_03', no: '03', name: '張志豪', raisedHand: true,  score: null, maxScore: 15 },
+        { id: 'stu_04', no: '04', name: '陳大文', raisedHand: false, score: 11, maxScore: 15 },
+        { id: 'stu_05', no: '05', name: '黃家欣', raisedHand: false, score: 13, maxScore: 15 },
+        { id: 'stu_06', no: '06', name: '李浩然', raisedHand: true,  score: null, maxScore: 15 },
+      ];
+
+      // 母版講解層（全班同步唯讀顯示）
+      const masterStrokesMap = {
+        [rp1Id]: [ makeWave(0.45, 0.245, 0.72, 0.002, '#dc2626', 0.004, false) ],
+        [rp2Id]: [ makeWave(0.14, 0.325, 0.56, 0.002, '#eab308', 0.022, true) ],
+      };
+      const masterTextsMap = {
+        [rp1Id]: [
+          { id: Core.uid('txt'), x: 0.58, y: 0.19, text: '老師解題：注意「禍不單行」交代家庭困境', color: '#dc2626', fontSize: 0.02 }
+        ],
+        [wp1Id]: [
+          { id: Core.uid('txt'), x: 0.62, y: 0.135, text: '💡 提示：須先釋義，再答原因', color: '#4f46e5', fontSize: 0.019 }
+        ],
+      };
+
+      const strokesMap = {};
+      const textsMap = {};
+      const stickersMap = {};
+
+      const seedStroke = (sid, pid, layer, s) => {
+        const k = `${sid}::${pid}::${layer}`;
+        if (!strokesMap[k]) strokesMap[k] = [];
+        strokesMap[k].push(s);
+      };
+      const seedText = (sid, pid, layer, t) => {
+        const k = `${sid}::${pid}::${layer}`;
+        if (!textsMap[k]) textsMap[k] = [];
+        textsMap[k].push(t);
+      };
+      const seedSticker = (sid, pid, typeId, x, y) => {
+        const k = `${sid}::${pid}`;
+        if (!stickersMap[k]) stickersMap[k] = [];
+        stickersMap[k].push({ id: Core.uid('st'), typeId, x, y });
+      };
+
+      students.forEach((stu, i) => {
+        const c = i % 2 === 0 ? '#0f172a' : '#2563eb';
+        seedStroke(stu.id, rp1Id, 'student', makeWave(0.10, 0.28 + i * 0.02, 0.65, 0.002, '#eab308', 0.018, true));
+        seedStroke(stu.id, wp1Id, 'student', makeWave(0.10, 0.25, 0.64, 0.005, c));
+        seedStroke(stu.id, wp1Id, 'student', makeWave(0.10, 0.60, 0.72, 0.005, c));
+        seedStroke(stu.id, wp2Id, 'student', makeWave(0.10, 0.26, 0.70, 0.005, c));
+      });
+
+      // 04 陳大文加入文字作答與書籤
+      seedText('stu_04', wp1Id, 'student', {
+        id: Core.uid('txt'), x: 0.10, y: 0.29, text: '「禍不單行」指不幸的事接連發生，祖母去世且父親失業。', color: '#0f172a', fontSize: 0.021
+      });
+      seedSticker('stu_01', wp1Id, 'sym_tick', 0.80, 0.25);
+      seedSticker('stu_01', wp1Id, 'tag_good', 0.70, 0.62);
+      seedSticker('stu_02', wp2Id, 'tag_good', 0.72, 0.28);
+      seedSticker('stu_03', wp1Id, 'tag_typo', 0.56, 0.25);
+      seedSticker('stu_04', rp2Id, 'tag_good', 0.60, 0.34);
+      seedSticker('stu_04', wp1Id, 'sym_tick', 0.78, 0.25);
+      seedSticker('stu_04', wp1Id, 'scr_2',    0.85, 0.31);
+      seedSticker('stu_04', wp2Id, 'tag_help', 0.66, 0.34);
+
+      const state = {
+        role: 'teacher', // 'teacher' | 'student'
+        teacherTab: 'class', // 'master' | 'class' | 'grade'
+        masterSubMode: 'teach', // 'teach' | 'zones' | 'pages'
+        lesson: {
+          title: '中三閱讀理解：《背影》',
+          workCode: 'CHI-2026',
+          documents: [
+            {
+              id: docReadingId,
+              name: '📄 閱讀材料',
+              pages: [
+                { id: rp1Id, bgImage: rP1.dataUrl, width: rP1.width, height: rP1.height },
+                { id: rp2Id, bgImage: rP2.dataUrl, width: rP2.width, height: rP2.height },
+              ],
+            },
+            {
+              id: docWorksheetId,
+              name: '📝 答題紙',
+              pages: [
+                { id: wp1Id, bgImage: wP1.dataUrl, width: wP1.width, height: wP1.height },
+                { id: wp2Id, bgImage: wP2.dataUrl, width: wP2.width, height: wP2.height },
+              ],
+            },
+          ],
+          zones: [
+            { id: zQ1Id, docId: docWorksheetId, pageId: wp1Id, name: 'Q1 詞義與修辭', x: 0.055, y: 0.13, w: 0.89, h: 0.34 },
+            { id: zQ2Id, docId: docWorksheetId, pageId: wp1Id, name: 'Q2 內容理解',   x: 0.055, y: 0.49, w: 0.89, h: 0.44 },
+            { id: zQ3Id, docId: docWorksheetId, pageId: wp2Id, name: 'Q3 深層體會',   x: 0.055, y: 0.13, w: 0.89, h: 0.50 },
+          ],
+        },
+        students,
+        masterStrokesMap,
+        masterTextsMap,
+        strokesMap,
+        textsMap,
+        stickersMap,
+
+        // Master View State
+        masterDocId: docReadingId,
+        masterPageId: rp1Id,
+
+        // Class View State
+        classMode: 'question', // 'page' | 'question'
+        classDocId: docWorksheetId,
+        classPageId: wp1Id,
+        classZoneId: zQ1Id,
+        classFilter: 'all',
+
+        // Grade View State
+        gradeStudentId: 'stu_04',
+        gradeDocId: docWorksheetId,
+        gradePageId: wp1Id,
+        anonymousMode: false,
+
+        // Student View State (預設進入登入畫面，絕無下拉名單)
+        studentLoggedIn: false,
+        currentStudentId: 'stu_04',
+        studentDocId: docReadingId,
+        studentPageId: rp1Id,
+
+        // Apple-style Layered Dock State (共用工具與分層彈出面板)
+        tool: 'pen', // 'select' | 'pen' | 'highlighter' | 'text' | 'eraser' | 'stamp'
+        color: '#dc2626',
+        strokeWidth: 0.004,
+        fontSize: 0.022,
+        activeStampId: 'sym_tick',
+        openPopover: null, // null | 'color' | 'stamp'
+        selectedItem: null, // { kind: 'sticker'|'text', id, layer }
+      };
+
+      const getDoc = (docId) => state.lesson.documents.find(d => d.id === docId) || state.lesson.documents[0];
+      const getPageLocation = (pageId) => {
+        for (const doc of state.lesson.documents) {
+          const idx = doc.pages.findIndex(p => p.id === pageId);
+          if (idx !== -1) return { doc, page: doc.pages[idx], pageIndex: idx };
+        }
+        const d0 = state.lesson.documents[0];
+        return d0 && d0.pages[0] ? { doc: d0, page: d0.pages[0], pageIndex: 0 } : null;
+      };
+      const getAllPagesFlat = () => state.lesson.documents.flatMap(d => d.pages);
+      const getStudent = (sid) => state.students.find(s => s.id === sid) || state.students[0];
+
+      const getMasterStrokes = (pid) => state.masterStrokesMap[pid] || [];
+      const getMasterTexts = (pid) => state.masterTextsMap[pid] || [];
+      const getStrokes = (sid, pid, layer) => state.strokesMap[`${sid}::${pid}::${layer}`] || [];
+      const getTexts = (sid, pid, layer) => state.textsMap[`${sid}::${pid}::${layer}`] || [];
+      const getStickers = (sid, pid) => state.stickersMap[`${sid}::${pid}`] || [];
+
+      function getStudentBookmarkTags(studentId) {
+        const out = [];
+        for (const doc of state.lesson.documents) {
+          for (const page of doc.pages) {
+            for (const st of getStickers(studentId, page.id)) {
+              const def = Core.getStickerDef(st.typeId);
+              if (def.category === 'tag') {
+                out.push({ sticker: st, def, docId: doc.id, docName: doc.name, pageId: page.id });
+              }
+            }
+          }
+        }
+        return out;
+      }
+
+      function getStudentScoreDisplay(stu) {
+        if (stu.score !== null && stu.score !== '' && !isNaN(Number(stu.score))) {
+          return { hasScore: true, text: `${stu.score}/${stu.maxScore}` };
+        }
+        let sum = 0, found = false;
+        for (const p of getAllPagesFlat()) {
+          for (const st of getStickers(stu.id, p.id)) {
+            const def = Core.getStickerDef(st.typeId);
+            if (def.category === 'score' && def.points) { sum += def.points; found = true; }
+          }
+        }
+        return found ? { hasScore: true, text: `${sum}分` } : { hasScore: false, text: null };
+      }
+
+      // Layer-aware Stroke & Text mutations
+      function addStroke(ctxInfo, stroke) {
+        if (ctxInfo.layer === 'master') {
+          if (!state.masterStrokesMap[ctxInfo.pageId]) state.masterStrokesMap[ctxInfo.pageId] = [];
+          state.masterStrokesMap[ctxInfo.pageId].push(stroke);
+        } else {
+          const k = `${ctxInfo.studentId}::${ctxInfo.pageId}::${ctxInfo.layer}`;
+          if (!state.strokesMap[k]) state.strokesMap[k] = [];
+          state.strokesMap[k].push(stroke);
+        }
+      }
+
+      function eraseStrokesAt(ctxInfo, nx, ny) {
+        if (ctxInfo.layer === 'master') {
+          const list = state.masterStrokesMap[ctxInfo.pageId];
+          if (!list || !list.length) return false;
+          const b = list.length;
+          state.masterStrokesMap[ctxInfo.pageId] = list.filter(s => !CanvasEngine.hitTestStroke(s, nx, ny));
+          return state.masterStrokesMap[ctxInfo.pageId].length !== b;
+        } else {
+          const k = `${ctxInfo.studentId}::${ctxInfo.pageId}::${ctxInfo.layer}`;
+          const list = state.strokesMap[k];
+          if (!list || !list.length) return false;
+          const b = list.length;
+          state.strokesMap[k] = list.filter(s => !CanvasEngine.hitTestStroke(s, nx, ny));
+          return state.strokesMap[k].length !== b;
+        }
+      }
+
+      function undoLastStroke(ctxInfo) {
+        if (ctxInfo.layer === 'master') {
+          const list = state.masterStrokesMap[ctxInfo.pageId];
+          if (list && list.length) { list.pop(); return true; }
+        } else {
+          const k = `${ctxInfo.studentId}::${ctxInfo.pageId}::${ctxInfo.layer}`;
+          const list = state.strokesMap[k];
+          if (list && list.length) { list.pop(); return true; }
+        }
+        return false;
+      }
+
+      function addText(ctxInfo, tb) {
+        if (ctxInfo.layer === 'master') {
+          if (!state.masterTextsMap[ctxInfo.pageId]) state.masterTextsMap[ctxInfo.pageId] = [];
+          state.masterTextsMap[ctxInfo.pageId].push(tb);
+        } else {
+          const k = `${ctxInfo.studentId}::${ctxInfo.pageId}::${ctxInfo.layer}`;
+          if (!state.textsMap[k]) state.textsMap[k] = [];
+          state.textsMap[k].push(tb);
+        }
+      }
+
+      function updateText(ctxInfo, textId, patch) {
+        const list = ctxInfo.layer === 'master'
+          ? (state.masterTextsMap[ctxInfo.pageId] || [])
+          : (state.textsMap[`${ctxInfo.studentId}::${ctxInfo.pageId}::${ctxInfo.layer}`] || []);
+        const item = list.find(t => t.id === textId);
+        if (item) Object.assign(item, patch);
+      }
+
+      function deleteText(ctxInfo, textId) {
+        if (ctxInfo.layer === 'master') {
+          state.masterTextsMap[ctxInfo.pageId] = (state.masterTextsMap[ctxInfo.pageId] || []).filter(t => t.id !== textId);
+        } else {
+          const k = `${ctxInfo.studentId}::${ctxInfo.pageId}::${ctxInfo.layer}`;
+          state.textsMap[k] = (state.textsMap[k] || []).filter(t => t.id !== textId);
+        }
+      }
+
+      function addSticker(sid, pid, typeId, x, y) {
+        const k = `${sid}::${pid}`;
+        if (!state.stickersMap[k]) state.stickersMap[k] = [];
+        const st = { id: Core.uid('st'), typeId, x, y };
+        state.stickersMap[k].push(st);
+        return st;
+      }
+
+      function moveSticker(sid, pid, stickerId, x, y) {
+        const st = getStickers(sid, pid).find(s => s.id === stickerId);
+        if (st) { st.x = Math.max(0.02, Math.min(0.98, x)); st.y = Math.max(0.02, Math.min(0.98, y)); }
+      }
+
+      function deleteSticker(sid, pid, stickerId) {
+        const k = `${sid}::${pid}`;
+        state.stickersMap[k] = (state.stickersMap[k] || []).filter(s => s.id !== stickerId);
+      }
+
+      // Document & Page management
+      function addDocument(name, pages) {
+        const d = { id: Core.uid('doc'), name, pages };
+        state.lesson.documents.push(d);
+        state.masterDocId = d.id;
+        state.masterPageId = pages[0]?.id;
+        return d;
+      }
+
+      function deleteDocument(docId) {
+        if (state.lesson.documents.length <= 1) return false;
+        state.lesson.documents = state.lesson.documents.filter(d => d.id !== docId);
+        state.lesson.zones = state.lesson.zones.filter(z => z.docId !== docId);
+        const fb = state.lesson.documents[0];
+        const fp = fb.pages[0]?.id;
+        ['master', 'class', 'grade', 'student'].forEach(p => {
+          if (state[`${p}DocId`] === docId) { state[`${p}DocId`] = fb.id; state[`${p}PageId`] = fp; }
+        });
+        return true;
+      }
+
+      function movePage(docId, pageId, delta) {
+        const doc = getDoc(docId);
+        const idx = doc.pages.findIndex(p => p.id === pageId);
+        const target = idx + delta;
+        if (idx < 0 || target < 0 || target >= doc.pages.length) return false;
+        const [item] = doc.pages.splice(idx, 1);
+        doc.pages.splice(target, 0, item);
+        return true;
+      }
+
+      function deletePage(docId, pageId) {
+        const doc = getDoc(docId);
+        if (!doc || doc.pages.length <= 1) return false;
+        doc.pages = doc.pages.filter(p => p.id !== pageId);
+        state.lesson.zones = state.lesson.zones.filter(z => z.pageId !== pageId);
+        const fp = doc.pages[0].id;
+        ['master', 'class', 'grade', 'student'].forEach(p => {
+          if (state[`${p}PageId`] === pageId) state[`${p}PageId`] = fp;
+        });
+        return true;
+      }
+
+      function addZone(docId, pageId, x, y, w, h) {
+        const n = state.lesson.zones.length + 1;
+        const z = { id: Core.uid('zn'), docId, pageId, name: `Q${n} 答題區`, x, y, w, h };
+        state.lesson.zones.push(z);
+        return z;
+      }
+
+      function deleteZone(zoneId) {
+        state.lesson.zones = state.lesson.zones.filter(z => z.id !== zoneId);
+        if (state.classZoneId === zoneId) state.classZoneId = state.lesson.zones[0]?.id || null;
+      }
+
+      function joinOrCreateStudent(rawInput) {
+        const cleaned = rawInput.trim().replace(/\s+/g, ' ');
+        // 嘗試比對現有學生（學號+名、純名、或純學號）
+        const match = state.students.find(s =>
+          `${s.no} ${s.name}` === cleaned ||
+          `${s.no}${s.name}` === cleaned.replace(/\s/g, '') ||
+          s.name === cleaned ||
+          s.no === cleaned
+        );
+        if (match) return { student: match, isNew: false };
+
+        const nextNo = String(state.students.length + 1).padStart(2, '0');
+        const newStu = { id: Core.uid('stu'), no: nextNo, name: cleaned, raisedHand: false, score: null, maxScore: 15 };
+        state.students.push(newStu);
+        return { student: newStu, isNew: true };
+      }
+
+      return {
+        state, getDoc, getPageLocation, getAllPagesFlat, getStudent,
+        getMasterStrokes, getMasterTexts, getStrokes, getTexts, getStickers,
+        getStudentBookmarkTags, getStudentScoreDisplay,
+        addStroke, eraseStrokesAt, undoLastStroke,
+        addText, updateText, deleteText,
+        addSticker, moveSticker, deleteSticker,
+        addDocument, deleteDocument, movePage, deletePage, addZone, deleteZone,
+        joinOrCreateStudent
+      };
+    })();
+
+    /* =========================================================================
+       MODULE 5: UI — 老師版（母版講解/全班/Sticky單人批改）、學生版、Apple分層工具箱
+       ========================================================================= */
+    const UI = (() => {
+      function openStudentAt({ studentId, docId, pageId, zoneId = null, stickerId = null }) {
+        AppStore.state.role = 'teacher';
+        AppStore.state.teacherTab = 'grade';
+        AppStore.state.gradeStudentId = studentId;
+        AppStore.state.gradeDocId = docId;
+        AppStore.state.gradePageId = pageId;
+        AppStore.state.openPopover = null;
+        AppStore.state.selectedItem = stickerId ? { kind: 'sticker', id: stickerId, layer: 'teacher' } : null;
+        render();
+
+        requestAnimationFrame(() => {
+          setTimeout(() => {
+            if (stickerId) {
+              const el = document.querySelector(`[data-sticker-id="${stickerId}"]`);
+              if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el.classList.add('animate-sticker-pulse');
+                setTimeout(() => el.classList.remove('animate-sticker-pulse'), 1600);
+              }
+            } else if (zoneId) {
+              const el = document.querySelector(`[data-focus-zone-id="${zoneId}"]`);
+              if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                el.classList.add('animate-zone-pulse');
+                setTimeout(() => el.classList.remove('animate-zone-pulse'), 1600);
+              }
+            }
+          }, 80);
+        });
+      }
+
+      function renderHeader() {
+        document.getElementById('hdr-lesson-title').textContent = AppStore.state.lesson.title;
+        document.getElementById('hdr-work-code').textContent = AppStore.state.lesson.workCode;
+        document.getElementById('btn-doc-manager').classList.toggle('hidden', AppStore.state.role !== 'teacher');
+
+        const tBtn = document.getElementById('btn-role-teacher');
+        const sBtn = document.getElementById('btn-role-student');
+        if (AppStore.state.role === 'teacher') {
+          tBtn.className = 'px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold transition bg-white text-indigo-700 shadow-xs';
+          sBtn.className = 'px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900';
+        } else {
+          sBtn.className = 'px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold transition bg-white text-indigo-700 shadow-xs';
+          tBtn.className = 'px-2.5 sm:px-3 py-1 rounded-lg text-xs font-bold transition text-slate-600 hover:text-slate-900';
+        }
+      }
+
+      function render() {
+        renderHeader();
+        const root = document.getElementById('app-root');
+        if (AppStore.state.role === 'teacher') {
+          root.innerHTML = renderTeacherApp();
+          if (AppStore.state.teacherTab === 'master') mountMasterWorkspace();
+          else if (AppStore.state.teacherTab === 'class') mountClassThumbnails();
+          else if (AppStore.state.teacherTab === 'grade') mountGradeWorkspace();
+        } else {
+          root.innerHTML = renderStudentApp();
+          if (AppStore.state.studentLoggedIn) mountStudentWorkspace();
+        }
+      }
+
+      /* -----------------------------------------------------------------------
+         SHARED: Apple PencilKit-style Layered Floating Dock
+         ----------------------------------------------------------------------- */
+      function renderFloatingDock(mode) {
+        // mode: 'master' | 'grade' | 'student'
+        const st = AppStore.state;
+        const isTeacherGrade = mode === 'grade';
+        const showColorPop = st.openPopover === 'color';
+        const showStampPop = st.openPopover === 'stamp' && isTeacherGrade;
+
+        const toolBtn = (id, icon, label, onClick) => {
+          const active = st.tool === id;
+          return `
+            <button onclick="${onClick}" title="${label}"
+              class="px-2.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1 transition shrink-0 ${active ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-700 hover:bg-slate-200/70'}">
+              <span class="text-sm leading-none">${icon}</span>
+              <span class="hidden sm:inline">${label}</span>
+            </button>
+          `;
+        };
+
+        return `
+          <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 flex flex-col items-center gap-2 max-w-[96vw] pointer-events-none">
+            <!-- Layer 2: Color / Size Popover -->
+            ${showColorPop ? `
+              <div class="pointer-events-auto glass-dock border border-slate-200/90 shadow-2xl rounded-2xl p-3 flex flex-wrap items-center justify-center gap-3">
+                <div class="flex items-center gap-1.5">
+                  ${Core.COLORS.map(c => `
+                    <button onclick="UI.pickColor('${c.hex}')" title="${c.name}"
+                      class="w-7 h-7 rounded-full border-2 transition transform ${st.color === c.hex ? 'scale-115 border-indigo-600 ring-2 ring-indigo-200' : 'border-white shadow-sm hover:scale-105'}"
+                      style="background:${c.hex}"></button>
+                  `).join('')}
+                </div>
+                <div class="h-5 w-px bg-slate-300"></div>
+                ${st.tool === 'text' ? `
+                  <div class="flex items-center gap-1">
+                    <span class="text-[11px] font-bold text-slate-500 mr-1">字體</span>
+                    ${[{ s: 0.017, l: '小' }, { s: 0.022, l: '中' }, { s: 0.030, l: '大' }].map(f => `
+                      <button onclick="UI.pickFontSize(${f.s})" class="px-2 py-1 rounded-lg text-xs font-bold ${st.fontSize === f.s ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'}">${f.l}</button>
+                    `).join('')}
+                  </div>
+                ` : `
+                  <div class="flex items-center gap-1.5">
+                    <span class="text-[11px] font-bold text-slate-500">粗幼</span>
+                    ${[{ w: 0.0025, d: 6 }, { w: 0.004, d: 9 }, { w: 0.007, d: 13 }].map(sz => `
+                      <button onclick="UI.pickStrokeWidth(${sz.w})" class="w-7 h-7 rounded-lg flex items-center justify-center ${st.strokeWidth === sz.w ? 'bg-slate-900' : 'bg-slate-100'}">
+                        <span class="rounded-full ${st.strokeWidth === sz.w ? 'bg-white' : 'bg-slate-700'}" style="width:${sz.d}px;height:${sz.d}px"></span>
+                      </button>
+                    `).join('')}
+                  </div>
+                `}
+              </div>
+            ` : ''}
+
+            <!-- Layer 2: Sticker Popover (Teacher Grade Only) -->
+            ${showStampPop ? `
+              <div class="pointer-events-auto glass-dock border border-slate-200/90 shadow-2xl rounded-2xl p-3 flex flex-wrap items-center justify-center gap-2.5">
+                <div class="flex items-center gap-1 pr-2 border-r border-slate-200">
+                  <span class="text-[10px] font-bold text-slate-400 mr-0.5">符號</span>
+                  ${Core.STICKER_PALETTE.filter(x => x.category === 'symbol').map(sp => renderStampChip(sp)).join('')}
+                </div>
+                <div class="flex items-center gap-1 pr-2 border-r border-slate-200">
+                  <span class="text-[10px] font-bold text-slate-400 mr-0.5">分數</span>
+                  ${Core.STICKER_PALETTE.filter(x => x.category === 'score').map(sp => renderStampChip(sp)).join('')}
+                </div>
+                <div class="flex items-center gap-1">
+                  <span class="text-[10px] font-bold text-slate-400 mr-0.5">書籤Tag</span>
+                  ${Core.STICKER_PALETTE.filter(x => x.category === 'tag').map(sp => renderStampChip(sp)).join('')}
+                </div>
+              </div>
+            ` : ''}
+
+            <!-- Layer 1: Main Floating Pill Dock -->
+            <div class="pointer-events-auto glass-dock border border-slate-200/90 shadow-2xl rounded-full px-2.5 py-1.5 flex items-center gap-1 overflow-x-auto max-w-full">
+              ${toolBtn('select', '👆', '選取', "UI.selectTool('select')")}
+              ${toolBtn('pen', '🖊️', '畫筆', "UI.selectTool('pen', true)")}
+              ${toolBtn('highlighter', '🖍️', '螢光', "UI.selectTool('highlighter', true)")}
+              ${toolBtn('text', 'T', '文字', "UI.selectTool('text', true)")}
+              ${toolBtn('eraser', '🧹', '擦膠', "UI.selectTool('eraser')")}
+              ${isTeacherGrade ? `
+                <button onclick="UI.toggleStampPopover()"
+                  class="px-2.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1 transition shrink-0 ${st.tool === 'stamp' ? 'bg-pink-600 text-white shadow-sm' : 'bg-pink-50 text-pink-700 hover:bg-pink-100'}">
+                  <span>🏷️</span>
+                  <span>${st.tool === 'stamp' ? Core.getStickerDef(st.activeStampId).label : '貼紙'}</span>
+                </button>
+              ` : ''}
+              <div class="h-5 w-px bg-slate-300 mx-0.5 shrink-0"></div>
+              <!-- Color Dot Trigger -->
+              <button onclick="UI.toggleColorPopover()" title="顏色與粗幼"
+                class="w-8 h-8 rounded-full border-2 border-white shadow-md shrink-0 transition hover:scale-105 flex items-center justify-center"
+                style="background:${st.color}">
+                <span class="w-2 h-2 rounded-full bg-white/70"></span>
+              </button>
+              <!-- Undo -->
+              <button onclick="UI.handleUndo('${mode}')" title="復原上一筆"
+                class="w-8 h-8 rounded-full hover:bg-slate-200/80 text-slate-700 font-bold text-sm flex items-center justify-center shrink-0">↩</button>
+            </div>
+          </div>
+        `;
+      }
+
+      function renderStampChip(sp) {
+        const active = AppStore.state.tool === 'stamp' && AppStore.state.activeStampId === sp.id;
+        return `
+          <button onclick="UI.pickStamp('${sp.id}')"
+            style="color:${sp.color}"
+            class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${active ? 'bg-indigo-600 !text-white border-indigo-600 shadow-sm' : 'bg-white border-slate-200 hover:bg-slate-50'}">
+            ${sp.label}
+          </button>
+        `;
+      }
+
+      /* -----------------------------------------------------------------------
+         TEACHER SHELL
+         ----------------------------------------------------------------------- */
+      function renderTeacherApp() {
+        const tab = AppStore.state.teacherTab;
+        const tabBtn = (id, label) => `
+          <button onclick="UI.switchTeacherTab('${id}')"
+            class="px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition ${tab === id ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'}">
+            ${label}
+          </button>
+        `;
+
+        let body = '';
+        if (tab === 'master') body = renderMasterView();
+        else if (tab === 'class') body = renderClassView();
+        else body = renderGradeView();
+
+        return `
+          <!-- Teacher Mode Tabs -->
+          <div class="bg-white border-b border-slate-200 px-3 sm:px-5 py-2 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${tabBtn('master', '🧑‍🏫 母版講解與編輯')}
+              ${tabBtn('class', '👀 全班檢視 (Class View)')}
+              ${tabBtn('grade', '✏️ 單人批改與投屏')}
+            </div>
+            <div class="text-[11px] text-slate-400 hidden md:flex items-center gap-2">
+              <span>母版即時同步全班</span><span>•</span><span>高清 2000px+ 匯出</span>
+            </div>
+          </div>
+          ${body}
+        `;
+      }
+
+      /* -----------------------------------------------------------------------
+         TEACHER TAB 1: MASTER VIEW (母版解題 / 框選答題區 / 頁面整理)
+         ----------------------------------------------------------------------- */
+      function renderMasterView() {
+        const st = AppStore.state;
+        const docs = st.lesson.documents;
+        const activeDoc = AppStore.getDoc(st.masterDocId);
+        const pageIdx = Math.max(0, activeDoc.pages.findIndex(p => p.id === st.masterPageId));
+        const activePage = activeDoc.pages[pageIdx] || activeDoc.pages[0];
+        st.masterDocId = activeDoc.id;
+        st.masterPageId = activePage.id;
+
+        const sub = st.masterSubMode;
+        const pageZones = st.lesson.zones.filter(z => z.pageId === activePage.id);
+        const masterTexts = AppStore.getMasterTexts(activePage.id);
+
+        return `
+          <!-- Master Sticky Sub-bar -->
+          <div class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${docs.map(d => `
+                <button onclick="UI.selectMasterDoc('${d.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${d.id === activeDoc.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'}">${d.name}</button>
+              `).join('')}
+            </div>
+
+            <!-- 3 Sub-modes -->
+            <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+              <button onclick="UI.setMasterSubMode('teach')" class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${sub === 'teach' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'}">✏️ 母版解題</button>
+              <button onclick="UI.setMasterSubMode('zones')" class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${sub === 'zones' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'}">🔲 框選答題區</button>
+              <button onclick="UI.setMasterSubMode('pages')" class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${sub === 'pages' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'}">📑 頁面整理</button>
+            </div>
+
+            <!-- Compact Paging -->
+            <div class="flex items-center gap-1">
+              <button onclick="UI.stepMasterPage(-1)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold">◀</button>
+              <span class="text-xs font-bold text-slate-700 px-1.5">第 ${pageIdx + 1} / ${activeDoc.pages.length} 頁</span>
+              <button onclick="UI.stepMasterPage(1)" class="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-xs font-bold">▶</button>
+              <button onclick="UI.openPageGridModal('master')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-white text-xs font-bold ml-1">田 總覽</button>
+            </div>
+          </div>
+
+          <div class="max-w-[1400px] w-full mx-auto p-3 sm:p-5 pb-28">
+            ${sub === 'pages' ? `
+              <!-- 頁面整理模式：上移、下移、刪除單頁 -->
+              <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <h3 class="font-bold text-slate-900 text-base">📑 頁面整理 — ${activeDoc.name}</h3>
+                    <p class="text-xs text-slate-500">可調整頁面次序或刪除不需要的頁面（如需新增文件請點右上角「📂 功課與文件管理」）</p>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                  ${activeDoc.pages.map((p, idx) => `
+                    <div class="bg-slate-50 rounded-2xl border border-slate-200 p-2.5 flex flex-col gap-2">
+                      <div class="relative aspect-[1/1.4] bg-white rounded-xl overflow-hidden border border-slate-200">
+                        <img src="${p.bgImage}" class="w-full h-full object-contain" />
+                        <span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-md bg-slate-900/80 text-white text-[11px] font-bold">P${idx + 1}</span>
+                      </div>
+                      <div class="flex items-center justify-between gap-1">
+                        <button onclick="UI.handleMovePage('${activeDoc.id}', '${p.id}', -1)" ${idx === 0 ? 'disabled' : ''} class="flex-1 py-1 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 disabled:opacity-35 text-xs font-bold">◀ 前移</button>
+                        <button onclick="UI.handleMovePage('${activeDoc.id}', '${p.id}', 1)" ${idx === activeDoc.pages.length - 1 ? 'disabled' : ''} class="flex-1 py-1 rounded-lg bg-white border border-slate-200 hover:bg-indigo-50 disabled:opacity-35 text-xs font-bold">後移 ▶</button>
+                        <button onclick="UI.handleDeletePage('${activeDoc.id}', '${p.id}')" class="px-2 py-1 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 text-xs font-bold" title="刪除此頁">🗑️</button>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            ` : `
+              <!-- 母版解題 / 框選答題區 -->
+              <div class="grid grid-cols-1 ${sub === 'zones' ? 'lg:grid-cols-12' : ''} gap-5 items-start">
+                <div class="${sub === 'zones' ? 'lg:col-span-8' : 'w-full'} flex flex-col items-center">
+                  <div class="w-full max-w-[820px] mb-2 flex items-center justify-between px-1">
+                    <span class="text-xs font-bold ${sub === 'teach' ? 'text-indigo-700' : 'text-emerald-700'}">
+                      ${sub === 'teach'
+                        ? '📡 母版解題層：你在這裡寫的筆跡與文字，全班學生都會即時同步看見（唯讀不可擦）'
+                        : '🔲 框選答題區：直接喺工作紙上拖曳拉框，建立「按題睇全班」裁切區域'}
+                    </span>
+                  </div>
+                  <div id="master-paper-wrap" class="relative w-full max-w-[820px] bg-white rounded-2xl shadow-xl border border-slate-300 overflow-hidden ${sub === 'zones' ? 'cursor-crosshair' : ''}">
+                    <img src="${activePage.bgImage}" class="w-full h-auto block pointer-events-none select-none" />
+                    <canvas id="master-canvas" class="draw-surface absolute inset-0 w-full h-full ${sub === 'zones' ? 'pointer-events-none' : ''}"></canvas>
+                    <!-- Master Text Layer -->
+                    <div id="master-text-layer" class="absolute inset-0 ${sub === 'teach' && st.tool === 'select' ? 'pointer-events-auto' : 'pointer-events-none'}">
+                      ${renderTextNodes(masterTexts, 'master')}
+                    </div>
+                    <!-- Zones Overlay -->
+                    <div id="master-zones-overlay" class="absolute inset-0 pointer-events-none">
+                      ${pageZones.map(z => `
+                        <div style="left:${z.x * 100}%; top:${z.y * 100}%; width:${z.w * 100}%; height:${z.h * 100}%;"
+                             class="absolute border-2 ${sub === 'zones' ? 'border-indigo-600 bg-indigo-500/10' : 'border-dashed border-indigo-300/60'} rounded-xl p-1">
+                          <span class="bg-indigo-600 text-white text-[10px] font-bold px-2 py-0.5 rounded-md">${z.name}</span>
+                        </div>
+                      `).join('')}
+                    </div>
+                  </div>
+                </div>
+
+                ${sub === 'zones' ? `
+                  <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+                    <h3 class="font-bold text-slate-900 text-sm">本頁答題區 (${pageZones.length})</h3>
+                    ${pageZones.length === 0 ? '<p class="text-xs text-slate-400">此頁未設答題區，請於左側拖曳拉框。</p>' :
+                      pageZones.map(z => `
+                        <div class="flex items-center justify-between gap-2 bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+                          <input type="text" value="${z.name}" onchange="UI.renameZone('${z.id}', this.value)" class="bg-transparent text-xs font-bold text-slate-800 outline-none flex-1" />
+                          <button onclick="UI.handleDeleteZone('${z.id}')" class="text-xs font-bold text-rose-600 hover:underline">刪除</button>
+                        </div>
+                      `).join('')}
+                  </div>
+                ` : ''}
+              </div>
+              ${sub === 'teach' ? renderFloatingDock('master') : ''}
+            `}
+          </div>
+        `;
+      }
+
+      /* -----------------------------------------------------------------------
+         TEACHER TAB 2: CLASS VIEW
+         ----------------------------------------------------------------------- */
+      function renderClassView() {
+        const st = AppStore.state;
+        const docs = st.lesson.documents;
+        const zones = st.lesson.zones;
+
+        const activeZone = zones.find(z => z.id === st.classZoneId) || zones[0] || null;
+        if (activeZone) st.classZoneId = activeZone.id;
+        const activeDoc = AppStore.getDoc(st.classDocId);
+        const activePage = activeDoc.pages.find(p => p.id === st.classPageId) || activeDoc.pages[0];
+        st.classDocId = activeDoc.id;
+        st.classPageId = activePage.id;
+
+        const filtered = st.students.filter(stu => {
+          const tags = AppStore.getStudentBookmarkTags(stu.id);
+          const sc = AppStore.getStudentScoreDisplay(stu);
+          if (st.classFilter === 'help') return stu.raisedHand;
+          if (st.classFilter === 'hasTag') return tags.length > 0;
+          if (st.classFilter === 'scored') return sc.hasScore;
+          if (st.classFilter.startsWith('tag_')) return tags.some(t => t.sticker.typeId === st.classFilter);
+          return true;
+        });
+
+        const filters = [
+          { id: 'all', label: '全部' },
+          { id: 'help', label: '✋ 求助中' },
+          { id: 'hasTag', label: '🏷️ 有書籤 Tag' },
+          { id: 'tag_good', label: '佳句' },
+          { id: 'tag_typo', label: '錯別字' },
+          { id: 'tag_help', label: '需跟進' },
+          { id: 'scored', label: '已計分' },
+        ];
+
+        return `
+          <div class="max-w-[1500px] w-full mx-auto p-3 sm:p-5 space-y-4">
+            <div class="bg-white rounded-2xl border border-slate-200 p-3 shadow-xs flex flex-wrap items-center gap-3">
+              <div class="flex bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0">
+                <button onclick="UI.setClassMode('page')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${st.classMode === 'page' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'}">按頁睇全班</button>
+                <button onclick="UI.setClassMode('question')" class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${st.classMode === 'question' ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'}">按題睇全班</button>
+              </div>
+              <div class="h-5 w-px bg-slate-200 hidden sm:block"></div>
+              ${st.classMode === 'question' ? `
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  ${zones.length === 0 ? '<span class="text-xs text-slate-400">請先於「母版講解與編輯 → 框選答題區」建立題目框</span>' :
+                    zones.map(z => {
+                      const loc = AppStore.getPageLocation(z.pageId);
+                      const isAct = activeZone && z.id === activeZone.id;
+                      return `
+                        <button onclick="UI.selectClassZone('${z.id}')" class="px-3 py-1.5 rounded-full text-xs font-bold border transition ${isAct ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'}">
+                          ${z.name} <span class="opacity-70">(${loc ? loc.doc.name.replace(/^[^\s]+\s/, '') + ' P' + (loc.pageIndex + 1) : ''})</span>
+                        </button>
+                      `;
+                    }).join('')}
+                </div>
+              ` : `
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  ${docs.map(d => `
+                    <button onclick="UI.selectClassDoc('${d.id}')" class="px-3 py-1.5 rounded-xl text-xs font-bold border transition ${d.id === activeDoc.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 text-slate-700 border-slate-200'}">${d.name}</button>
+                  `).join('')}
+                  <span class="text-slate-300">|</span>
+                  ${activeDoc.pages.map((p, idx) => `
+                    <button onclick="UI.selectClassPage('${p.id}')" class="px-2.5 py-1.5 rounded-lg text-xs font-bold border transition ${p.id === activePage.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200'}">P${idx + 1}</button>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <span class="text-xs font-bold text-slate-500 mr-1">篩選：</span>
+                ${filters.map(f => `
+                  <button onclick="UI.setClassFilter('${f.id}')" class="px-3 py-1 rounded-full text-xs font-bold border transition ${st.classFilter === f.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}">${f.label}</button>
+                `).join('')}
+              </div>
+              <span class="text-xs font-semibold text-slate-500">顯示 ${filtered.length} / ${st.students.length} 位學生</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              ${filtered.map(stu => {
+                const tags = AppStore.getStudentBookmarkTags(stu.id);
+                const sc = AppStore.getStudentScoreDisplay(stu);
+                const jumpTarget = (st.classMode === 'question' && activeZone)
+                  ? { studentId: stu.id, docId: activeZone.docId, pageId: activeZone.pageId, zoneId: activeZone.id }
+                  : { studentId: stu.id, docId: activeDoc.id, pageId: activePage.id };
+
+                return `
+                  <div class="bg-white rounded-2xl border ${stu.raisedHand ? 'border-amber-400 ring-2 ring-amber-100' : 'border-slate-200'} shadow-xs hover:shadow-md transition flex flex-col overflow-hidden">
+                    <div class="px-3.5 py-2.5 flex items-center justify-between border-b border-slate-100">
+                      <div class="flex items-center gap-1.5">
+                        <span class="font-bold text-slate-800 text-sm">${stu.no} ${stu.name}</span>
+                        ${stu.raisedHand ? '<span class="px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 rounded-md">✋ 求助</span>' : ''}
+                      </div>
+                      ${sc.hasScore ? `<span class="px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">${sc.text}</span>` : '<span class="text-[11px] text-slate-400">未計分</span>'}
+                    </div>
+
+                    <div onclick='UI.openStudentAt(${JSON.stringify(jumpTarget)})' class="p-2.5 bg-slate-50/70 cursor-pointer group">
+                      <canvas id="thumb_${stu.id}" width="420" height="${st.classMode === 'question' ? 210 : 280}" class="w-full h-auto rounded-xl border border-slate-200 bg-white group-hover:border-indigo-400 transition"></canvas>
+                    </div>
+
+                    <div class="px-3.5 py-2 border-t border-slate-100 flex items-center justify-between gap-2 bg-white min-h-[40px]">
+                      <div class="flex items-center gap-1 flex-wrap">
+                        ${tags.length === 0 ? '<span class="text-[11px] text-slate-400">無書籤</span>' : tags.map(t => {
+                          const stTarget = { studentId: stu.id, docId: t.docId, pageId: t.pageId, stickerId: t.sticker.id };
+                          return `
+                            <button onclick='UI.openStudentAt(${JSON.stringify(stTarget)})'
+                              style="color:${t.def.color}; background:${t.def.bg}; border-color:${t.def.border};"
+                              class="px-2 py-0.5 rounded-md text-[11px] font-bold border hover:scale-105 transition">
+                              🏷️ ${t.def.text}
+                            </button>
+                          `;
+                        }).join('')}
+                      </div>
+                      <button onclick='UI.openStudentAt(${JSON.stringify(jumpTarget)})' class="text-xs font-bold text-indigo-600 hover:text-indigo-800 shrink-0">批改 →</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      function mountClassThumbnails() {
+        const st = AppStore.state;
+        const zone = st.classMode === 'question' ? st.lesson.zones.find(z => z.id === st.classZoneId) : null;
+        const loc = zone ? AppStore.getPageLocation(zone.pageId) : AppStore.getPageLocation(st.classPageId);
+        if (!loc) return;
+        st.students.forEach(stu => {
+          const c = document.getElementById(`thumb_${stu.id}`);
+          if (c) CanvasEngine.renderCardThumbnail(c, loc.page, stu.id, zone);
+        });
+      }
+
+      /* -----------------------------------------------------------------------
+         TEACHER TAB 3: SINGLE GRADING VIEW (Sticky Header + Floating Arrows + Dock)
+         ----------------------------------------------------------------------- */
+      function renderGradeView() {
+        const st = AppStore.state;
+        const stu = AppStore.getStudent(st.gradeStudentId);
+        const stuIdx = st.students.findIndex(s => s.id === stu.id);
+        const prevStu = st.students[(stuIdx - 1 + st.students.length) % st.students.length];
+        const nextStu = st.students[(stuIdx + 1) % st.students.length];
+
+        const docs = st.lesson.documents;
+        const activeDoc = AppStore.getDoc(st.gradeDocId);
+        const pageIdx = Math.max(0, activeDoc.pages.findIndex(p => p.id === st.gradePageId));
+        const activePage = activeDoc.pages[pageIdx] || activeDoc.pages[0];
+        st.gradeDocId = activeDoc.id;
+        st.gradePageId = activePage.id;
+
+        const pageZones = st.lesson.zones.filter(z => z.pageId === activePage.id);
+        const stickers = AppStore.getStickers(stu.id, activePage.id);
+        const teacherTexts = AppStore.getTexts(stu.id, activePage.id, 'teacher');
+
+        return `
+          <!-- STICKY 頂部學生資訊列：無論捲到邊都永遠固定喺最頂 -->
+          <div class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 shadow-sm">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="px-2.5 py-1 rounded-xl bg-indigo-600 text-white font-bold text-xs sm:text-sm shadow-2xs">
+                ${st.anonymousMode ? '🎭 匿名展示學生' : `${stu.no} ${stu.name}`}
+              </span>
+              ${stu.raisedHand && !st.anonymousMode ? `<button onclick="UI.clearStudentHand('${stu.id}')" class="px-2 py-1 rounded-lg bg-amber-100 text-amber-800 text-[11px] font-bold">✋ 消除求助</button>` : ''}
+
+              <!-- 直接輸入數字分數 -->
+              <div class="flex items-center gap-1 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-xl">
+                <span class="text-[11px] font-bold text-emerald-800">分數</span>
+                <input type="number" min="0" max="100" value="${stu.score ?? ''}" placeholder="--"
+                  onchange="UI.updateStudentScore('${stu.id}', this.value)"
+                  class="w-11 text-center font-bold text-xs text-emerald-900 bg-white border border-emerald-300 rounded-md py-0.5 outline-none" />
+                <span class="text-[11px] text-emerald-700">/ ${stu.maxScore}</span>
+              </div>
+            </div>
+
+            <!-- 文件 Tab + 精簡換頁 -->
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${docs.map(d => `
+                <button onclick="UI.selectGradeDoc('${d.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${d.id === activeDoc.id ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-700 border-slate-200'}">${d.name}</button>
+              `).join('')}
+              <div class="flex items-center gap-1 ml-1">
+                <button onclick="UI.stepGradePage(-1)" class="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-xs font-bold">◀</button>
+                <span class="text-xs font-bold text-slate-700">第 ${pageIdx + 1}/${activeDoc.pages.length} 頁</span>
+                <button onclick="UI.stepGradePage(1)" class="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-xs font-bold">▶</button>
+                <button onclick="UI.openPageGridModal('grade')" class="px-2 py-1 rounded-lg bg-slate-800 text-white text-[11px] font-bold ml-0.5">田 總覽</button>
+              </div>
+            </div>
+
+            <!-- 投屏與高清匯出 -->
+            <div class="flex items-center gap-1.5">
+              <button onclick="UI.toggleAnonymous()" class="px-2.5 py-1 rounded-lg text-xs font-bold border ${st.anonymousMode ? 'bg-purple-600 text-white border-purple-600' : 'bg-white text-slate-700 border-slate-200'}">🎭 ${st.anonymousMode ? '退出匿名' : '匿名投屏'}</button>
+              <button onclick="PdfService.exportMergedPdf('${stu.id}', true)" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700">📄 高清PDF</button>
+              <button onclick="PdfService.exportZipByDocument('${stu.id}', true)" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-100 text-slate-700 hover:bg-slate-200">📦 ZIP</button>
+            </div>
+          </div>
+
+          <!-- 畫布區 + 左右浮動換人掣 -->
+          <div class="relative flex justify-center items-start p-3 sm:p-6 pb-32">
+            <!-- 左側浮動掣：上一位 -->
+            <button onclick="UI.stepGradeStudent(-1)" title="上一位：${prevStu.no} ${prevStu.name}"
+              class="fixed left-2 sm:left-4 top-1/2 -translate-y-1/2 z-30 glass-dock border border-slate-300/80 shadow-lg hover:bg-indigo-50 text-slate-700 rounded-2xl px-2.5 py-3.5 flex flex-col items-center gap-0.5 transition active:scale-95">
+              <span class="text-lg font-bold leading-none">◀</span>
+              <span class="text-[10px] font-bold max-w-[52px] truncate">${st.anonymousMode ? '上一位' : prevStu.name}</span>
+            </button>
+
+            <!-- 右側浮動掣：下一位 -->
+            <button onclick="UI.stepGradeStudent(1)" title="下一位：${nextStu.no} ${nextStu.name}"
+              class="fixed right-2 sm:right-4 top-1/2 -translate-y-1/2 z-30 glass-dock border border-slate-300/80 shadow-lg hover:bg-indigo-50 text-slate-700 rounded-2xl px-2.5 py-3.5 flex flex-col items-center gap-0.5 transition active:scale-95">
+              <span class="text-lg font-bold leading-none">▶</span>
+              <span class="text-[10px] font-bold max-w-[52px] truncate">${st.anonymousMode ? '下一位' : nextStu.name}</span>
+            </button>
+
+            <div id="grade-paper-wrap" class="relative w-full max-w-[840px] bg-white rounded-2xl shadow-xl border border-slate-300 overflow-hidden">
+              <img src="${activePage.bgImage}" class="w-full h-auto block pointer-events-none select-none" />
+              <!-- Answer Zone Focus Guides -->
+              <div class="absolute inset-0 pointer-events-none">
+                ${pageZones.map(z => `
+                  <div data-focus-zone-id="${z.id}" style="left:${z.x * 100}%; top:${z.y * 100}%; width:${z.w * 100}%; height:${z.h * 100}%;"
+                       class="absolute rounded-xl border border-dashed border-indigo-300/60">
+                    <span class="absolute -top-2.5 left-2 bg-indigo-50 text-indigo-600 text-[10px] font-bold px-1.5 rounded">${z.name}</span>
+                  </div>
+                `).join('')}
+              </div>
+              <!-- Base Read-only Canvas (Master + Student) -->
+              <canvas id="grade-readonly-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+              <!-- Teacher Interactive Canvas -->
+              <canvas id="grade-teacher-canvas" class="draw-surface absolute inset-0 w-full h-full"></canvas>
+              <!-- Teacher Interactive Text & Stickers Layer -->
+              <div id="grade-objects-layer" class="absolute inset-0 ${st.tool === 'select' ? 'pointer-events-auto' : 'pointer-events-none'}">
+                ${renderTextNodes(teacherTexts, 'teacher')}
+                ${stickers.map(sk => {
+                  const def = Core.getStickerDef(sk.typeId);
+                  const isSel = st.selectedItem && st.selectedItem.kind === 'sticker' && st.selectedItem.id === sk.id;
+                  const inner = def.category === 'symbol'
+                    ? `<span style="color:${def.color}" class="text-3xl font-extrabold leading-none drop-shadow-xs">${def.text}</span>`
+                    : `<span style="color:${def.color}; background:${def.bg}; border-color:${def.border};" class="px-2.5 py-0.5 rounded-full text-xs font-bold border-2 shadow-xs whitespace-nowrap">${def.text}</span>`;
+                  return `
+                    <div data-sticker-id="${sk.id}" style="left:${sk.x * 100}%; top:${sk.y * 100}%; transform:translate(-50%,-50%);"
+                         class="absolute select-none ${st.tool === 'select' ? 'cursor-move pointer-events-auto' : 'pointer-events-none'} ${isSel ? 'ring-2 ring-indigo-500 rounded-full p-1 bg-white/70' : ''}">
+                      ${inner}
+                      ${isSel ? `<button onclick="event.stopPropagation(); UI.removeSticker('${sk.id}')" class="absolute -top-3 -right-3 w-5 h-5 rounded-full bg-rose-500 text-white text-xs font-bold flex items-center justify-center shadow">×</button>` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+          ${renderFloatingDock('grade')}
+        `;
+      }
+
+      /* -----------------------------------------------------------------------
+         STUDENT APP: Real Input Join Screen (NO Dropdown!) + Student Workspace
+         ----------------------------------------------------------------------- */
+      function renderStudentApp() {
+        const st = AppStore.state;
+        if (!st.studentLoggedIn) {
+          return `
+            <div class="flex-1 flex items-center justify-center p-4">
+              <div class="bg-white rounded-3xl border border-slate-200 shadow-xl p-6 sm:p-8 w-full max-w-md space-y-5">
+                <div class="text-center">
+                  <div class="w-14 h-14 mx-auto rounded-2xl bg-indigo-600 text-white text-2xl font-bold flex items-center justify-center mb-3 shadow-md">🎓</div>
+                  <h2 class="text-xl font-bold text-slate-900">學生快速入座</h2>
+                  <p class="text-xs text-slate-500 mt-1">輸入功課 Code 與你的姓名／學號即可開始或接續作答</p>
+                </div>
+
+                <div class="space-y-3.5">
+                  <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">功課 Code</label>
+                    <input id="stu-input-code" type="text" value="${st.lesson.workCode}" placeholder="例如：CHI-2026"
+                      class="w-full px-4 py-2.5 rounded-xl border border-slate-300 font-mono font-bold text-indigo-700 text-sm focus:ring-2 focus:ring-indigo-500 outline-none" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">姓名 / 學號</label>
+                    <input id="stu-input-name" type="text" placeholder="請輸入你的姓名或學號（例如：04 陳大文）"
+                      onkeydown="if(event.key==='Enter') UI.handleStudentLogin()"
+                      class="w-full px-4 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-800 focus:ring-2 focus:ring-indigo-500 outline-none" />
+                  </div>
+                </div>
+
+                <button onclick="UI.handleStudentLogin()" class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-md transition">
+                  進入工作紙 →
+                </button>
+
+                <!-- 僅供老師測試用嘅小字快捷鍵 -->
+                <div class="pt-3 border-t border-slate-100 text-center">
+                  <p class="text-[11px] text-slate-400 mb-1.5">老師試玩快捷填入（正式版可隱藏）：</p>
+                  <div class="flex justify-center gap-1.5 flex-wrap">
+                    <button onclick="UI.quickFillStudent('04 陳大文')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 text-[11px] font-semibold">04 陳大文</button>
+                    <button onclick="UI.quickFillStudent('01 陳小明')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 text-[11px] font-semibold">01 陳小明</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        const stu = AppStore.getStudent(st.currentStudentId);
+        const docs = st.lesson.documents;
+        const activeDoc = AppStore.getDoc(st.studentDocId);
+        const pageIdx = Math.max(0, activeDoc.pages.findIndex(p => p.id === st.studentPageId));
+        const activePage = activeDoc.pages[pageIdx] || activeDoc.pages[0];
+        st.studentDocId = activeDoc.id;
+        st.studentPageId = activePage.id;
+
+        const studentTexts = AppStore.getTexts(stu.id, activePage.id, 'student');
+
+        return `
+          <!-- Student Sticky Top Bar (精簡換頁，40頁都唔會爆版) -->
+          <div class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+            <div class="flex items-center gap-2">
+              <span class="px-2.5 py-1 rounded-xl bg-slate-900 text-white text-xs font-bold">${stu.no} ${stu.name}</span>
+              <button onclick="UI.studentLogout()" class="text-xs text-slate-500 hover:text-rose-600 font-semibold">登出</button>
+            </div>
+
+            <!-- 文件切換 + 精簡頁碼 -->
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${docs.map(d => `
+                <button onclick="UI.selectStudentDoc('${d.id}')" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${d.id === activeDoc.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-slate-50 text-slate-700 border-slate-200'}">${d.name}</button>
+              `).join('')}
+              <div class="flex items-center gap-1 ml-1">
+                <button onclick="UI.stepStudentPage(-1)" class="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-xs font-bold">◀</button>
+                <span class="text-xs font-bold text-slate-700">第 ${pageIdx + 1}/${activeDoc.pages.length} 頁</span>
+                <button onclick="UI.stepStudentPage(1)" class="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-xs font-bold">▶</button>
+                <button onclick="UI.openPageGridModal('student')" class="px-2 py-1 rounded-lg bg-slate-800 text-white text-[11px] font-bold ml-0.5">田 總覽</button>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5">
+              <button onclick="UI.toggleStudentHand()" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${stu.raisedHand ? 'bg-amber-500 text-white border-amber-500' : 'bg-amber-50 text-amber-800 border-amber-200'}">✋ ${stu.raisedHand ? '已舉手' : '舉手求助'}</button>
+              <button onclick="UI.openStudentExportModal()" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white">📥 匯出功課</button>
+            </div>
+          </div>
+
+          <div class="flex justify-center items-start p-3 sm:p-6 pb-32">
+            <div id="student-paper-wrap" class="relative w-full max-w-[840px] bg-white rounded-2xl shadow-xl border border-slate-300 overflow-hidden">
+              <img src="${activePage.bgImage}" class="w-full h-auto block pointer-events-none select-none" />
+              <!-- Master + Teacher Feedback (Read-only) -->
+              <canvas id="student-readonly-canvas" class="absolute inset-0 w-full h-full pointer-events-none"></canvas>
+              <!-- Student Interactive Canvas -->
+              <canvas id="student-draw-canvas" class="draw-surface absolute inset-0 w-full h-full"></canvas>
+              <!-- Student Text Layer -->
+              <div id="student-objects-layer" class="absolute inset-0 ${st.tool === 'select' ? 'pointer-events-auto' : 'pointer-events-none'}">
+                ${renderTextNodes(studentTexts, 'student')}
+              </div>
+            </div>
+          </div>
+          ${renderFloatingDock('student')}
+        `;
+      }
+
+      /* -----------------------------------------------------------------------
+         TEXT BOX OVERLAY RENDERING & INLINE EDITOR
+         ----------------------------------------------------------------------- */
+      function renderTextNodes(texts, layer) {
+        const st = AppStore.state;
+        const canSelect = st.tool === 'select';
+        return (texts || []).map(tb => {
+          const isSel = st.selectedItem && st.selectedItem.kind === 'text' && st.selectedItem.id === tb.id;
+          return `
+            <div data-text-id="${tb.id}" data-text-layer="${layer}"
+                 style="left:${tb.x * 100}%; top:${tb.y * 100}%; color:${tb.color}; font-size:clamp(12px, ${(tb.fontSize || 0.022) * 820}px, 28px);"
+                 class="absolute font-semibold whitespace-pre-wrap leading-snug px-1.5 py-0.5 rounded-lg ${canSelect ? 'cursor-move pointer-events-auto hover:bg-indigo-50/60' : 'pointer-events-none'} ${isSel ? 'ring-2 ring-indigo-500 bg-white/85' : ''}">
+              <span>${tb.text.replace(/</g, '&lt;')}</span>
+              ${isSel ? `<button onclick="event.stopPropagation(); UI.removeTextBox('${layer}', '${tb.id}')" class="absolute -top-2.5 -right-2.5 w-5 h-5 rounded-full bg-rose-500 text-white text-xs font-bold flex items-center justify-center shadow">×</button>` : ''}
+            </div>
+          `;
+        }).join('');
+      }
+
+      function spawnInlineTextEditor(wrapEl, ctxInfo, nx, ny, existing = null) {
+        const old = wrapEl.querySelector('.inline-text-editor');
+        if (old) old.remove();
+
+        const box = document.createElement('div');
+        box.className = 'inline-text-editor absolute z-30 bg-white/95 backdrop-blur border-2 border-indigo-500 rounded-xl shadow-xl p-2 flex flex-col gap-1.5 min-w-[200px]';
+        box.style.left = `${Math.min(72, Math.max(2, nx * 100))}%`;
+        box.style.top = `${Math.min(84, Math.max(2, ny * 100))}%`;
+        box.innerHTML = `
+          <textarea rows="2" placeholder="輸入中文或評語..." class="w-full text-sm font-semibold outline-none resize-none bg-transparent" style="color:${existing ? existing.color : AppStore.state.color}">${existing ? existing.text : ''}</textarea>
+          <div class="flex justify-end gap-1.5">
+            <button type="button" class="btn-cancel px-2 py-0.5 rounded-md text-[11px] font-bold text-slate-500 hover:bg-slate-100">取消</button>
+            <button type="button" class="btn-done px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-indigo-600 text-white">完成</button>
+          </div>
+        `;
+        wrapEl.appendChild(box);
+        const ta = box.querySelector('textarea');
+        ta.focus();
+
+        const commit = () => {
+          const val = ta.value.trim();
+          box.remove();
+          if (existing) {
+            if (val) AppStore.updateText(ctxInfo, existing.id, { text: val });
+            else AppStore.deleteText(ctxInfo, existing.id);
+          } else if (val) {
+            AppStore.addText(ctxInfo, {
+              id: Core.uid('txt'),
+              x: nx,
+              y: ny,
+              text: val,
+              color: AppStore.state.color,
+              fontSize: AppStore.state.fontSize,
+            });
+          }
+          render();
+        };
+
+        box.querySelector('.btn-done').onclick = commit;
+        box.querySelector('.btn-cancel').onclick = () => box.remove();
+      }
+
+      /* -----------------------------------------------------------------------
+         WORKSPACE MOUNTING (Master, Grade, Student)
+         ----------------------------------------------------------------------- */
+      function bindInteractiveSurface(wrapEl, drawCanvas, ctxInfo, redrawFn) {
+        const st = AppStore.state;
+        let drawing = false;
+        let curStroke = null;
+
+        drawCanvas.onpointerdown = (e) => {
+          if (st.openPopover) { st.openPopover = null; render(); return; }
+          const rect = drawCanvas.getBoundingClientRect();
+          const nx = (e.clientX - rect.left) / rect.width;
+          const ny = (e.clientY - rect.top) / rect.height;
+
+          if (st.tool === 'text') {
+            spawnInlineTextEditor(wrapEl, ctxInfo, nx, ny);
+            return;
+          }
+          if (st.tool === 'stamp' && ctxInfo.layer === 'teacher') {
+            AppStore.addSticker(ctxInfo.studentId, ctxInfo.pageId, st.activeStampId, nx, ny);
+            render();
+            return;
+          }
+          if (st.tool === 'eraser') {
+            drawing = true;
+            drawCanvas.setPointerCapture(e.pointerId);
+            if (AppStore.eraseStrokesAt(ctxInfo, nx, ny)) redrawFn();
+            return;
+          }
+          if (st.tool === 'pen' || st.tool === 'highlighter') {
+            drawing = true;
+            drawCanvas.setPointerCapture(e.pointerId);
+            curStroke = {
+              id: Core.uid('stk'),
+              color: st.color,
+              width: st.tool === 'highlighter' ? 0.022 : st.strokeWidth,
+              isHighlighter: st.tool === 'highlighter',
+              points: [{ x: nx, y: ny }],
+            };
+            AppStore.addStroke(ctxInfo, curStroke);
+            redrawFn();
+          }
+        };
+
+        drawCanvas.onpointermove = (e) => {
+          if (!drawing) return;
+          const rect = drawCanvas.getBoundingClientRect();
+          const nx = (e.clientX - rect.left) / rect.width;
+          const ny = (e.clientY - rect.top) / rect.height;
+          if (st.tool === 'eraser') {
+            if (AppStore.eraseStrokesAt(ctxInfo, nx, ny)) redrawFn();
+          } else if (curStroke) {
+            curStroke.points.push({ x: nx, y: ny });
+            redrawFn();
+          }
+        };
+
+        drawCanvas.onpointerup = () => { drawing = false; curStroke = null; };
+      }
+
+      function bindDraggableObjects(wrapEl, layerEl, ctxInfo) {
+        if (!layerEl || AppStore.state.tool !== 'select') return;
+
+        // Draggable Text Boxes + Double-click edit
+        layerEl.querySelectorAll('[data-text-id]').forEach(el => {
+          const tid = el.getAttribute('data-text-id');
+          el.ondblclick = (e) => {
+            e.stopPropagation();
+            const list = ctxInfo.layer === 'master'
+              ? AppStore.getMasterTexts(ctxInfo.pageId)
+              : AppStore.getTexts(ctxInfo.studentId, ctxInfo.pageId, ctxInfo.layer);
+            const item = list.find(t => t.id === tid);
+            if (item) spawnInlineTextEditor(wrapEl, ctxInfo, item.x, item.y, item);
+          };
+          el.onpointerdown = (e) => {
+            if (e.target.tagName === 'BUTTON') return;
+            e.stopPropagation();
+            AppStore.state.selectedItem = { kind: 'text', id: tid, layer: ctxInfo.layer };
+            const rect = wrapEl.getBoundingClientRect();
+            el.setPointerCapture(e.pointerId);
+            const onMove = (ev) => {
+              const nx = Math.max(0.01, Math.min(0.92, (ev.clientX - rect.left) / rect.width));
+              const ny = Math.max(0.01, Math.min(0.94, (ev.clientY - rect.top) / rect.height));
+              AppStore.updateText(ctxInfo, tid, { x: nx, y: ny });
+              el.style.left = `${nx * 100}%`;
+              el.style.top = `${ny * 100}%`;
+            };
+            const onUp = () => {
+              el.removeEventListener('pointermove', onMove);
+              el.removeEventListener('pointerup', onUp);
+              render();
+            };
+            el.addEventListener('pointermove', onMove);
+            el.addEventListener('pointerup', onUp);
+          };
+        });
+
+        // Draggable Stickers
+        layerEl.querySelectorAll('[data-sticker-id]').forEach(el => {
+          const sid = el.getAttribute('data-sticker-id');
+          el.onpointerdown = (e) => {
+            if (e.target.tagName === 'BUTTON') return;
+            e.stopPropagation();
+            AppStore.state.selectedItem = { kind: 'sticker', id: sid, layer: 'teacher' };
+            const rect = wrapEl.getBoundingClientRect();
+            el.setPointerCapture(e.pointerId);
+            const onMove = (ev) => {
+              const nx = (ev.clientX - rect.left) / rect.width;
+              const ny = (ev.clientY - rect.top) / rect.height;
+              AppStore.moveSticker(ctxInfo.studentId, ctxInfo.pageId, sid, nx, ny);
+              el.style.left = `${Math.max(2, Math.min(98, nx * 100))}%`;
+              el.style.top = `${Math.max(2, Math.min(98, ny * 100))}%`;
+            };
+            const onUp = () => {
+              el.removeEventListener('pointermove', onMove);
+              el.removeEventListener('pointerup', onUp);
+              render();
+            };
+            el.addEventListener('pointermove', onMove);
+            el.addEventListener('pointerup', onUp);
+          };
+        });
+      }
+
+      function mountMasterWorkspace() {
+        const st = AppStore.state;
+        const wrap = document.getElementById('master-paper-wrap');
+        const canvas = document.getElementById('master-canvas');
+        if (!wrap || !canvas) return;
+
+        const ctxInfo = { layer: 'master', pageId: st.masterPageId };
+        const redraw = () => {
+          const rect = wrap.getBoundingClientRect();
+          if (!rect.width) return;
+          const dpr = window.devicePixelRatio || 1;
+          canvas.width = rect.width * dpr;
+          canvas.height = rect.height * dpr;
+          const ctx = canvas.getContext('2d');
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          CanvasEngine.drawStrokes(ctx, AppStore.getMasterStrokes(st.masterPageId), rect.width, rect.height);
+        };
+
+        const img = wrap.querySelector('img');
+        if (img.complete) redraw(); else img.onload = redraw;
+        window.onresize = redraw;
+
+        if (st.masterSubMode === 'teach') {
+          bindInteractiveSurface(wrap, canvas, ctxInfo, redraw);
+          bindDraggableObjects(wrap, document.getElementById('master-text-layer'), ctxInfo);
+        } else if (st.masterSubMode === 'zones') {
+          // Drag to draw AnswerZone
+          const overlay = document.getElementById('master-zones-overlay');
+          let dragging = false, sx = 0, sy = 0, box = null;
+          wrap.onpointerdown = (e) => {
+            const rect = wrap.getBoundingClientRect();
+            sx = (e.clientX - rect.left) / rect.width;
+            sy = (e.clientY - rect.top) / rect.height;
+            dragging = true;
+            box = document.createElement('div');
+            box.className = 'absolute border-2 border-dashed border-emerald-600 bg-emerald-400/15 rounded-xl pointer-events-none';
+            overlay.appendChild(box);
+            wrap.setPointerCapture(e.pointerId);
+          };
+          wrap.onpointermove = (e) => {
+            if (!dragging || !box) return;
+            const rect = wrap.getBoundingClientRect();
+            const cx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            const cy = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+            box.style.left = `${Math.min(sx, cx) * 100}%`;
+            box.style.top = `${Math.min(sy, cy) * 100}%`;
+            box.style.width = `${Math.abs(cx - sx) * 100}%`;
+            box.style.height = `${Math.abs(cy - sy) * 100}%`;
+          };
+          wrap.onpointerup = (e) => {
+            if (!dragging) return;
+            dragging = false;
+            const rect = wrap.getBoundingClientRect();
+            const cx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            const cy = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+            const w = Math.abs(cx - sx), h = Math.abs(cy - sy);
+            if (box) box.remove();
+            if (w > 0.05 && h > 0.04) {
+              AppStore.addZone(st.masterDocId, st.masterPageId, Math.min(sx, cx), Math.min(sy, cy), w, h);
+              Core.showToast('已新增答題區！', 'success');
+              render();
+            }
+          };
+        }
+      }
+
+      function mountGradeWorkspace() {
+        const st = AppStore.state;
+        const wrap = document.getElementById('grade-paper-wrap');
+        const roCanvas = document.getElementById('grade-readonly-canvas');
+        const tCanvas = document.getElementById('grade-teacher-canvas');
+        if (!wrap || !roCanvas || !tCanvas) return;
+
+        const ctxInfo = { layer: 'teacher', studentId: st.gradeStudentId, pageId: st.gradePageId };
+        const redraw = () => {
+          const rect = wrap.getBoundingClientRect();
+          if (!rect.width) return;
+          const dpr = window.devicePixelRatio || 1;
+          [roCanvas, tCanvas].forEach(c => {
+            c.width = rect.width * dpr;
+            c.height = rect.height * dpr;
+            c.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+          });
+          const rctx = roCanvas.getContext('2d');
+          CanvasEngine.drawStrokes(rctx, AppStore.getMasterStrokes(st.gradePageId), rect.width, rect.height);
+          CanvasEngine.drawTextBoxes(rctx, AppStore.getMasterTexts(st.gradePageId), rect.width, rect.height);
+          CanvasEngine.drawStrokes(rctx, AppStore.getStrokes(st.gradeStudentId, st.gradePageId, 'student'), rect.width, rect.height);
+          CanvasEngine.drawTextBoxes(rctx, AppStore.getTexts(st.gradeStudentId, st.gradePageId, 'student'), rect.width, rect.height);
+
+          CanvasEngine.drawStrokes(tCanvas.getContext('2d'), AppStore.getStrokes(st.gradeStudentId, st.gradePageId, 'teacher'), rect.width, rect.height);
+        };
+
+        const img = wrap.querySelector('img');
+        if (img.complete) redraw(); else img.onload = redraw;
+        window.onresize = redraw;
+
+        bindInteractiveSurface(wrap, tCanvas, ctxInfo, redraw);
+        bindDraggableObjects(wrap, document.getElementById('grade-objects-layer'), ctxInfo);
+      }
+
+      function mountStudentWorkspace() {
+        const st = AppStore.state;
+        const wrap = document.getElementById('student-paper-wrap');
+        const roCanvas = document.getElementById('student-readonly-canvas');
+        const sCanvas = document.getElementById('student-draw-canvas');
+        if (!wrap || !roCanvas || !sCanvas) return;
+
+        const ctxInfo = { layer: 'student', studentId: st.currentStudentId, pageId: st.studentPageId };
+        const redraw = () => {
+          const rect = wrap.getBoundingClientRect();
+          if (!rect.width) return;
+          const dpr = window.devicePixelRatio || 1;
+          [roCanvas, sCanvas].forEach(c => {
+            c.width = rect.width * dpr;
+            c.height = rect.height * dpr;
+            c.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+          });
+          const rctx = roCanvas.getContext('2d');
+          // Master layer + Teacher feedback (read-only)
+          CanvasEngine.drawStrokes(rctx, AppStore.getMasterStrokes(st.studentPageId), rect.width, rect.height);
+          CanvasEngine.drawTextBoxes(rctx, AppStore.getMasterTexts(st.studentPageId), rect.width, rect.height);
+          CanvasEngine.drawStrokes(rctx, AppStore.getStrokes(st.currentStudentId, st.studentPageId, 'teacher'), rect.width, rect.height);
+          CanvasEngine.drawTextBoxes(rctx, AppStore.getTexts(st.currentStudentId, st.studentPageId, 'teacher'), rect.width, rect.height);
+          CanvasEngine.drawStickersOnCanvas(rctx, AppStore.getStickers(st.currentStudentId, st.studentPageId), rect.width, rect.height);
+
+          CanvasEngine.drawStrokes(sCanvas.getContext('2d'), AppStore.getStrokes(st.currentStudentId, st.studentPageId, 'student'), rect.width, rect.height);
+        };
+
+        const img = wrap.querySelector('img');
+        if (img.complete) redraw(); else img.onload = redraw;
+        window.onresize = redraw;
+
+        bindInteractiveSurface(wrap, sCanvas, ctxInfo, redraw);
+        bindDraggableObjects(wrap, document.getElementById('student-objects-layer'), ctxInfo);
+      }
+
+      /* -----------------------------------------------------------------------
+         MODALS: Document Manager, Page Grid View, Student Export
+         ----------------------------------------------------------------------- */
+      function showModal(html) {
+        const root = document.getElementById('modal-root');
+        root.innerHTML = html;
+        root.classList.remove('hidden');
+        root.classList.add('flex');
+        root.onclick = (e) => { if (e.target === root) closeModal(); };
+      }
+      function closeModal() {
+        const root = document.getElementById('modal-root');
+        root.classList.add('hidden');
+        root.classList.remove('flex');
+        root.innerHTML = '';
+      }
+
+      function openDocManagerModal() {
+        const l = AppStore.state.lesson;
+        showModal(`
+          <div class="bg-white rounded-3xl shadow-2xl max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+              <h3 class="font-bold text-slate-900 text-base">📂 功課與文件管理</h3>
+              <button onclick="UI.closeModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 font-bold">×</button>
+            </div>
+            <div class="p-5 overflow-y-auto space-y-5">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="text-xs font-bold text-slate-600 block mb-1">功課名稱</label>
+                  <input type="text" value="${l.title}" oninput="AppStore.state.lesson.title = this.value; UI.renderHeader();"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold" />
+                </div>
+                <div>
+                  <label class="text-xs font-bold text-slate-600 block mb-1">功課代碼 (Work Code)</label>
+                  <div class="flex gap-1.5">
+                    <input id="mgr-code" type="text" value="${l.workCode}" oninput="AppStore.state.lesson.workCode = this.value.toUpperCase(); UI.renderHeader();"
+                      class="flex-1 px-3 py-2 rounded-xl border border-slate-300 font-mono font-bold text-indigo-700 text-sm" />
+                    <button onclick="const c=Core.randomWorkCode(); AppStore.state.lesson.workCode=c; document.getElementById('mgr-code').value=c; UI.renderHeader();"
+                      class="px-3 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold">🎲 隨機</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <h4 class="font-bold text-slate-800 text-sm">文件列表 (${l.documents.length} 份)</h4>
+                  <label class="cursor-pointer px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs">
+                    ＋ 新增文件（上載 PDF / JPG / PNG）
+                    <input type="file" accept=".pdf,image/png,image/jpeg" multiple class="hidden" onchange="UI.handleUploadNewDoc(event)" />
+                  </label>
+                </div>
+                <div class="space-y-2">
+                  ${l.documents.map(d => `
+                    <div class="flex items-center justify-between gap-2 bg-slate-50 px-3.5 py-2.5 rounded-xl border border-slate-200">
+                      <input type="text" value="${d.name}" onchange="AppStore.getDoc('${d.id}').name = this.value.trim() || '未命名文件'; UI.render();"
+                        class="bg-transparent text-sm font-bold text-slate-800 outline-none flex-1" />
+                      <span class="text-xs text-slate-400 shrink-0">${d.pages.length} 頁</span>
+                      <button onclick="UI.handleDeleteDoc('${d.id}')" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 text-xs font-bold">刪除</button>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+            <div class="px-5 py-3 border-t border-slate-100 flex justify-end">
+              <button onclick="UI.closeModal()" class="px-5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">完成</button>
+            </div>
+          </div>
+        `);
+      }
+
+      function openPageGridModal(mode) {
+        const docs = AppStore.state.lesson.documents;
+        const curPid = mode === 'master' ? AppStore.state.masterPageId : (mode === 'grade' ? AppStore.state.gradePageId : AppStore.state.studentPageId);
+        showModal(`
+          <div class="bg-white rounded-3xl shadow-2xl max-w-3xl w-full max-h-[85vh] flex flex-col overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between">
+              <h3 class="font-bold text-slate-900 text-base">田 頁面總覽（快速跳頁）</h3>
+              <button onclick="UI.closeModal()" class="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-500 font-bold">×</button>
+            </div>
+            <div class="p-5 overflow-y-auto space-y-5">
+              ${docs.map(d => `
+                <div>
+                  <h4 class="font-bold text-xs text-slate-500 uppercase mb-2">${d.name} (${d.pages.length} 頁)</h4>
+                  <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
+                    ${d.pages.map((p, idx) => `
+                      <button onclick="UI.jumpFromGrid('${mode}', '${d.id}', '${p.id}')"
+                        class="rounded-xl border-2 p-1.5 flex flex-col items-center gap-1 transition ${p.id === curPid ? 'border-indigo-600 bg-indigo-50' : 'border-slate-200 hover:border-indigo-400'}">
+                        <img src="${p.bgImage}" class="w-full h-24 object-cover rounded-lg bg-white" />
+                        <span class="text-xs font-bold text-slate-700">第 ${idx + 1} 頁</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `);
+      }
+
+      function openStudentExportModal() {
+        const sid = AppStore.state.currentStudentId;
+        showModal(`
+          <div class="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 space-y-4">
+            <h3 class="font-bold text-slate-900 text-lg">📥 匯出我的功課（高清）</h3>
+            <p class="text-xs text-slate-500">匯出後可直接上載到 Google Classroom 繳交。</p>
+            <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer">
+              <input id="chk-stu-exp-teacher" type="checkbox" checked class="w-4 h-4 text-indigo-600 rounded" />
+              <span class="text-xs font-bold text-slate-700">包含老師批改與分數（如有）</span>
+            </label>
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
+              <button onclick="const inc=document.getElementById('chk-stu-exp-teacher').checked; UI.closeModal(); PdfService.exportMergedPdf('${sid}', inc);"
+                class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm">📄 合併為 1 份高清 PDF</button>
+              <button onclick="const inc=document.getElementById('chk-stu-exp-teacher').checked; UI.closeModal(); PdfService.exportZipByDocument('${sid}', inc);"
+                class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold shadow-sm">📦 分開文件打包 ZIP</button>
+            </div>
+          </div>
+        `);
+      }
+
+      /* -----------------------------------------------------------------------
+         EVENT HANDLERS
+         ----------------------------------------------------------------------- */
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          AppStore.state.openPopover = null;
+          if (AppStore.state.tool === 'stamp') {
+            AppStore.state.tool = 'select';
+            Core.showToast('已退出連續蓋印模式', 'info');
+          }
+          render();
+        } else if ((e.key === 'Delete' || e.key === 'Backspace') && AppStore.state.selectedItem) {
+          if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+          e.preventDefault();
+          const sel = AppStore.state.selectedItem;
+          if (sel.kind === 'sticker') UI.removeSticker(sel.id);
+          else if (sel.kind === 'text') UI.removeTextBox(sel.layer, sel.id);
+        }
+      });
+
+      return {
+        render, renderHeader, openStudentAt, closeModal,
+        openDocManagerModal, openPageGridModal, openStudentExportModal,
+        switchRole(r) { AppStore.state.role = r; AppStore.state.openPopover = null; render(); },
+        switchTeacherTab(t) { AppStore.state.teacherTab = t; AppStore.state.openPopover = null; render(); },
+        setMasterSubMode(m) { AppStore.state.masterSubMode = m; AppStore.state.openPopover = null; render(); },
+        selectMasterDoc(id) { const d = AppStore.getDoc(id); AppStore.state.masterDocId = d.id; AppStore.state.masterPageId = d.pages[0]?.id; render(); },
+        stepMasterPage(delta) {
+          const d = AppStore.getDoc(AppStore.state.masterDocId);
+          const idx = d.pages.findIndex(p => p.id === AppStore.state.masterPageId) + delta;
+          if (idx >= 0 && idx < d.pages.length) { AppStore.state.masterPageId = d.pages[idx].id; render(); }
+        },
+        async handleUploadNewDoc(e) {
+          const files = e.target.files;
+          if (!files || !files.length) return;
+          Core.showToast('正在高清解析檔案...', 'info');
+          try {
+            const pages = await PdfService.parseUploadedFiles(files);
+            if (pages.length) {
+              const name = '📎 ' + files[0].name.replace(/\.[^/.]+$/, '');
+              AppStore.addDocument(name, pages);
+              Core.showToast(`已新增「${name}」（共 ${pages.length} 頁）`, 'success');
+              openDocManagerModal();
+              render();
+            }
+          } catch (err) { Core.showToast(err.message, 'error'); }
+          e.target.value = '';
+        },
+        handleDeleteDoc(id) {
+          if (AppStore.deleteDocument(id)) { Core.showToast('已刪除文件', 'info'); openDocManagerModal(); render(); }
+          else Core.showToast('至少需保留一份文件', 'warn');
+        },
+        handleMovePage(did, pid, delta) { if (AppStore.movePage(did, pid, delta)) render(); },
+        handleDeletePage(did, pid) {
+          if (AppStore.deletePage(did, pid)) { Core.showToast('已刪除該頁', 'info'); render(); }
+          else Core.showToast('每份文件至少需保留一頁', 'warn');
+        },
+        renameZone(zid, val) { const z = AppStore.state.lesson.zones.find(x => x.id === zid); if (z && val.trim()) z.name = val.trim(); },
+        handleDeleteZone(zid) { AppStore.deleteZone(zid); render(); },
+
+        // Class View
+        setClassMode(m) { AppStore.state.classMode = m; render(); },
+        selectClassZone(zid) { AppStore.state.classZoneId = zid; render(); },
+        selectClassDoc(did) { const d = AppStore.getDoc(did); AppStore.state.classDocId = d.id; AppStore.state.classPageId = d.pages[0]?.id; render(); },
+        selectClassPage(pid) { AppStore.state.classPageId = pid; render(); },
+        setClassFilter(f) { AppStore.state.classFilter = f; render(); },
+
+        // Grade View
+        selectGradeDoc(did) { const d = AppStore.getDoc(did); AppStore.state.gradeDocId = d.id; AppStore.state.gradePageId = d.pages[0]?.id; render(); },
+        stepGradePage(delta) {
+          const d = AppStore.getDoc(AppStore.state.gradeDocId);
+          const idx = d.pages.findIndex(p => p.id === AppStore.state.gradePageId) + delta;
+          if (idx >= 0 && idx < d.pages.length) { AppStore.state.gradePageId = d.pages[idx].id; render(); }
+        },
+        stepGradeStudent(delta) {
+          const list = AppStore.state.students;
+          const idx = (list.findIndex(s => s.id === AppStore.state.gradeStudentId) + delta + list.length) % list.length;
+          AppStore.state.gradeStudentId = list[idx].id;
+          AppStore.state.selectedItem = null;
+          render();
+        },
+        updateStudentScore(sid, val) { AppStore.getStudent(sid).score = val === '' ? null : Number(val); },
+        clearStudentHand(sid) { AppStore.getStudent(sid).raisedHand = false; render(); },
+        toggleAnonymous() { AppStore.state.anonymousMode = !AppStore.state.anonymousMode; render(); },
+
+        // Dock Tools
+        selectTool(t, toggleColorIfSame = false) {
+          if (toggleColorIfSame && AppStore.state.tool === t) {
+            AppStore.state.openPopover = AppStore.state.openPopover === 'color' ? null : 'color';
+          } else {
+            AppStore.state.tool = t;
+            AppStore.state.openPopover = null;
+          }
+          if (t !== 'select') AppStore.state.selectedItem = null;
+          render();
+        },
+        toggleColorPopover() { AppStore.state.openPopover = AppStore.state.openPopover === 'color' ? null : 'color'; render(); },
+        toggleStampPopover() {
+          AppStore.state.tool = 'stamp';
+          AppStore.state.openPopover = AppStore.state.openPopover === 'stamp' ? null : 'stamp';
+          render();
+        },
+        pickColor(hex) { AppStore.state.color = hex; render(); },
+        pickStrokeWidth(w) { AppStore.state.strokeWidth = w; render(); },
+        pickFontSize(s) { AppStore.state.fontSize = s; render(); },
+        pickStamp(id) { AppStore.state.tool = 'stamp'; AppStore.state.activeStampId = id; render(); },
+        handleUndo(mode) {
+          const ctxInfo = mode === 'master'
+            ? { layer: 'master', pageId: AppStore.state.masterPageId }
+            : (mode === 'grade'
+              ? { layer: 'teacher', studentId: AppStore.state.gradeStudentId, pageId: AppStore.state.gradePageId }
+              : { layer: 'student', studentId: AppStore.state.currentStudentId, pageId: AppStore.state.studentPageId });
+          if (AppStore.undoLastStroke(ctxInfo)) render();
+        },
+        removeSticker(id) {
+          AppStore.deleteSticker(AppStore.state.gradeStudentId, AppStore.state.gradePageId, id);
+          AppStore.state.selectedItem = null;
+          render();
+        },
+        removeTextBox(layer, id) {
+          const ctxInfo = layer === 'master'
+            ? { layer: 'master', pageId: AppStore.state.masterPageId }
+            : (layer === 'teacher'
+              ? { layer: 'teacher', studentId: AppStore.state.gradeStudentId, pageId: AppStore.state.gradePageId }
+              : { layer: 'student', studentId: AppStore.state.currentStudentId, pageId: AppStore.state.studentPageId });
+          AppStore.deleteText(ctxInfo, id);
+          AppStore.state.selectedItem = null;
+          render();
+        },
+        jumpFromGrid(mode, docId, pageId) {
+          if (mode === 'master') { AppStore.state.masterDocId = docId; AppStore.state.masterPageId = pageId; }
+          else if (mode === 'grade') { AppStore.state.gradeDocId = docId; AppStore.state.gradePageId = pageId; }
+          else { AppStore.state.studentDocId = docId; AppStore.state.studentPageId = pageId; }
+          closeModal();
+          render();
+        },
+
+        // Student Actions
+        quickFillStudent(name) {
+          const el = document.getElementById('stu-input-name');
+          if (el) { el.value = name; el.focus(); }
+        },
+        handleStudentLogin() {
+          const code = (document.getElementById('stu-input-code')?.value || '').trim().toUpperCase();
+          const name = (document.getElementById('stu-input-name')?.value || '').trim();
+          if (code !== AppStore.state.lesson.workCode.toUpperCase()) {
+            return Core.showToast(`功課 Code 不正確（目前為 ${AppStore.state.lesson.workCode}）`, 'error');
+          }
+          if (!name) return Core.showToast('請輸入你的姓名或學號', 'warn');
+          const { student, isNew } = AppStore.joinOrCreateStudent(name);
+          AppStore.state.currentStudentId = student.id;
+          AppStore.state.studentLoggedIn = true;
+          Core.showToast(isNew ? `歡迎 ${student.name}，已為你建立新工作紙！` : `歡迎回來，已接續 ${student.no} ${student.name} 的作答`, 'success');
+          render();
+        },
+        studentLogout() { AppStore.state.studentLoggedIn = false; render(); },
+        selectStudentDoc(did) { const d = AppStore.getDoc(did); AppStore.state.studentDocId = d.id; AppStore.state.studentPageId = d.pages[0]?.id; render(); },
+        stepStudentPage(delta) {
+          const d = AppStore.getDoc(AppStore.state.studentDocId);
+          const idx = d.pages.findIndex(p => p.id === AppStore.state.studentPageId) + delta;
+          if (idx >= 0 && idx < d.pages.length) { AppStore.state.studentPageId = d.pages[idx].id; render(); }
+        },
+        toggleStudentHand() {
+          const s = AppStore.getStudent(AppStore.state.currentStudentId);
+          s.raisedHand = !s.raisedHand;
+          Core.showToast(s.raisedHand ? '已舉手通知老師！' : '已取消舉手', 'info');
+          render();
+        },
+      };
+    })();
+
+    window.onload = () => UI.render();
+  </script>
+</body>
+</html>

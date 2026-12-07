@@ -1,0 +1,52 @@
+src/
+├── core/                           # 【純邏輯與型別層】零 DOM、零 React 依賴
+│   ├── types.ts                    # Lesson, Document, Page, AnswerZone, Stroke, TextBox, StickerItem, ScoreRecord, StudentDoc, FocusTarget
+│   ├── coords.ts                   # 歸一化座標 (0..1) <-> 畫布/PDF 像素互轉、點選命中測試 (hit-test)
+│   ├── history.ts                  # 通用 Undo / Redo Command Stack（支援筆畫、文字、貼紙、答題區）
+│   ├── filters.ts                  # Class View 篩選邏輯（書籤 Tag、計分狀態、求助中、未作答）
+│   └── scoreCalculator.ts          # 計算各題分數、文件總分、全班總分（供畫面與 Excel 匯出共用）
+│
+├── services/                       # 【後端與檔案服務層】
+│   ├── supabaseClient.ts           # Supabase 初始化
+│   ├── lessonRepo.ts               # Lesson / Document / Page / AnswerZone CRUD（含 Work Code 唯一性檢查）
+│   ├── studentSyncRepo.ts          # 學生入座（Code + 名字/學號）、節流批次同步筆畫 (500ms)、Realtime 訂閱
+│   ├── storageService.ts           # Supabase Storage：底圖上傳、學生端預切 AnswerZone 細縮圖 (WebP) 上傳/快取
+│   ├── pdfLoader.ts                # `pdfjs-dist` 解析 PDF 轉高解像度底圖 + JPG/PNG 批次匯入
+│   ├── pdfExporter.ts              # 高清 (2000px+) 合成「底圖+母版+學生+批改+貼紙」，支援「合併單一 PDF」及「分檔 ZIP」
+│   └── excelExporter.ts            # `xlsx` 匯出全班分數報表（多工作表：總覽頁 + 各文件各題明細頁）
+│
+├── canvas/                         # 【高效能畫布引擎層】iPad 手感與防卡頓核心
+│   ├── BoardController.ts          # 協調 5 層疊加畫布與局部重繪調度（不觸發 React 重繪）
+│   ├── LayerRenderer.ts            # 獨立渲染：底圖層 / 母版層 / 學生層 / 批改層 / 物件層
+│   ├── PointerInputManager.ts      # 區分 `pen` / `touch` / `mouse`，iPad 防手掌誤觸（筆寫字、雙指縮放平移）
+│   ├── StrokeEraser.ts             # 真橡皮擦：空間命中計算，真正移除對應圖層 Stroke 物件並重繪
+│   ├── StickerController.ts        # 連續蓋印 (Stamp Mode)、解除後拖曳搬移、**雙擊 (Double Click) 快速刪除**
+│   ├── TextBoxController.ts        # 清晰邊框＋明確縮放手掣（見第 3.4 節規格），禁止文字變形拉扯
+│   ├── ZoneDrawController.ts       # 老師框選、拖曳、縮放、刪除 Answer Zones
+│   └── ZoneCropper.ts              # 學生端本機裁切 AnswerZone 輕量縮圖 (WebP 400-600px)，供老師端秒切
+│
+├── store/                          # 【狀態與快取層】
+│   ├── useTeacherStore.ts          # 老師端狀態、當前 Lesson/Doc/Page、Class View 預載 (Prefetch) 相鄰題目快取
+│   ├── useStudentStore.ts          # 學生端狀態、當前作答文件、自動儲存狀態
+│   └── useToolStore.ts             # 當前工具（筆/螢光筆/擦/文字/貼紙/選取/框題）、顏色、粗幼、Undo/Redo 狀態
+│
+├── features/                       # 【業務流程協調層】串聯 store、canvas 與 services
+│   ├── navigationFocus.ts          # 統一精準跳轉 `openStudentAt(target)`（捲動到指定頁/題/貼紙並閃爍 1.5s）
+│   ├── masterWorkspaceFlow.ts      # 母版解題＋框選答題區同頁協調流程
+│   ├── gradingFlow.ts              # 單人批改、書籤 Tag、數字分數輸入、左右極速換人
+│   └── exportFlow.ts               # 處理 PDF / ZIP / Excel 匯出佇列與進度條（防空白、防卡死）
+│
+└── ui/                             # 【純介面呈現層】嚴格分離老師與學生模樣
+    ├── dashboard/                  # 老師總管理頁面（所有 Classwork Code 列表、搜尋、新建、封存/刪除、快捷匯出）
+    ├── teacher/
+    │   ├── MasterWorkspace.tsx     # 「母版解題＋框選答題區＋頁面整理」同頁整合介面
+    │   ├── ClassGridView.tsx       # 按頁睇 (By Page) / 按題睇 (By Question) 格仔牆 + 篩選列
+    │   ├── StudentGradingView.tsx  # 單人批改頁（Sticky 頂部學生與分數欄 + 左右浮動換人掣 + 匿名投屏）
+    │   └── LessonFilesModal.tsx    # 上載/新增/改名/刪除文件彈窗 + 改 Work Code / 檔名
+    ├── student/
+    │   ├── StudentLogin.tsx        # 乾淨真實輸入框：功課 Code + 姓名/學號（禁止下拉選單）
+    │   └── StudentWorkspace.tsx    # 簡潔作答頁、舉手掣、精簡頁碼＋Grid View、匯出 PDF/ZIP（交 Google Classroom）
+    └── shared/
+        ├── AppleFloatingDock.tsx   # Apple 風格分層浮動工具箱（主膠囊精簡，點擊才在上方彈出選色/粗幼/貼紙盤）
+        ├── PageGridModal.tsx       # 老師與學生共用「頁面總覽 Grid View」（支援 40+ 頁快速跳頁）
+        └── ExportProgressModal.tsx # 匯出進度提示彈窗

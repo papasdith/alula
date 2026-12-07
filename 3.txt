@@ -1,0 +1,62 @@
+3. 必須精準落實的核心功能與互動細節
+3.1 老師總管理頁面（Teacher Dashboard）
+• 老師登入後先進入總管理頁面，一眼列出所有 Classwork Code 及其轄下文件摘要（功課名稱、Work Code、文件數目、已加入學生人數、最後更新時間）。
+• 支援建立新功課（系統自動生成短 Code 如 CHI-842，同時允許老師自訂修改 Code 與功課名稱）、複製功課、刪除功課、一鍵複製學生入座連結，以及直接進入該功課或匯出分數 Excel。
+3.2 「框選答題區」與「母版解題」放同一頁（Master Workspace）
+• 老師在單一工作區內即可完成備課與課堂解題，不需要在兩個大頁面之間跳來跳去：
+• 同一個畫布上可直接從底部浮動工具箱切換：「✏️ 母版畫筆 / T 母版文字」（即時同步到全班學生唯讀層，方便先解題再給學生做）或「🔲 框選答題區」（直接拖曳畫框設 Q1, Q2 及設滿分）。
+• 頁面排序（前移/後移）與刪頁放在可收合側欄或頁面 Grid Modal；「新增/上載文件 (PDF/JPG/PNG)、改文件名稱、刪整份文件」收納在頂部「📂 文件管理」彈窗，保持主畫面清爽。
+3.3 雙圖層真橡皮擦 + 完整 Undo / Redo
+• Undo / Redo：必須實作 core/history.ts 命令堆疊，支援鍵盤快捷鍵（Cmd/Ctrl+Z、Cmd/Ctrl+Shift+Z）及工具箱按鈕，完整涵蓋：畫筆、螢光筆、擦除、新增/移動/修改/刪除文字框、新增/移動/刪除貼紙、框選/刪除答題區。
+• 真橡皮擦：老師在批改層擦除時只移除 FeedbackLayer 的筆畫，絕對不會擦掉學生作答或母版層，亦不可留下黑色殘影。
+3.4 文字輸入框（TextBox）清晰互動（解決拖拉變形不明問題）
+• 嚴禁隨意拉伸變形文字！互動必須直覺且可預期：
+• 點選文字框時，顯示清晰虛線邊框與明確控制點：
+1. 拖曳框體內部／頂部把手：純平移位置（Cursor: move）。
+2. 拖曳左右中點把手：只改變文字框闊度，文字自動換行（Word Wrap），字體大小不變（Cursor: ew-resize），並即時預覽邊框變化。
+3. 調整字體大小與顏色：由浮動小工具列提供明確按鈕（如 A- / A+ / 選色 / 刪除），不靠拉角落扭曲字體。
+• 雙擊文字框內進入編輯模式，支援中文輸入法（IME compositionstart/compositionend 不可被快捷鍵打斷）。
+3.5 連續蓋印 Sticker + 雙擊刪除 + 書籤與分數分離
+• 連續放置模式（Stamp Mode）：點選符號（✓、✗、★）、分數貼紙（+1、+2）或書籤 Tag（佳句、錯別字、需跟進）後，點畫布哪裡就落在哪裡，且保持在 Stamp Mode 方便連續批改；中途點其他貼紙直接切換；主動點「👆 選取」或按 Esc 才離開 Stamp Mode。
+• 拖曳與雙擊刪除：在選取模式下可拖曳搬移任何貼紙；雙擊（Double Click / Double Tap）任何一粒貼紙即刻刪除（並支援 Undo 還原），同時保留選取後按 Delete 刪除。
+• 標示規則分離：
+• Class View / 題目 View 的「書籤標籤」只顯示書籤 Tag 貼紙（刪光即刻消失，不把 ✓ 或分數當成 Tag）。
+• 分數獨立顯示為綠色分數徽章，批改頁必須提供直接輸入數字分數欄位（不強迫用分數貼紙，支援按題輸入或總分輸入）。
+3.6 零延遲「按頁 / 按題」切換 + 統一精準跳轉 openStudentAt(target)
+• 速度保證：學生端完成筆畫後（防抖 500ms）於本機裁切該 AnswerZone 輕量 WebP 縮圖上傳；老師端 Class View 只載入細縮圖，並背景預載（Prefetch）相鄰題目/頁面。
+• 統一精準跳轉：
+• 在「按題睇（By Question）」點任何學生卡片 → 必須精準打開該學生對應的「文件 + 頁碼」，自動捲動到該答題框位置並閃爍邊框 1.5 秒。
+• 在 Class View 點學生卡片上的書籤 Tag（如 🏷️ 佳句）→ 精準打開該貼紙所在的「文件 + 頁碼」，捲動到 (x, y) 並閃爍光圈 1.5 秒。
+• 老師單人批改介面：頂部「學生名 + 數字分數 + 精簡頁碼 (P.1/40) + 匯出」固定為 position: sticky；畫布左右兩側設半透明浮動「上一位／下一位學生」按鈕；底部為 Apple 風格分層浮動工具箱。
+3.7 學生端設計（穩定、簡潔、支援 40+ 頁）
+• 登入：輸入「功課 Code + 姓名 / 學號」即可進入或接續作答（自動 trim 空白），禁止顯示全班下拉名單。每份學生文件擁有精準 URL（如 /l/:code/s/:studentId）。
+• 多頁導航：不要把所有頁碼按鈕攤平在頂欄；改用精簡 ◀ 2 / 40 ▶ 配合 田 頁面總覽 Grid Modal 快速跳頁。
+• 匯出：學生可自行匯出高清「合併單一 PDF」或「分檔 ZIP」（可自選是否包含老師批改），方便直接交到 Google Classroom。
+3.8 匯出系統（高清 PDF / ZIP + 全班多工作表 Excel）
+• 高清 PDF / ZIP（零空白、零移位）：
+• 內部合成基準寬度至少 2000px（確保中文手寫與底圖清晰）。
+• 匯出前必須 await 所有底圖與圖層載入完成（防空白）；所有筆跡、文字與貼紙一律透過歸一化座標 (0..1) 重新映射到 PDF 頁面尺寸（徹底杜絕 CSS 縮放／DPI 移位）。
+• 老師匯出全班分數 Excel（.xlsx）：
+• Sheet 1「全班總覽」：欄位包含 學號、姓名、總分、滿分、各份文件小計（如 閱讀材料小計、答題紙小計）、書籤 Tag 統計（如 佳句數、錯別字數）、求助/作答狀態。
+• Sheet 2 及之後「個別文件明細」（每份 Document 獨立一個分頁，名稱為文件名稱）：欄位包含 學號、姓名、該文件每一個 AnswerZone（如 Q1 (5分)、Q2 (10分)...）、該文件總分、該文件書籤 Tag 清單，方便老師直接做後續成績分析。
+4. Supabase 資料庫與雲端架構建議
+• Postgres 核心資料表：
+• lessons (id, teacher_id, work_code UNIQUE, title, created_at, archived)
+• documents (id, lesson_id, title, sort_order)
+• pages (id, document_id, sort_order, base_image_url, width, height, master_strokes JSONB, master_texts JSONB)
+• answer_zones (id, page_id, label, max_score, x, y, w, h, sort_order)
+• student_docs (id, lesson_id, student_key, display_name, need_help, updated_at)
+• student_page_data (id, student_doc_id, page_id, student_strokes JSONB, student_texts JSONB, feedback_strokes JSONB, feedback_texts JSONB, stickers JSONB, page_thumb_url)
+• student_zone_scores (id, student_doc_id, zone_id, numeric_score, zone_thumb_url, updated_at)
+• Storage Buckets：lesson-pages（底圖）、student-thumbs（預切細縮圖 WebP）。
+• Realtime：只訂閱當前 lesson_id 的 student_docs（舉手狀態）與 student_zone_scores / student_page_data（縮圖與更新時間），學生筆畫本機 0 延遲繪製，每完成一筆或防抖 500ms 才寫入 DB。
+5. 分階段開發計劃（請嚴格按 Phase 推進，每次只做一個 Phase）
+• Phase 1（地基與型別）：建立完整 src/ 目錄骨架、Vite + React + TS + Tailwind 設定、寫好 src/core/（types.ts、coords.ts、history.ts、filters.ts、scoreCalculator.ts）與 Supabase SQL Migration 檔案。先不要寫 UI，等我檢視確認架構。
+• Phase 2（老師後台與多文件備課）：實作 Teacher Dashboard（管理所有 Work Code）、pdfLoader.ts（PDF/JPG/PNG 上載）、文件管理彈窗、頁面排序/刪頁，以及「框選答題區＋母版解題同頁」基礎架構。
+• Phase 3（高效能畫布引擎）：實作 src/canvas/ 全部引擎（5 層畫布、iPad 防手掌誤觸、真橡皮擦、Undo/Redo、清晰文字框拖拉換行、連續蓋印＋雙擊刪除貼紙、Apple 分層浮動工具箱）。
+• Phase 4（學生端、Class View 與精準跳轉）：實作學生 Code+名字入座、學生簡潔工作區、本機 AnswerZone 裁切縮圖、Class View 按頁/按題預載切換、統一 openStudentAt(target) 精準跳轉與閃爍提示、Sticky 批改欄與左右浮動換人掣。
+• Phase 5（Supabase 實時串接）：將 Mock/Local 資料層無縫替換為 Supabase Postgres + Storage + Realtime。
+• Phase 6（高清匯出系統）：實作 pdfExporter.ts（高清合併 PDF + ZIP，老師/學生共用）與 excelExporter.ts（全班多頁籤 Excel 分數分析表）。
+6. 立即開始指令
+我同時附上了 chinese-worksheet-final.html 作為「互動流程與視覺手感參考」（⚠️ 注意：該檔案是單檔原型，絕對不可照搬其單檔結構，只作互動參考）。
+請先執行 Phase 1：建立乾淨的專案目錄骨架、src/core/ 全部純邏輯檔案、以及 supabase/schema.sql，並用繁體中文簡要匯報每個檔案的職責，等我確認後再進入 Phase 2。
