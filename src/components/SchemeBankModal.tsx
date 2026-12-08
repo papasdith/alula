@@ -173,8 +173,17 @@ export function SchemeBankModal({
 
   const handleCopyPrompt = async () => {
     try {
-      if (navigator.clipboard?.writeText) {
+      if (navigator.clipboard?.writeText && window.isSecureContext) {
         await navigator.clipboard.writeText(AI_TABLE_PROMPT_TEMPLATE);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = AI_TABLE_PROMPT_TEMPLATE;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
       }
       setCopiedPrompt(true);
       window.setTimeout(() => setCopiedPrompt(false), 2200);
