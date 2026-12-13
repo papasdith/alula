@@ -6,6 +6,7 @@ import {
   PenTool,
   Redo2,
   Shield,
+  Type,
   Undo2,
 } from 'lucide-react';
 import {
@@ -240,7 +241,7 @@ export function StudentToolDock({
         </div>
       )}
 
-      <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/94 px-2 py-1.5 shadow-[0_10px_30px_rgba(30,58,95,0.14)] backdrop-blur-xl">
+      <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-[#E7DFD1] bg-[#FAF6EE]/95 px-2 py-1.5 shadow-[0_10px_30px_rgba(28,25,23,0.12)] backdrop-blur-xl">
         {/* 書寫筆 */}
         <button
           type="button"
@@ -248,8 +249,8 @@ export function StudentToolDock({
           title="書寫筆（再點可調筆色與粗幼）"
           className={`relative flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
             activeTool === 'pen'
-              ? 'bg-[#1E3A5F] text-white shadow-xs'
-              : 'text-slate-700 hover:bg-slate-100'
+              ? 'bg-[#1C1917] text-white shadow-xs'
+              : 'text-[#44403C] hover:bg-[#EFE8DB]'
           }`}
         >
           <PenTool className="h-4 w-4" />
@@ -267,8 +268,8 @@ export function StudentToolDock({
           title="螢光筆（再點可調顏色與粗幼）"
           className={`relative flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
             activeTool === 'highlighter'
-              ? 'bg-[#1E3A5F] text-white shadow-xs'
-              : 'text-slate-700 hover:bg-slate-100'
+              ? 'bg-[#1C1917] text-white shadow-xs'
+              : 'text-[#44403C] hover:bg-[#EFE8DB]'
           }`}
         >
           <Highlighter className="h-4 w-4" />
@@ -279,6 +280,21 @@ export function StudentToolDock({
           />
         </button>
 
+        {/* 打字文字框（照顧未帶觸控筆的學生） */}
+        <button
+          type="button"
+          onClick={() => handleToolClick('text')}
+          title="文字輸入（點紙張即可打字作答）"
+          className={`flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
+            activeTool === 'text'
+              ? 'bg-[#1C1917] text-white shadow-xs'
+              : 'text-[#44403C] hover:bg-[#EFE8DB]'
+          }`}
+        >
+          <Type className="h-4 w-4" />
+          <span className="hidden sm:inline">文字</span>
+        </button>
+
         {/* 橡皮擦 */}
         <button
           type="button"
@@ -286,8 +302,8 @@ export function StudentToolDock({
           title="橡皮擦"
           className={`flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
             activeTool === 'eraser'
-              ? 'bg-[#1E3A5F] text-white shadow-xs'
-              : 'text-slate-700 hover:bg-slate-100'
+              ? 'bg-[#1C1917] text-white shadow-xs'
+              : 'text-[#44403C] hover:bg-[#EFE8DB]'
           }`}
         >
           <Eraser className="h-4 w-4" />
@@ -301,8 +317,8 @@ export function StudentToolDock({
           title="捲動與縮放頁面（免誤觸寫字）"
           className={`flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
             activeTool === 'hand'
-              ? 'bg-[#1E3A5F] text-white shadow-xs'
-              : 'text-slate-700 hover:bg-slate-100'
+              ? 'bg-[#1C1917] text-white shadow-xs'
+              : 'text-[#44403C] hover:bg-[#EFE8DB]'
           }`}
         >
           <Hand className="h-4 w-4" />

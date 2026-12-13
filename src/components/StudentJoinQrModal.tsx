@@ -77,17 +77,17 @@ export function StudentJoinQrModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C2430]/55 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/55 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl"
+        className="w-full max-w-md overflow-hidden rounded-3xl border border-[#E7DFD1] bg-white shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-100 bg-[#FCF9F1] px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-[#EFE8DB] bg-[#FAF6EE] px-5 py-3.5">
           <div className="flex items-center gap-2">
-            <QrCode className="h-5 w-5 text-[#1E3A5F]" />
-            <h2 className="text-sm font-extrabold text-[#1E3A5F]">學生掃碼入座 QR Code</h2>
+            <QrCode className="h-5 w-5 text-[#CE8461]" />
+            <h2 className="text-sm font-extrabold text-[#1C1917]">學生掃碼入座 QR Code</h2>
           </div>
           <button
             type="button"
@@ -133,7 +133,7 @@ export function StudentJoinQrModal({
             <p className="mb-4 text-xs text-rose-600">未能產生 QR Code，請直接使用下方連結。</p>
           )}
 
-          <p className="mb-4 w-full truncate rounded-xl bg-[#F2F2F7] px-3 py-2 font-mono text-[11px] text-slate-600">
+          <p className="mb-4 w-full truncate rounded-xl border border-[#E7DFD1] bg-[#FAF6EE] px-3 py-2 font-mono text-[11px] text-[#57534E]">
             {joinUrl}
           </p>
 
@@ -141,7 +141,7 @@ export function StudentJoinQrModal({
             <button
               type="button"
               onClick={() => void handleCopy()}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#1E3A5F] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#162C49]"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#1C1917] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#292524]"
             >
               {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
               {copied ? '已複製連結' : '複製入座連結'}
@@ -150,7 +150,7 @@ export function StudentJoinQrModal({
               type="button"
               onClick={handleDownloadPng}
               disabled={!qr}
-              className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-[#1E3A5F] transition hover:bg-[#F2F2F7] disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-[#E7DFD1] bg-white px-4 py-2.5 text-xs font-bold text-[#1C1917] transition hover:bg-[#FAF6EE] disabled:opacity-40"
             >
               <Download className="h-4 w-4" />
               下載 PNG
@@ -160,7 +160,7 @@ export function StudentJoinQrModal({
             href={joinUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl border border-[#D8E2EE] bg-[#F7F9FC] px-4 py-2 text-xs font-bold text-[#1E3A5F] transition hover:bg-[#E8EEF5]"
+            className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE] px-4 py-2 text-xs font-bold text-[#9A5B3E] transition hover:bg-[#EFE8DB]"
           >
             <ExternalLink className="h-3.5 w-3.5" />
             新分頁開啟學生作答頁（本機試用）

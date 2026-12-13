@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns2,
+  Download,
   EyeOff,
   Hand,
   LayoutGrid,
@@ -43,6 +44,7 @@ export interface StudentSwitcherBarProps {
   onSelectDoc: (docId: string) => void;
   onStepPage: (delta: -1 | 1) => void;
   onOpenPageGrid: () => void;
+  onOpenExportPdf?: () => void;
   onToggleFullscreen: () => void;
 }
 
@@ -72,6 +74,7 @@ export function StudentSwitcherBar({
   onSelectDoc,
   onStepPage,
   onOpenPageGrid,
+  onOpenExportPdf,
   onToggleFullscreen,
 }: StudentSwitcherBarProps) {
   if (isFullscreen) {
@@ -80,7 +83,7 @@ export function StudentSwitcherBar({
   }
 
   return (
-    <header className="safe-top sticky top-0 z-25 border-b border-slate-200/90 bg-white shadow-2xs">
+    <header className="safe-top sticky top-0 z-25 border-b border-[#E7DFD1] bg-[#FAF6EE]/95 shadow-2xs backdrop-blur-md">
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
           {/* 左：返回 + 學生選擇 + 求助 + 直接輸入數字分數 */}
           <div className="flex flex-wrap items-center gap-2">
@@ -246,6 +249,18 @@ export function StudentSwitcherBar({
               </button>
             )}
 
+            {onOpenExportPdf && (
+              <button
+                type="button"
+                onClick={onOpenExportPdf}
+                title="匯出此學生高清已批改 PDF（多選項）"
+                className="inline-flex items-center gap-1 rounded-xl border border-[#1C1917] bg-[#1C1917] px-2.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-[#292524]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">匯出 PDF</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onToggleAnonymous}
@@ -393,6 +408,77 @@ export function WorksheetPaneOverlays({
     pressingSideRef.current = null;
   };
 
+  // 長按「上一題／下一題」或「上一頁／下一頁」連續快速換頁／換題（永遠呼叫最新一輪 render 的 callback，避免閉包停在舊頁）
+  const latestStepPageRef = useRef(onStepPage);
+  latestStepPageRef.current = onStepPage;
+  const latestStepQuestionRef = useRef(onStepQuestion);
+  latestStepQuestionRef.current = onStepQuestion;
+
+  const holdDelayRef = useRef<number | null>(null);
+  const holdIntervalRef = useRef<number | null>(null);
+  const holdModeRef = useRef<{ kind: 'page' | 'question'; delta: -1 | 1 } | null>(null);
+  const holdFiredRepeatRef = useRef(false);
+  const [holdingDir, setHoldingDir] = useState<'prev' | 'next' | null>(null);
+
+  const runStep = (kind: 'page' | 'question', delta: -1 | 1) => {
+    if (kind === 'question') {
+      latestStepQuestionRef.current?.(delta);
+    } else {
+      latestStepPageRef.current(delta);
+    }
+  };
+
+  const stopHoldRepeat = () => {
+    if (holdDelayRef.current !== null) {
+      window.clearTimeout(holdDelayRef.current);
+      holdDelayRef.current = null;
+    }
+    if (holdIntervalRef.current !== null) {
+      window.clearInterval(holdIntervalRef.current);
+      holdIntervalRef.current = null;
+    }
+    holdModeRef.current = null;
+    setHoldingDir(null);
+  };
+
+  useEffect(() => {
+    const onWindowUp = () => {
+      const mode = holdModeRef.current;
+      if (!mode) return;
+      const repeated = holdFiredRepeatRef.current;
+      stopHoldRepeat();
+      holdFiredRepeatRef.current = false;
+      if (!repeated) {
+        runStep(mode.kind, mode.delta);
+      }
+    };
+    window.addEventListener('pointerup', onWindowUp);
+    window.addEventListener('pointercancel', onWindowUp);
+    return () => {
+      window.removeEventListener('pointerup', onWindowUp);
+      window.removeEventListener('pointercancel', onWindowUp);
+      stopHoldRepeat();
+    };
+  }, []);
+
+  const startHoldRepeat = (e: React.PointerEvent, kind: 'page' | 'question', delta: -1 | 1) => {
+    e.preventDefault();
+    e.stopPropagation();
+    stopHoldRepeat();
+    holdModeRef.current = { kind, delta };
+    holdFiredRepeatRef.current = false;
+    setHoldingDir(delta < 0 ? 'prev' : 'next');
+    holdDelayRef.current = window.setTimeout(() => {
+      holdFiredRepeatRef.current = true;
+      const mode = holdModeRef.current;
+      if (mode) runStep(mode.kind, mode.delta);
+      holdIntervalRef.current = window.setInterval(() => {
+        const cur = holdModeRef.current;
+        if (cur) runStep(cur.kind, cur.delta);
+      }, 150);
+    }, 260);
+  };
+
   const badge = formatScoreBadge(earnedScore, maxScore);
   const currentIdx = Math.max(0, students.findIndex((s) => s.id === activeStudent?.id));
   const prevStu =
@@ -466,31 +552,37 @@ export function WorksheetPaneOverlays({
         </div>
       )}
 
-      {/* 左下角浮動快速導覽膠囊：單人批改有答題區時切換「上一題／下一題」（與頂欄頁碼分工）；未框題時才顯示換頁 */}
+      {/* 右下角浮動快速導覽膠囊（與左下角 100% 縮放對調，右手拇指順手；長按「上一／下一」可連續快速換頁／換題） */}
       {questionCount > 0 && onStepQuestion ? (
-        <div className="absolute bottom-24 left-3 z-25 flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/92 px-1.5 py-1 text-xs font-bold text-[#1E3A5F] shadow-lg backdrop-blur-xl sm:bottom-20">
+        <div className="no-touch-select absolute right-3 bottom-24 z-25 flex items-center gap-0.5 rounded-full border border-[#E7DFD1] bg-[#FAF6EE]/95 px-1.5 py-1 text-xs font-bold text-[#1C1917] shadow-lg backdrop-blur-xl sm:bottom-20">
           <button
             type="button"
             disabled={questionCount <= 1}
-            onClick={() => onStepQuestion(-1)}
-            title="上一題（自動跳頁並對準答題框）"
-            className="inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-bold transition hover:bg-[#E8EEF5] disabled:opacity-30"
+            onPointerDown={(e) => startHoldRepeat(e, 'question', -1)}
+            onContextMenu={(e) => e.preventDefault()}
+            title="短按：上一題｜長按：快速連續切換"
+            className={`no-touch-select inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-bold transition active:scale-95 disabled:opacity-30 ${
+              holdingDir === 'prev' ? 'bg-[#CE8461] text-white' : 'hover:bg-[#EFE8DB]'
+            }`}
           >
             <ChevronLeft className="h-3.5 w-3.5" />
             上一題
           </button>
           <span className="px-1 text-[11px] font-extrabold tabular-nums text-[#D9381E]">
             {activeQuestionLabel ?? `Q${activeQuestionIndex + 1}`}
-            <span className="ml-1 font-semibold text-slate-400">
+            <span className="ml-1 font-semibold text-[#8C7A6B]">
               {activeQuestionIndex + 1}/{questionCount}
             </span>
           </span>
           <button
             type="button"
             disabled={questionCount <= 1}
-            onClick={() => onStepQuestion(1)}
-            title="下一題（自動跳頁並對準答題框）"
-            className="inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-bold transition hover:bg-[#E8EEF5] disabled:opacity-30"
+            onPointerDown={(e) => startHoldRepeat(e, 'question', 1)}
+            onContextMenu={(e) => e.preventDefault()}
+            title="短按：下一題｜長按：快速連續切換"
+            className={`no-touch-select inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-bold transition active:scale-95 disabled:opacity-30 ${
+              holdingDir === 'next' ? 'bg-[#CE8461] text-white' : 'hover:bg-[#EFE8DB]'
+            }`}
           >
             下一題
             <ChevronRight className="h-3.5 w-3.5" />
@@ -498,27 +590,35 @@ export function WorksheetPaneOverlays({
         </div>
       ) : (
         pageCount > 1 && (
-          <div className="absolute bottom-24 left-3 z-25 flex items-center gap-0.5 rounded-full border border-slate-200/90 bg-white/88 px-1.5 py-1 text-xs font-bold text-[#1E3A5F] shadow-lg backdrop-blur-xl sm:bottom-20">
+          <div className="no-touch-select absolute right-3 bottom-24 z-25 flex items-center gap-0.5 rounded-full border border-[#E7DFD1] bg-[#FAF6EE]/95 px-1.5 py-1 text-xs font-bold text-[#1C1917] shadow-lg backdrop-blur-xl sm:bottom-20">
             <button
               type="button"
               disabled={activePageIndex <= 0}
-              onClick={() => onStepPage(-1)}
-              title="上一頁"
-              className="rounded-full p-1.5 transition hover:bg-slate-200/70 disabled:opacity-30"
+              onPointerDown={(e) => startHoldRepeat(e, 'page', -1)}
+              onContextMenu={(e) => e.preventDefault()}
+              title="短按：上一頁｜長按：快速連續翻頁"
+              className={`no-touch-select inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-bold transition active:scale-95 disabled:opacity-30 ${
+                holdingDir === 'prev' ? 'bg-[#CE8461] text-white' : 'hover:bg-[#EFE8DB]'
+              }`}
             >
-              <ChevronLeft className="h-4 w-4" />
+              <ChevronLeft className="h-3.5 w-3.5" />
+              上一頁
             </button>
-            <span className="px-1.5 text-[11px] font-extrabold tabular-nums">
-              第 {activePageIndex + 1}/{pageCount} 頁
+            <span className="px-1 text-[11px] font-extrabold tabular-nums">
+              {activePageIndex + 1}/{pageCount}
             </span>
             <button
               type="button"
               disabled={activePageIndex >= pageCount - 1}
-              onClick={() => onStepPage(1)}
-              title="下一頁"
-              className="rounded-full p-1.5 transition hover:bg-slate-200/70 disabled:opacity-30"
+              onPointerDown={(e) => startHoldRepeat(e, 'page', 1)}
+              onContextMenu={(e) => e.preventDefault()}
+              title="短按：下一頁｜長按：快速連續翻頁"
+              className={`no-touch-select inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-bold transition active:scale-95 disabled:opacity-30 ${
+                holdingDir === 'next' ? 'bg-[#CE8461] text-white' : 'hover:bg-[#EFE8DB]'
+              }`}
             >
-              <ChevronRight className="h-4 w-4" />
+              下一頁
+              <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
         )

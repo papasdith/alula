@@ -1,14 +1,22 @@
 import { create } from 'zustand';
-import type {
-  AnswerZone,
-  Lesson,
-  LessonDocument,
-  LessonSummary,
-  Page,
-  ScoreRecord,
-  StudentDoc,
-  StudentPageData,
+import {
+  buildTeacherLessonPath,
+  type AnswerZone,
+  type Lesson,
+  type LessonDocument,
+  type LessonSummary,
+  type Page,
+  type ScoreRecord,
+  type StudentDoc,
+  type StudentPageData,
 } from '@/core';
+
+function syncBrowserPath(path: string): void {
+  if (typeof window === 'undefined') return;
+  if (window.location.pathname !== path) {
+    window.history.pushState(null, '', path);
+  }
+}
 import type { LessonWorkspaceBundle } from '@/core/storage';
 
 export type AppPageView = 'dashboard' | 'prep' | 'grading';
@@ -48,10 +56,14 @@ export interface WorkspaceStoreState {
 
   setLoading: (loading: boolean) => void;
   setLessonSummaries: (summaries: LessonSummary[]) => void;
-  openWorkspaceBundle: (bundle: LessonWorkspaceBundle, targetView: 'prep' | 'grading') => void;
+  openWorkspaceBundle: (
+    bundle: LessonWorkspaceBundle,
+    targetView: 'prep' | 'grading',
+    options?: { skipHistoryPush?: boolean },
+  ) => void;
   refreshWorkspaceBundle: (bundle: LessonWorkspaceBundle) => void;
-  backToDashboard: () => void;
-  setView: (view: AppPageView) => void;
+  backToDashboard: (options?: { skipHistoryPush?: boolean }) => void;
+  setView: (view: AppPageView, options?: { skipHistoryPush?: boolean }) => void;
   setActiveDocId: (docId: string | null) => void;
   setActivePageId: (pageId: string | null) => void;
   setActiveStudentId: (studentId: string | null) => void;
@@ -124,8 +136,11 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
   setLoading: (isLoading) => set({ isLoading }),
   setLessonSummaries: (lessonSummaries) => set({ lessonSummaries }),
 
-  openWorkspaceBundle: (bundle, targetView) => {
+  openWorkspaceBundle: (bundle, targetView, options) => {
     const { docId, pageId } = resolveInitialDocAndPage(bundle, targetView === 'grading');
+    if (!options?.skipHistoryPush) {
+      syncBrowserPath(buildTeacherLessonPath(bundle.lesson.id, targetView));
+    }
     set({
       view: targetView,
       activeLesson: bundle.lesson,
@@ -169,7 +184,10 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
     });
   },
 
-  backToDashboard: () =>
+  backToDashboard: (options) => {
+    if (!options?.skipHistoryPush) {
+      syncBrowserPath('/');
+    }
     set({
       view: 'dashboard',
       activeLesson: null,
@@ -189,9 +207,20 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
       isFilesModalOpen: false,
       isPageGridOpen: false,
       isBatchSchemeModalOpen: false,
-    }),
+    });
+  },
 
-  setView: (view) => set({ view, viewingSchemeZoneId: null, isZenMode: false }),
+  setView: (view, options) => {
+    const lessonId = get().activeLesson?.id;
+    if (!options?.skipHistoryPush) {
+      if (view === 'dashboard') {
+        syncBrowserPath('/');
+      } else if (lessonId) {
+        syncBrowserPath(buildTeacherLessonPath(lessonId, view));
+      }
+    }
+    set({ view, viewingSchemeZoneId: null, isZenMode: false });
+  },
 
   setActiveDocId: (docId) => {
     const pages = get()

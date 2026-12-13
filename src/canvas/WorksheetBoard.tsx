@@ -57,6 +57,8 @@ export interface WorksheetBoardProps {
   focusZoneNonce?: number;
   zoom: number;
   onZoomChange: (zoom: number) => void;
+  /** 縮放比例（100%）膠囊停靠方向：預設 right；老師批改頁改停靠 left，將右下角留給「上一題／下一題」 */
+  zoomPillSide?: 'left' | 'right';
   onToggleFullscreen?: () => void;
   isFullscreen?: boolean;
   onSelectZone: (zoneId: string) => void;
@@ -137,6 +139,7 @@ export function WorksheetBoard({
   focusZoneNonce = 0,
   zoom,
   onZoomChange,
+  zoomPillSide = 'right',
   onToggleFullscreen,
   isFullscreen = false,
   onSelectZone,
@@ -1037,7 +1040,7 @@ export function WorksheetBoard({
           : 'cursor-crosshair';
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#F2F2F7]">
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#F6F2EA]">
       <div
         ref={scrollerRef}
         className="flex-1 select-none overflow-auto px-3 pt-7 pb-32 [-webkit-overflow-scrolling:touch]"
@@ -1239,6 +1242,7 @@ export function WorksheetBoard({
               isZoneMode={activeTool === 'zone'}
               zoneScoreMap={zoneScoreMap}
               onZoneScoreChange={onZoneScoreChange}
+              studentReadOnly={editableLayer === 'student'}
               draftZoneRect={draftZoneRect}
               onSelectZone={onSelectZone}
               onToggleScheme={onToggleScheme}
@@ -1247,7 +1251,11 @@ export function WorksheetBoard({
         </div>
       </div>
 
-      <div className="absolute right-3 bottom-24 z-25 flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/88 px-2 py-1 text-xs font-bold text-[#1E3A5F] shadow-lg backdrop-blur-xl sm:bottom-20">
+      <div
+        className={`absolute bottom-24 z-25 flex items-center gap-1 rounded-full border border-[#E7DFD1] bg-[#FAF6EE]/92 px-2 py-1 text-xs font-bold text-[#1C1917] shadow-lg backdrop-blur-xl sm:bottom-20 ${
+          zoomPillSide === 'left' ? 'left-3' : 'right-3'
+        }`}
+      >
         <button
           type="button"
           onClick={() => stepZoomAnchored(zoom - 0.25)}

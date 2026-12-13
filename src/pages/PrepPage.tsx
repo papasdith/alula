@@ -480,7 +480,7 @@ export function PrepPage() {
 
   return (
     <div
-      className={`flex flex-col overflow-hidden bg-[#F2F2F7] ${
+      className={`flex flex-col overflow-hidden bg-[#F6F2EA] ${
         isFullscreen ? 'fixed inset-0 z-40 h-[100dvh] w-screen' : 'h-[100dvh]'
       }`}
     >

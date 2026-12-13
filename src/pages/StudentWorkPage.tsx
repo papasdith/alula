@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Award,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -10,6 +11,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import {
+  calculateStudentLessonScore,
   createCommand,
   type Stroke,
   type StudentDoc,
@@ -71,6 +73,7 @@ export function StudentWorkPage({
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [copiedLink, setCopiedLink] = useState(false);
   const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null);
+  const [showScoreBreakdown, setShowScoreBreakdown] = useState(false);
 
   const applePencilOnly = useToolStore((s) => s.applePencilOnly);
   const doubleTapSwitchEnabled = useToolStore((s) => s.doubleTapSwitchEnabled);
@@ -155,6 +158,22 @@ export function StudentWorkPage({
           return { ...prev, studentPageData: [...prev.studentPageData, updatedPd] };
         });
       },
+      onScoreRecordChange: (updatedScore) => {
+        if (updatedScore.studentDocId !== studentId) return;
+        setBundle((prev) => {
+          if (!prev) return prev;
+          const idx = prev.scoreRecords.findIndex(
+            (r) => r.studentDocId === updatedScore.studentDocId && r.zoneId === updatedScore.zoneId,
+          );
+          if (idx >= 0) {
+            return {
+              ...prev,
+              scoreRecords: prev.scoreRecords.map((r, i) => (i === idx ? updatedScore : r)),
+            };
+          }
+          return { ...prev, scoreRecords: [...prev.scoreRecords, updatedScore] };
+        });
+      },
     });
   }, [bundle?.lesson.id, student?.id]);
 
@@ -183,6 +202,44 @@ export function StudentWorkPage({
       ) ?? null
     );
   }, [bundle, student, activePage]);
+
+  const pageZones = useMemo(() => {
+    if (!bundle || !activePage) return [];
+    return bundle.zones
+      .filter((z) => z.pageId === activePage.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  }, [bundle, activePage]);
+
+  const studentScoreSummary = useMemo(() => {
+    if (!bundle || !student) return null;
+    return calculateStudentLessonScore({
+      student,
+      documents: bundle.documents,
+      pages: bundle.pages,
+      zones: bundle.zones,
+      pageDataList: bundle.studentPageData.filter((pd) => pd.studentDocId === student.id),
+      scoreRecords: bundle.scoreRecords.filter((r) => r.studentDocId === student.id),
+    });
+  }, [bundle, student]);
+
+  const allStudentZoneScores = useMemo(() => {
+    if (!studentScoreSummary) return [];
+    return studentScoreSummary.documentSummaries.flatMap((ds) => ds.zoneScores);
+  }, [studentScoreSummary]);
+
+  const studentZoneScoreMap = useMemo(() => {
+    const map = new Map<string, number | null>();
+    allStudentZoneScores.forEach((zs) => map.set(zs.zone.id, zs.score));
+    return map;
+  }, [allStudentZoneScores]);
+
+  const hasAnyGradedScore = useMemo(() => {
+    if (!studentScoreSummary) return false;
+    return (
+      studentScoreSummary.totalScore !== null ||
+      allStudentZoneScores.some((z) => z.score !== null)
+    );
+  }, [studentScoreSummary, allStudentZoneScores]);
 
   const historyScopeKey =
     student && activePage ? `student:${student.id}:${activePage.id}` : 'student:none';
@@ -372,32 +429,86 @@ export function StudentWorkPage({
   }
 
   return (
-    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-[#F2F2F7]">
-      {/* 學生端頂部導覽列（零批改字眼，保留安全區邊距） */}
-      <header className="z-20 shrink-0 border-b border-slate-200/80 bg-white/95 pt-[env(safe-area-inset-top)] shadow-xs backdrop-blur-md">
+    <div className="flex h-dvh w-screen flex-col overflow-hidden bg-[#F6F2EA]">
+      {/* 學生端頂部導覽列（Alula 宣紙風格，保留安全區邊距） */}
+      <header className="z-20 shrink-0 border-b border-[#E7DFD1] bg-[#FAF6EE]/95 pt-[env(safe-area-inset-top)] shadow-2xs backdrop-blur-md">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-4">
-          {/* 左側：功課名稱與學生身份 */}
+          {/* 左側：Alula 標誌、學生身份與功課名稱 */}
           <div className="flex min-w-0 items-center gap-2">
-            <span className="inline-flex shrink-0 items-center rounded-xl bg-[#1E3A5F] px-2.5 py-1 text-xs font-extrabold text-white">
+            <img
+              src="/alula-logo.jpg"
+              alt="Alula"
+              className="hidden h-7 w-7 shrink-0 rounded-lg border border-[#E7DFD1] object-cover sm:block"
+            />
+            <span className="inline-flex shrink-0 items-center rounded-xl bg-[#1C1917] px-2.5 py-1 text-xs font-extrabold text-white">
               {student.studentKey}
             </span>
-            <h1 className="truncate text-sm font-extrabold text-[#1C2430]">
+            <h1 className="truncate text-sm font-extrabold text-[#1C1917]">
               {bundle.lesson.title}
             </h1>
             {saveState === 'saving' && (
-              <span className="hidden text-[11px] font-semibold text-slate-400 sm:inline">
+              <span className="hidden text-[11px] font-semibold text-[#8C7A6B] sm:inline">
                 儲存中…
               </span>
             )}
             {saveState === 'saved' && (
-              <span className="hidden text-[11px] font-semibold text-emerald-600 sm:inline">
+              <span className="hidden text-[11px] font-semibold text-emerald-700 sm:inline">
                 已自動儲存
               </span>
             )}
           </div>
 
-          {/* 右側：頁碼、舉手、個人連結、匯出 PDF */}
+          {/* 右側：已批改總分、頁碼、舉手、個人連結、匯出 PDF */}
           <div className="flex items-center gap-1.5">
+            {hasAnyGradedScore && studentScoreSummary && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowScoreBreakdown((v) => !v)}
+                  className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100"
+                  title="點擊檢視每題得分"
+                >
+                  <Award className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>
+                    {studentScoreSummary.totalScore ?? 0}
+                    {studentScoreSummary.maxScore > 0 ? ` / ${studentScoreSummary.maxScore}` : ' 分'}
+                  </span>
+                </button>
+                {showScoreBreakdown && (
+                  <div className="absolute top-full right-0 z-40 mt-2 w-60 rounded-2xl border border-[#E7DFD1] bg-white p-3 shadow-xl">
+                    <div className="mb-2 flex items-center justify-between border-b border-[#F2EBE0] pb-1.5">
+                      <span className="text-xs font-extrabold text-[#1C1917]">各題得分一覽</span>
+                      <span className="text-xs font-black text-emerald-700">
+                        {studentScoreSummary.totalScore ?? 0} / {studentScoreSummary.maxScore}
+                      </span>
+                    </div>
+                    <div className="max-h-60 space-y-1.5 overflow-y-auto">
+                      {allStudentZoneScores.map((zs) => {
+                        const badgeClass =
+                          zs.score === null
+                            ? 'bg-slate-100 text-slate-500'
+                            : zs.maxScore > 0 && zs.score >= zs.maxScore
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : zs.score > 0
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-rose-100 text-rose-700';
+                        return (
+                          <div
+                            key={zs.zone.id}
+                            className="flex items-center justify-between text-xs"
+                          >
+                            <span className="font-bold text-[#44403C]">{zs.zone.label}</span>
+                            <span className={`rounded-md px-2 py-0.5 font-extrabold ${badgeClass}`}>
+                              {zs.score === null ? '待批改' : `${zs.score} / ${zs.maxScore}`}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
             {docPages.length > 1 && (
               <div className="flex items-center rounded-xl border border-slate-200 bg-[#F2F2F7]/70 p-0.5 text-xs font-bold text-[#1E3A5F]">
                 <button
@@ -521,7 +632,8 @@ export function StudentWorkPage({
           feedbackStrokes={activeStudentPageData?.feedbackStrokes ?? []}
           feedbackTexts={activeStudentPageData?.feedbackTexts ?? []}
           stickers={activeStudentPageData?.stickers ?? []}
-          zones={[]}
+          zones={pageZones}
+          zoneScoreMap={studentZoneScoreMap}
           selectedZoneId={null}
           viewingSchemeZoneId={null}
           zoom={zoom}

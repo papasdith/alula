@@ -1,6 +1,24 @@
-import { useRef, useState } from 'react';
-import { Check, FilePlus, FolderOpen, Pencil, Trash2, Upload, X } from 'lucide-react';
-import { normalizeWorkCode, type Lesson, type LessonDocument, type Page } from '@/core';
+import { useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  FilePlus,
+  FolderOpen,
+  Pencil,
+  QrCode,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import {
+  encodeQrMatrix,
+  normalizeWorkCode,
+  type Lesson,
+  type LessonDocument,
+  type Page,
+} from '@/core';
 import type { PdfLoadProgress } from '@/core/storage';
 
 export interface LessonFilesModalProps {
@@ -40,6 +58,60 @@ export function LessonFilesModal({
   const [progress, setProgress] = useState<PdfLoadProgress | null>(null);
   const [editingDocId, setEditingDocId] = useState<string | null>(null);
   const [editingDocTitle, setEditingDocTitle] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  const activeWorkCode = normalizeWorkCode(workCode) || lesson.workCode;
+  const joinUrl = useMemo(() => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    return `${origin}/l/${encodeURIComponent(activeWorkCode)}`;
+  }, [activeWorkCode]);
+
+  const qr = useMemo(() => {
+    try {
+      return encodeQrMatrix(joinUrl);
+    } catch {
+      return null;
+    }
+  }, [joinUrl]);
+
+  const qrQuietZone = 3;
+  const qrDim = qr ? qr.size + qrQuietZone * 2 : 0;
+
+  const handleCopyJoinUrl = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(joinUrl);
+      }
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      // 忽略
+    }
+  };
+
+  const handleDownloadQrPng = () => {
+    if (!qr) return;
+    const scale = 12;
+    const canvas = document.createElement('canvas');
+    canvas.width = qrDim * scale;
+    canvas.height = qrDim * scale;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#1C1917';
+    for (let r = 0; r < qr.size; r++) {
+      for (let c = 0; c < qr.size; c++) {
+        if (qr.modules[r][c]) {
+          ctx.fillRect((c + qrQuietZone) * scale, (r + qrQuietZone) * scale, scale, scale);
+        }
+      }
+    }
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = `Alula入座QR_${activeWorkCode}.png`;
+    a.click();
+  };
 
   const newDocFileInputRef = useRef<HTMLInputElement>(null);
   const appendFileInputRef = useRef<HTMLInputElement>(null);
@@ -83,53 +155,53 @@ export function LessonFilesModal({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#1C2430]/45 p-4 backdrop-blur-xs">
-      <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#1C1917]/45 p-4 backdrop-blur-xs">
+      <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[#E7DFD1] bg-white shadow-2xl">
+        <div className="flex items-center justify-between border-b border-[#EFE8DB] bg-[#FAF6EE] px-6 py-4">
           <div className="flex items-center gap-2.5">
-            <FolderOpen className="h-5 w-5 text-[#1E3A5F]" />
+            <FolderOpen className="h-5 w-5 text-[#CE8461]" />
             <div>
-              <h2 className="text-base font-bold text-[#1E3A5F]">文件與功課設定管理</h2>
-              <p className="text-xs text-slate-500">
-                多頁 PDF 將自動逐頁拆開成獨立頁面（Page 1, Page 2...），支援改名、追加與刪除
+              <h2 className="text-base font-extrabold text-[#1C1917]">文件與功課設定管理</h2>
+              <p className="text-xs text-[#8C7A6B]">
+                多頁 PDF 將自動逐頁拆開成獨立頁面（Page 1, Page 2...），支援改名、追加、刪除與即場派發 QR Code
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            className="rounded-xl p-1.5 text-[#8C7A6B] transition hover:bg-[#EFE8DB] hover:text-[#1C1917]"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-6 overflow-y-auto p-6">
-          <form onSubmit={handleSaveMeta} className="rounded-2xl border border-slate-200 bg-[#F2F2F7]/70 p-4">
-            <h3 className="mb-3 text-xs font-bold text-[#1E3A5F]">功課基本資料</h3>
+        <div className="flex-1 space-y-5 overflow-y-auto p-6">
+          <form onSubmit={handleSaveMeta} className="rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE]/80 p-4">
+            <h3 className="mb-3 text-xs font-extrabold text-[#1C1917]">功課基本資料</h3>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
               <div className="sm:col-span-6">
-                <label className="mb-1 block text-[11px] font-semibold text-slate-500">功課名稱</label>
+                <label className="mb-1 block text-[11px] font-semibold text-[#6E6259]">功課名稱</label>
                 <input
                   type="text"
                   value={lessonTitle}
                   onChange={(e) => setLessonTitle(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-[#1E3A5F]"
+                  className="w-full rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 text-sm outline-none focus:border-[#1C1917]"
                 />
               </div>
               <div className="sm:col-span-4">
-                <label className="mb-1 block text-[11px] font-semibold text-slate-500">Work Code</label>
+                <label className="mb-1 block text-[11px] font-semibold text-[#6E6259]">Work Code</label>
                 <input
                   type="text"
                   value={workCode}
                   onChange={(e) => setWorkCode(e.target.value.toUpperCase())}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 font-mono text-sm font-bold text-[#1E3A5F] uppercase outline-none focus:border-[#1E3A5F]"
+                  className="w-full rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 font-mono text-sm font-bold text-[#1C1917] uppercase outline-none focus:border-[#1C1917]"
                 />
               </div>
               <div className="flex items-end sm:col-span-2">
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-[#1E3A5F] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#162C49]"
+                  className="w-full rounded-xl bg-[#1C1917] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#292524]"
                 >
                   儲存
                 </button>
@@ -137,7 +209,74 @@ export function LessonFilesModal({
             </div>
           </form>
 
-          <div className="rounded-2xl border border-[#1E3A5F]/20 bg-[#E8EEF5]/60 p-4">
+          {/* 學生入座連結與 QR Code（直接於設定管理內取用，免退回總覽頁） */}
+          <div className="flex flex-col items-center gap-4 rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE]/55 p-4 sm:flex-row">
+            {qr && (
+              <div className="shrink-0 rounded-2xl border border-[#E7DFD1] bg-white p-2 shadow-2xs">
+                <svg
+                  viewBox={`0 0 ${qrDim} ${qrDim}`}
+                  className="h-28 w-28"
+                  role="img"
+                  aria-label={`功課 ${activeWorkCode} 學生入座 QR Code`}
+                >
+                  <rect width={qrDim} height={qrDim} fill="#FFFFFF" />
+                  {qr.modules.map((row, r) =>
+                    row.map((dark, c) =>
+                      dark ? (
+                        <rect
+                          key={`${r}_${c}`}
+                          x={c + qrQuietZone}
+                          y={r + qrQuietZone}
+                          width={1.02}
+                          height={1.02}
+                          fill="#1C1917"
+                        />
+                      ) : null,
+                    ),
+                  )}
+                </svg>
+              </div>
+            )}
+            <div className="min-w-0 flex-1 space-y-2.5 text-center sm:text-left">
+              <div className="flex items-center justify-center gap-1.5 sm:justify-start">
+                <QrCode className="h-4 w-4 text-[#CE8461]" />
+                <h3 className="text-xs font-extrabold text-[#1C1917]">學生入座連結與 QR Code</h3>
+              </div>
+              <p className="truncate rounded-xl border border-[#E7DFD1] bg-white px-3 py-1.5 font-mono text-[11px] text-[#57534E]">
+                {joinUrl}
+              </p>
+              <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
+                <button
+                  type="button"
+                  onClick={() => void handleCopyJoinUrl()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#292524]"
+                >
+                  {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedLink ? '已複製連結' : '複製入座連結'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDownloadQrPng}
+                  disabled={!qr}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7DFD1] bg-white px-3 py-1.5 text-xs font-bold text-[#1C1917] transition hover:bg-[#FAF6EE] disabled:opacity-40"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  下載 QR PNG
+                </button>
+                <a
+                  href={joinUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7DFD1] bg-white px-3 py-1.5 text-xs font-bold text-[#9A5B3E] transition hover:bg-[#FAF6EE]"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  開啟學生頁
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE]/40 p-4">
             <h3 className="mb-3 text-xs font-bold text-[#1E3A5F]">上載新文件（PDF / JPG / PNG）</h3>
             <div className="flex flex-col gap-3 sm:flex-row">
               <input

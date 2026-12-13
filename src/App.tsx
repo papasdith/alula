@@ -7,7 +7,12 @@ import {
   parseAppRoute,
   type AppRouteMatch,
 } from '@/core';
-import { getSupabaseClient, isSupabaseConfigured, isTeacherUser } from '@/core/storage';
+import {
+  getSupabaseClient,
+  isSupabaseConfigured,
+  isTeacherUser,
+  lessonRepo,
+} from '@/core/storage';
 import { TeacherAuthGate } from '@/components/TeacherAuthGate';
 import { ToastBanner } from '@/components/ToastBanner';
 import { DashboardPage } from '@/pages/DashboardPage';
@@ -18,7 +23,7 @@ import { StudentWorkPage } from '@/pages/StudentWorkPage';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
 function getCurrentRoute(): AppRouteMatch {
-  if (typeof window === 'undefined') return { kind: 'teacher' };
+  if (typeof window === 'undefined') return { kind: 'teacher-dashboard' };
   return parseAppRoute(window.location.pathname);
 }
 
@@ -32,6 +37,7 @@ export function App() {
   const [authReady, setAuthReady] = useState(!cloudEnabled);
   const [teacherUser, setTeacherUser] = useState<User | null>(null);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+  const [hydratingLesson, setHydratingLesson] = useState(false);
 
   useEffect(() => {
     const onPopState = () => setRoute(getCurrentRoute());
@@ -67,6 +73,54 @@ export function App() {
     };
   }, [cloudEnabled]);
 
+  // 同步老師網址路由（支援 F5 重整停留在同一頁、瀏覽器「上一頁」真正退回上一頁）
+  useEffect(() => {
+    if (cloudEnabled && (!authReady || !teacherUser || isPasswordRecovery)) return;
+    if (route.kind === 'student-join' || route.kind === 'student-work') return;
+
+    const store = useWorkspaceStore.getState();
+
+    if (route.kind === 'teacher-dashboard') {
+      if (store.view !== 'dashboard') {
+        store.backToDashboard({ skipHistoryPush: true });
+      }
+      return;
+    }
+
+    if (route.kind === 'teacher-lesson') {
+      if (store.activeLesson?.id === route.lessonId) {
+        if (store.view !== route.view) {
+          store.setView(route.view, { skipHistoryPush: true });
+        }
+        return;
+      }
+
+      let active = true;
+      setHydratingLesson(true);
+      void lessonRepo
+        .getLessonWorkspace(route.lessonId)
+        .then((bundle) => {
+          if (!active) return;
+          if (bundle) {
+            useWorkspaceStore
+              .getState()
+              .openWorkspaceBundle(bundle, route.view, { skipHistoryPush: true });
+          } else {
+            useWorkspaceStore.getState().showToast('找不到該功課，已返回總覽頁。', 'info');
+            useWorkspaceStore.getState().backToDashboard();
+            setRoute({ kind: 'teacher-dashboard' });
+          }
+        })
+        .finally(() => {
+          if (active) setHydratingLesson(false);
+        });
+
+      return () => {
+        active = false;
+      };
+    }
+  }, [route, cloudEnabled, authReady, teacherUser, isPasswordRecovery]);
+
   const navigateTo = useCallback((path: string) => {
     if (window.location.pathname !== path) {
       window.history.pushState(null, '', path);
@@ -91,9 +145,9 @@ export function App() {
   const renderTeacherApp = () => {
     if (cloudEnabled && !authReady) {
       return (
-        <div className="flex min-h-screen flex-col items-center justify-center bg-[#F2F2F7] text-slate-500">
-          <Loader2 className="mb-3 h-7 w-7 animate-spin text-[#1E3A5F]" />
-          <p className="text-sm font-semibold">正在連接雲端工作區…</p>
+        <div className="flex min-h-screen flex-col items-center justify-center bg-[#F6F2EA] text-[#6E6259]">
+          <Loader2 className="mb-3 h-7 w-7 animate-spin text-[#1C1917]" />
+          <p className="text-sm font-semibold">正在連接 Alula 雲端工作區…</p>
         </div>
       );
     }
@@ -110,6 +164,14 @@ export function App() {
             });
           }}
         />
+      );
+    }
+    if (hydratingLesson) {
+      return (
+        <div className="flex min-h-screen flex-col items-center justify-center bg-[#F6F2EA] text-[#6E6259]">
+          <Loader2 className="mb-3 h-7 w-7 animate-spin text-[#1C1917]" />
+          <p className="text-sm font-semibold">正在載入功課工作區…</p>
+        </div>
       );
     }
     return view === 'grading' ? (

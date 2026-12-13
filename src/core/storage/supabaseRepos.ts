@@ -346,18 +346,33 @@ export async function loadCloudStudentWorkspace(
     updatedAt: r.updated_at,
   };
 
-  const [lessonRes, docsRes, pagesRes, spdRes] = await Promise.all([
+  const [lessonRes, docsRes, pagesRes, spdRes, scoresRes] = await Promise.all([
     sb.from('lessons').select('*').eq('id', r.lesson_id).single(),
     sb.from('documents').select('*').eq('lesson_id', r.lesson_id).order('sort_order'),
     sb.from('pages').select('*').eq('lesson_id', r.lesson_id).order('sort_order'),
     sb.from('student_page_data').select('*').eq('student_doc_id', student.id),
+    sb.from('student_zone_scores').select('*').eq('student_doc_id', student.id),
   ]);
 
   if (lessonRes.error || !lessonRes.data) return null;
   const lesson = mapLesson(lessonRes.data as LessonRow);
   const documents = ((docsRes.data ?? []) as DocumentRow[]).map(mapDocument);
   const pages = ((pagesRes.data ?? []) as PageRow[]).map(mapPage);
+  const pageIds = pages.map((p) => p.id);
+  const pageDocMap = new Map(pages.map((p) => [p.id, p.documentId]));
+
+  let zones: AnswerZone[] = [];
+  if (pageIds.length > 0) {
+    const { data: zonesData } = await sb
+      .from('answer_zones')
+      .select('*')
+      .in('page_id', pageIds)
+      .order('sort_order');
+    zones = ((zonesData ?? []) as ZoneRow[]).map((z) => mapZone(z, pageDocMap));
+  }
+
   const studentPageData = ((spdRes.data ?? []) as StudentPageDataRow[]).map(mapStudentPageData);
+  const scoreRecords = ((scoresRes.data ?? []) as ScoreRow[]).map(mapScoreRecord);
 
   return {
     student,
@@ -365,10 +380,10 @@ export async function loadCloudStudentWorkspace(
       lesson,
       documents,
       pages,
-      zones: [],
+      zones,
       students: [student],
       studentPageData,
-      scoreRecords: [],
+      scoreRecords,
     },
   };
 }

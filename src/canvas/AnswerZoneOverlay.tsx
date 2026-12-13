@@ -9,6 +9,8 @@ interface AnswerZoneOverlayProps {
   /** 批改模式下顯示各題即時分數徽章，且支援直接於左上角輸入數字分數 */
   zoneScoreMap?: ReadonlyMap<string, number | null>;
   onZoneScoreChange?: (zoneId: string, score: number | null) => void;
+  /** 學生端唯讀得分呈現（只顯示老師已給分之題框與分色得分標籤，零評分操作） */
+  studentReadOnly?: boolean;
   draftZoneRect: NormalizedRect | null;
   onSelectZone: (zoneId: string) => void;
   onToggleScheme: (zoneId: string) => void;
@@ -26,6 +28,7 @@ export function AnswerZoneOverlay({
   isZoneMode,
   zoneScoreMap,
   onZoneScoreChange,
+  studentReadOnly = false,
   draftZoneRect,
   onSelectZone,
   onToggleScheme,
@@ -38,6 +41,37 @@ export function AnswerZoneOverlay({
         const isSchemeOpen = viewingSchemeZoneId === zone.id;
         const hasScheme = Boolean(zone.markingScheme?.text?.trim());
         const earnedScore = zoneScoreMap?.get(zone.id) ?? null;
+
+        if (studentReadOnly) {
+          // 學生端未給分前保持 100% 乾淨紙張；已給分才顯示分色唯讀得分框（綠滿分／橙部份／紅零分）
+          if (earnedScore === null) return null;
+          const tone =
+            zone.maxScore > 0 && earnedScore >= zone.maxScore
+              ? { border: 'border-[#16A34A]/80', badge: 'bg-[#16A34A] text-white' }
+              : earnedScore > 0
+                ? { border: 'border-[#EA580C]/80', badge: 'bg-[#EA580C] text-white' }
+                : { border: 'border-[#D9381E]/80', badge: 'bg-[#D9381E] text-white' };
+
+          return (
+            <div
+              key={zone.id}
+              data-zone-id={zone.id}
+              style={{
+                left: `${safe.x * 100}%`,
+                top: `${safe.y * 100}%`,
+                width: `${safe.w * 100}%`,
+                height: `${safe.h * 100}%`,
+              }}
+              className={`pointer-events-none absolute rounded-lg border-2 ${tone.border}`}
+            >
+              <span
+                className={`absolute -top-5 left-0 inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-extrabold shadow-xs ${tone.badge}`}
+              >
+                {zone.label} · {earnedScore}/{zone.maxScore}
+              </span>
+            </div>
+          );
+        }
 
         return (
           <div

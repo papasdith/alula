@@ -12,10 +12,12 @@ import {
 } from '@/core';
 import { lessonRepo, studentRepo, subscribeLessonRealtime } from '@/core/storage';
 import { WorksheetBoard } from '@/canvas/WorksheetBoard';
+import { exportGradedPdf } from '@/canvas/exportStudentPdf';
 import { FloatingToolDock } from '@/components/FloatingToolDock';
 import { MarkingSchemeCard } from '@/components/MarkingSchemeCard';
 import { MarkingSchemeFullscreenModal } from '@/components/MarkingSchemeFullscreenModal';
 import { PageGridModal } from '@/components/PageGridModal';
+import { TeacherExportPdfModal } from '@/components/TeacherExportPdfModal';
 import { StudentSwitcherBar, WorksheetPaneOverlays } from '@/components/StudentSwitcherBar';
 import { useToolStore } from '@/store/useToolStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
@@ -50,6 +52,7 @@ export function GradingPage() {
   const isPageGridOpen = useWorkspaceStore((s) => s.isPageGridOpen);
 
   const [anonymousMode, setAnonymousMode] = useState(false);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [airplaySchemeZoneId, setAirplaySchemeZoneId] = useState<string | null>(null);
   const [schemeDockSide, setSchemeDockSide] = useState<'right' | 'left'>('right');
   const [schemeLayoutMode, setSchemeLayoutMode] = useState<'floating' | 'split'>('floating');
@@ -285,7 +288,7 @@ export function GradingPage() {
 
   if (!activeStudent) {
     return (
-      <div className="flex h-dvh flex-col items-center justify-center bg-[#F2F2F7] px-6 text-center">
+      <div className="flex h-dvh flex-col items-center justify-center bg-[#F6F2EA] px-6 text-center">
         <div className="max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
           <h2 className="text-base font-extrabold text-[#1E3A5F]">尚未有學生入座作答</h2>
           <p className="mt-2 text-xs leading-relaxed text-slate-500">
@@ -945,7 +948,7 @@ export function GradingPage() {
 
   return (
     <div
-      className={`flex flex-col overflow-hidden bg-[#F2F2F7] ${
+      className={`flex flex-col overflow-hidden bg-[#F6F2EA] ${
         isFullscreen ? 'fixed inset-0 z-40 h-[100dvh] w-screen' : 'h-[100dvh]'
       }`}
     >
@@ -979,6 +982,7 @@ export function GradingPage() {
         onSelectDoc={store.setActiveDocId}
         onStepPage={stepPage}
         onOpenPageGrid={() => store.setPageGridOpen(true)}
+        onOpenExportPdf={() => setIsExportModalOpen(true)}
         onToggleFullscreen={() => void toggleFullscreen()}
       />
 
@@ -1041,6 +1045,7 @@ export function GradingPage() {
               focusZoneId={focusZoneState?.zoneId ?? null}
               focusZoneNonce={focusZoneState?.nonce ?? 0}
               zoom={zoom}
+              zoomPillSide="left"
               isFullscreen={isFullscreen}
               onZoomChange={store.setZoom}
               onToggleFullscreen={() => void toggleFullscreen()}
@@ -1127,6 +1132,42 @@ export function GradingPage() {
               store.setViewingSchemeZoneId(lastZoneId);
             }
           }}
+        />
+      )}
+
+      {isExportModalOpen && activeStudent && (
+        <TeacherExportPdfModal
+          studentLabel={activeStudent.studentKey}
+          currentDocTitle={activeDoc?.title ?? '目前文件'}
+          currentPageNumber={Math.max(1, activePageIndex + 1)}
+          totalPageCount={pages.length}
+          defaultAnonymous={anonymousMode}
+          onConfirmExport={async (options, onProgress) => {
+            try {
+              await exportGradedPdf({
+                lessonTitle: lesson.title,
+                studentDisplayName: activeStudent.studentKey,
+                documents,
+                pages,
+                zones,
+                zoneScoreMap,
+                totalEarned: studentScoreSummary?.totalScore ?? null,
+                totalMax: studentScoreSummary?.maxScore ?? 0,
+                studentPageData: studentPageData.filter(
+                  (pd) => pd.studentDocId === activeStudent.id,
+                ),
+                activeDocId: activeDoc?.id ?? null,
+                activePageId: activePage?.id ?? null,
+                options,
+                onProgress,
+              });
+              store.showToast('已匯出個人高清已批改 PDF', 'success');
+            } catch (err) {
+              store.showToast(err instanceof Error ? err.message : '匯出 PDF 失敗', 'error');
+              throw err;
+            }
+          }}
+          onClose={() => setIsExportModalOpen(false)}
         />
       )}
 

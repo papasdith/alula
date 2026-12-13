@@ -114,36 +114,41 @@ export function PrepTopBar({
   }
 
   return (
-    <div className="safe-top z-20 border-b border-slate-200 bg-white">
+    <div className="safe-top z-20 border-b border-[#E7DFD1] bg-[#FAF6EE]/95 backdrop-blur-md">
       {/* 第 1 行：功課標題、功課管理、切換批改、真全螢幕 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFE8DB] px-3 py-2 sm:px-5">
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#E7DFD1] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#44403C] hover:bg-[#FAF6EE]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             總表
           </button>
-          <h1 className="truncate text-sm font-extrabold text-[#1E3A5F]">{lesson.title}</h1>
+          <img
+            src="/alula-logo.jpg"
+            alt="Alula"
+            className="hidden h-7 w-7 shrink-0 rounded-lg border border-[#E7DFD1] object-cover sm:block"
+          />
+          <h1 className="truncate text-sm font-extrabold text-[#1C1917]">{lesson.title}</h1>
           <button
             type="button"
             onClick={onCopyLink}
             title="點擊複製學生入座連結"
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#E8EEF5] px-2 py-0.5 font-mono text-xs font-extrabold text-[#1E3A5F] hover:bg-[#DCE6F2]"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#EFE8DB] px-2 py-0.5 font-mono text-xs font-extrabold text-[#1C1917] hover:bg-[#E5DAC8]"
           >
             {lesson.workCode}
-            <Link2 className="h-3 w-3" />
+            <Link2 className="h-3 w-3 text-[#9A5B3E]" />
           </button>
           {onOpenQrCode && (
             <button
               type="button"
               onClick={onOpenQrCode}
               title="顯示學生掃碼入座 QR Code"
-              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#1E3A5F]/25 bg-white px-2 py-0.5 text-xs font-bold text-[#1E3A5F] hover:bg-[#E8EEF5]"
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#E7DFD1] bg-white px-2 py-0.5 text-xs font-bold text-[#1C1917] hover:bg-[#EFE8DB]"
             >
-              <QrCode className="h-3.5 w-3.5" />
+              <QrCode className="h-3.5 w-3.5 text-[#CE8461]" />
               <span className="hidden sm:inline">QR Code</span>
             </button>
           )}
@@ -153,9 +158,9 @@ export function PrepTopBar({
           <button
             type="button"
             onClick={onOpenFilesModal}
-            className="inline-flex items-center gap-1 rounded-xl border border-[#1E3A5F]/25 bg-[#E8EEF5] px-3 py-1.5 text-xs font-bold text-[#1E3A5F] hover:bg-[#DCE6F2]"
+            className="inline-flex items-center gap-1 rounded-xl border border-[#E7DFD1] bg-white px-3 py-1.5 text-xs font-bold text-[#1C1917] hover:bg-[#EFE8DB]"
           >
-            <FolderOpen className="h-3.5 w-3.5" />
+            <FolderOpen className="h-3.5 w-3.5 text-[#CE8461]" />
             文件管理
           </button>
           <button
@@ -191,7 +196,7 @@ export function PrepTopBar({
                 className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                   active
                     ? 'bg-[#1E3A5F] text-white shadow-2xs'
-                    : 'bg-[#F2F2F7] text-slate-600 hover:bg-slate-200'
+                    : 'bg-[#EFE8DB]/70 text-[#57534E] hover:bg-[#E7DFD1]'
                 }`}
               >
                 {doc.title}
@@ -201,7 +206,7 @@ export function PrepTopBar({
         </div>
 
         {/* 3 大備課子模式：母版解題（全寬無遮擋）/ 框選答題區 / 頁面整理 */}
-        <div className="flex items-center rounded-xl border border-slate-200 bg-[#F2F2F7] p-1">
+        <div className="flex items-center rounded-xl border border-[#E7DFD1] bg-[#EFE8DB]/70 p-1">
           {(
             [
               { id: 'teach', label: '✏️ 母版解題' },
