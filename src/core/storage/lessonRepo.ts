@@ -15,6 +15,12 @@ import {
   loadLocalWorkspaceData,
   saveLocalWorkspaceData,
 } from './localWorkspaceStorage';
+import { isSupabaseConfigured } from './supabaseClient';
+import {
+  cloudLessonRepo,
+  getCloudLessonPublicInfo,
+  type PublicLessonInfo,
+} from './supabaseRepos';
 
 function assertUniqueWorkCode(
   lessons: readonly Lesson[],
@@ -44,6 +50,7 @@ export interface LessonWorkspaceBundle {
 
 export const lessonRepo = {
   async listLessonSummaries(): Promise<LessonSummary[]> {
+    if (isSupabaseConfigured()) return cloudLessonRepo.listLessonSummaries();
     const data = await loadLocalWorkspaceData();
     return [...data.lessons]
       .filter((l) => !l.archived)
@@ -65,6 +72,7 @@ export const lessonRepo = {
   },
 
   async getLessonWorkspace(lessonId: string): Promise<LessonWorkspaceBundle | null> {
+    if (isSupabaseConfigured()) return cloudLessonRepo.getLessonWorkspace(lessonId);
     const data = await loadLocalWorkspaceData();
     const lesson = data.lessons.find((l) => l.id === lessonId);
     if (!lesson) return null;
@@ -105,7 +113,51 @@ export const lessonRepo = {
     return { lesson, documents, pages, zones, students, studentPageData, scoreRecords };
   },
 
+  async getLessonWorkspaceByWorkCode(rawWorkCode: string): Promise<LessonWorkspaceBundle | null> {
+    const code = normalizeWorkCode(rawWorkCode);
+    if (!code) return null;
+    const data = await loadLocalWorkspaceData();
+    const lesson = data.lessons.find((l) => !l.archived && l.workCode === code);
+    if (!lesson) return null;
+
+    const documents = data.documents
+      .filter((d) => d.lessonId === lesson.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+    const docIds = new Set(documents.map((d) => d.id));
+
+    const pages = data.pages
+      .filter((p) => docIds.has(p.documentId))
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+    const pageIds = new Set(pages.map((p) => p.id));
+
+    const zones = data.zones
+      .filter((z) => pageIds.has(z.pageId))
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+
+    const students = data.studentDocs.filter((s) => s.lessonId === lesson.id);
+    const studentIds = new Set(students.map((s) => s.id));
+    const studentPageData = data.studentPageData.filter((pd) => studentIds.has(pd.studentDocId));
+    const scoreRecords = data.scoreRecords.filter((sr) => studentIds.has(sr.studentDocId));
+
+    return { lesson, documents, pages, zones, students, studentPageData, scoreRecords };
+  },
+
+  /** 學生入座頁公開資訊查詢（雲端走 RPC、本機讀 IndexedDB，皆不暴露全班名單） */
+  async getLessonPublicInfoByCode(rawWorkCode: string): Promise<PublicLessonInfo | null> {
+    if (isSupabaseConfigured()) return getCloudLessonPublicInfo(rawWorkCode);
+    const bundle = await this.getLessonWorkspaceByWorkCode(rawWorkCode);
+    if (!bundle) return null;
+    return {
+      lessonId: bundle.lesson.id,
+      lessonTitle: bundle.lesson.title,
+      workCode: bundle.lesson.workCode,
+      documentCount: bundle.documents.length,
+      pageCount: bundle.pages.length,
+    };
+  },
+
   async suggestUniqueWorkCode(prefix = 'CHI'): Promise<string> {
+    if (isSupabaseConfigured()) return cloudLessonRepo.suggestUniqueWorkCode(prefix);
     const data = await loadLocalWorkspaceData();
     const used = new Set(data.lessons.map((l) => l.workCode));
     for (let i = 0; i < 30; i++) {
@@ -116,6 +168,7 @@ export const lessonRepo = {
   },
 
   async createLesson(params: { title: string; workCode: string }): Promise<Lesson> {
+    if (isSupabaseConfigured()) return cloudLessonRepo.createLesson(params);
     const data = await loadLocalWorkspaceData();
     const title = params.title.trim();
     if (!title) throw new Error('請輸入功課名稱。');
@@ -127,6 +180,7 @@ export const lessonRepo = {
       teacherId: 'local_teacher',
       workCode,
       title,
+      mode: 'live',
       archived: false,
       createdAt: now,
       updatedAt: now,
@@ -137,6 +191,7 @@ export const lessonRepo = {
   },
 
   async updateLesson(lessonId: string, patch: { title?: string; workCode?: string }): Promise<Lesson> {
+    if (isSupabaseConfigured()) return cloudLessonRepo.updateLesson(lessonId, patch);
     const data = await loadLocalWorkspaceData();
     const lesson = data.lessons.find((l) => l.id === lessonId);
     if (!lesson) throw new Error('找不到該功課。');
@@ -155,6 +210,7 @@ export const lessonRepo = {
   },
 
   async duplicateLesson(lessonId: string): Promise<Lesson> {
+    if (isSupabaseConfigured()) return cloudLessonRepo.duplicateLesson(lessonId);
     const data = await loadLocalWorkspaceData();
     const source = data.lessons.find((l) => l.id === lessonId);
     if (!source) throw new Error('找不到要複製的功課。');
@@ -202,6 +258,7 @@ export const lessonRepo = {
   },
 
   async deleteLesson(lessonId: string): Promise<void> {
+    if (isSupabaseConfigured()) return cloudLessonRepo.deleteLesson(lessonId);
     const data = await loadLocalWorkspaceData();
     const docIds = new Set(data.documents.filter((d) => d.lessonId === lessonId).map((d) => d.id));
     const pageIds = new Set(data.pages.filter((p) => docIds.has(p.documentId)).map((p) => p.id));
@@ -219,6 +276,7 @@ export const lessonRepo = {
 
   /** 新增老師常用評語／短句至全班共用貼紙庫（方式 A 與方式 B 共用，預設空白） */
   async addCustomComment(lessonId: string, rawText: string) {
+    if (isSupabaseConfigured()) return cloudLessonRepo.addCustomComment(lessonId, rawText);
     const data = await loadLocalWorkspaceData();
     const lesson = data.lessons.find((l) => l.id === lessonId);
     if (!lesson) throw new Error('找不到該功課。');
@@ -236,6 +294,7 @@ export const lessonRepo = {
 
   /** 從全班共用評語貼紙庫移除指定短句 */
   async removeCustomComment(lessonId: string, commentId: string) {
+    if (isSupabaseConfigured()) return cloudLessonRepo.removeCustomComment(lessonId, commentId);
     const data = await loadLocalWorkspaceData();
     const lesson = data.lessons.find((l) => l.id === lessonId);
     if (!lesson) return [];
@@ -247,6 +306,9 @@ export const lessonRepo = {
 
   /** 新增老師自訂分數貼紙（如 +0.5、+3、-1） */
   async addCustomScoreStamp(lessonId: string, rawLabel: string, points: number) {
+    if (isSupabaseConfigured()) {
+      return cloudLessonRepo.addCustomScoreStamp(lessonId, rawLabel, points);
+    }
     const data = await loadLocalWorkspaceData();
     const lesson = data.lessons.find((l) => l.id === lessonId);
     if (!lesson) return [];
@@ -265,6 +327,7 @@ export const lessonRepo = {
   },
 
   async removeCustomScoreStamp(lessonId: string, stampId: string) {
+    if (isSupabaseConfigured()) return cloudLessonRepo.removeCustomScoreStamp(lessonId, stampId);
     const data = await loadLocalWorkspaceData();
     const lesson = data.lessons.find((l) => l.id === lessonId);
     if (!lesson) return [];
@@ -276,6 +339,7 @@ export const lessonRepo = {
 
   /** 新增老師自訂書籤 Tag（如 離題、欠例子） */
   async addCustomBookmarkTag(lessonId: string, rawLabel: string) {
+    if (isSupabaseConfigured()) return cloudLessonRepo.addCustomBookmarkTag(lessonId, rawLabel);
     const data = await loadLocalWorkspaceData();
     const lesson = data.lessons.find((l) => l.id === lessonId);
     if (!lesson) return [];
@@ -291,6 +355,7 @@ export const lessonRepo = {
   },
 
   async removeCustomBookmarkTag(lessonId: string, tagId: string) {
+    if (isSupabaseConfigured()) return cloudLessonRepo.removeCustomBookmarkTag(lessonId, tagId);
     const data = await loadLocalWorkspaceData();
     const lesson = data.lessons.find((l) => l.id === lessonId);
     if (!lesson) return [];
@@ -302,6 +367,7 @@ export const lessonRepo = {
 
   /** 儲存功課的 AI 評分準則庫（供備課頁拉框自動順序配對及隨時增刪修訂） */
   async saveSchemeBank(lessonId: string, bank: SchemeBankItem[]): Promise<SchemeBankItem[]> {
+    if (isSupabaseConfigured()) return cloudLessonRepo.saveSchemeBank(lessonId, bank);
     const data = await loadLocalWorkspaceData();
     const lesson = data.lessons.find((l) => l.id === lessonId);
     if (!lesson) return [];

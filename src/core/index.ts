@@ -7,3 +7,4 @@ export * from './scoreCalculator';
 export * from './classReport';
 export * from './markingScheme';
 export * from './qrEncoder';
+export * from './studentRoute';

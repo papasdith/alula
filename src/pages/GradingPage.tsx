@@ -10,7 +10,7 @@ import {
   type TextBox,
   type ZoneScoreResult,
 } from '@/core';
-import { lessonRepo, studentRepo } from '@/core/storage';
+import { lessonRepo, studentRepo, subscribeLessonRealtime } from '@/core/storage';
 import { WorksheetBoard } from '@/canvas/WorksheetBoard';
 import { FloatingToolDock } from '@/components/FloatingToolDock';
 import { MarkingSchemeCard } from '@/components/MarkingSchemeCard';
@@ -186,7 +186,95 @@ export function GradingPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [students, activeStudent, store]);
 
-  if (!lesson || !activeStudent) return null;
+  // Supabase Realtime：免 F5 即時接收新入座學生、舉手狀態、學生新筆跡與分數變動
+  useEffect(() => {
+    const lessonId = lesson?.id;
+    if (!lessonId) return;
+
+    return subscribeLessonRealtime(lessonId, {
+      onStudentDocChange: (updatedStu) => {
+        useWorkspaceStore.setState((s) => {
+          const exists = s.students.some((stu) => stu.id === updatedStu.id);
+          const nextStudents = exists
+            ? s.students.map((stu) => (stu.id === updatedStu.id ? updatedStu : stu))
+            : [...s.students, updatedStu].sort((a, b) =>
+                a.studentKey.localeCompare(b.studentKey, 'zh-Hant'),
+              );
+          return {
+            students: nextStudents,
+            activeStudentId: s.activeStudentId ?? updatedStu.id,
+          };
+        });
+      },
+      onStudentPageDataChange: (updatedPd) => {
+        useWorkspaceStore.setState((s) => {
+          const idx = s.studentPageData.findIndex(
+            (pd) => pd.studentDocId === updatedPd.studentDocId && pd.pageId === updatedPd.pageId,
+          );
+          if (idx >= 0) {
+            return {
+              studentPageData: s.studentPageData.map((pd, i) =>
+                i === idx
+                  ? {
+                      ...pd,
+                      studentStrokes: updatedPd.studentStrokes,
+                      studentTexts: updatedPd.studentTexts,
+                      pageThumbUrl: updatedPd.pageThumbUrl,
+                      customBaseImageUrl: updatedPd.customBaseImageUrl,
+                    }
+                  : pd,
+              ),
+            };
+          }
+          return { studentPageData: [...s.studentPageData, updatedPd] };
+        });
+      },
+      onScoreRecordChange: (updatedScore) => {
+        useWorkspaceStore.setState((s) => {
+          const idx = s.scoreRecords.findIndex(
+            (r) => r.studentDocId === updatedScore.studentDocId && r.zoneId === updatedScore.zoneId,
+          );
+          if (idx >= 0) {
+            return {
+              scoreRecords: s.scoreRecords.map((r, i) => (i === idx ? updatedScore : r)),
+            };
+          }
+          return { scoreRecords: [...s.scoreRecords, updatedScore] };
+        });
+      },
+    });
+  }, [lesson?.id]);
+
+  if (!lesson) return null;
+
+  if (!activeStudent) {
+    return (
+      <div className="flex h-dvh flex-col items-center justify-center bg-[#F2F2F7] px-6 text-center">
+        <div className="max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+          <h2 className="text-base font-extrabold text-[#1E3A5F]">尚未有學生入座作答</h2>
+          <p className="mt-2 text-xs leading-relaxed text-slate-500">
+            請先返回備課頁或總覽頁派發功課代碼（<span className="font-mono font-bold text-[#1E3A5F]">{lesson.workCode}</span>）與 QR Code。學生掃碼入座後，此處會即時自動出現學生卷面。
+          </p>
+          <div className="mt-5 flex justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => store.setView('prep')}
+              className="rounded-2xl bg-[#1E3A5F] px-4 py-2 text-xs font-bold text-white hover:bg-[#162C49]"
+            >
+              返回備課頁派發
+            </button>
+            <button
+              type="button"
+              onClick={() => store.backToDashboard()}
+              className="rounded-2xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+            >
+              返回總覽
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const feedbackStrokes = currentPageData?.feedbackStrokes ?? [];
   const feedbackTexts = currentPageData?.feedbackTexts ?? [];
@@ -888,7 +976,7 @@ export function GradingPage() {
               page={activePage}
               editableLayer="feedback"
               activeTool={tool.activeTool === 'zone' ? 'pen' : tool.activeTool}
-              color={tool.color}
+              color={tool.activeTool === 'highlighter' ? tool.highlighterColor : tool.color}
               penWidthRatio={tool.penWidthRatio}
               highlighterWidthRatio={tool.highlighterWidthRatio}
               activeStampId={tool.activeStampId}
@@ -935,7 +1023,9 @@ export function GradingPage() {
               contained
               activeTool={tool.activeTool === 'zone' ? 'pen' : tool.activeTool}
               color={tool.color}
+              highlighterColor={tool.highlighterColor}
               penWidthRatio={tool.penWidthRatio}
+              highlighterWidthRatio={tool.highlighterWidthRatio}
               activeStampId={tool.activeStampId}
               customComments={customComments}
               customScoreStamps={customScoreStamps}
@@ -953,7 +1043,9 @@ export function GradingPage() {
               }
               onSelectTool={tool.setTool}
               onSelectColor={tool.setColor}
+              onSelectHighlighterColor={tool.setHighlighterColor}
               onSelectPenWidth={tool.setPenWidthRatio}
+              onSelectHighlighterWidth={tool.setHighlighterWidthRatio}
               onSelectStamp={tool.selectStamp}
               onAddCustomComment={handleAddCustomComment}
               onRemoveCustomComment={handleRemoveCustomComment}

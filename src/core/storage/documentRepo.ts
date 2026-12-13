@@ -5,6 +5,8 @@ import {
   saveLocalWorkspaceData,
 } from './localWorkspaceStorage';
 import type { LoadedPageImage } from './pdfLoader';
+import { isSupabaseConfigured } from './supabaseClient';
+import { cloudDocumentRepo } from './supabaseRepos';
 
 export const documentRepo = {
   async addDocument(
@@ -12,6 +14,7 @@ export const documentRepo = {
     title: string,
     images: LoadedPageImage[],
   ): Promise<LessonDocument> {
+    if (isSupabaseConfigured()) return cloudDocumentRepo.addDocument(lessonId, title, images);
     const data = await loadLocalWorkspaceData();
     const lesson = data.lessons.find((l) => l.id === lessonId);
     if (!lesson) throw new Error('找不到對應功課。');
@@ -46,6 +49,7 @@ export const documentRepo = {
   },
 
   async renameDocument(documentId: string, newTitle: string): Promise<void> {
+    if (isSupabaseConfigured()) return cloudDocumentRepo.renameDocument(documentId, newTitle);
     const data = await loadLocalWorkspaceData();
     const doc = data.documents.find((d) => d.id === documentId);
     if (!doc) return;
@@ -58,6 +62,7 @@ export const documentRepo = {
   },
 
   async deleteDocument(documentId: string): Promise<void> {
+    if (isSupabaseConfigured()) return cloudDocumentRepo.deleteDocument(documentId);
     const data = await loadLocalWorkspaceData();
     const doc = data.documents.find((d) => d.id === documentId);
     if (!doc) return;
@@ -80,6 +85,7 @@ export const documentRepo = {
   },
 
   async appendPages(documentId: string, images: LoadedPageImage[]): Promise<Page[]> {
+    if (isSupabaseConfigured()) return cloudDocumentRepo.appendPages(documentId, images);
     const data = await loadLocalWorkspaceData();
     const doc = data.documents.find((d) => d.id === documentId);
     if (!doc) throw new Error('找不到目標文件。');
@@ -104,6 +110,7 @@ export const documentRepo = {
   },
 
   async movePageOrder(pageId: string, delta: -1 | 1): Promise<void> {
+    if (isSupabaseConfigured()) return cloudDocumentRepo.movePageOrder(pageId, delta);
     const data = await loadLocalWorkspaceData();
     const target = data.pages.find((p) => p.id === pageId);
     if (!target) return;
@@ -124,6 +131,7 @@ export const documentRepo = {
   },
 
   async deletePage(pageId: string): Promise<void> {
+    if (isSupabaseConfigured()) return cloudDocumentRepo.deletePage(pageId);
     const data = await loadLocalWorkspaceData();
     const target = data.pages.find((p) => p.id === pageId);
     if (!target) return;
@@ -141,6 +149,7 @@ export const documentRepo = {
   },
 
   async saveMasterLayer(pageId: string, strokes: Stroke[], texts: TextBox[]): Promise<void> {
+    if (isSupabaseConfigured()) return cloudDocumentRepo.saveMasterLayer(pageId, strokes, texts);
     const data = await loadLocalWorkspaceData();
     const page = data.pages.find((p) => p.id === pageId);
     if (!page) return;

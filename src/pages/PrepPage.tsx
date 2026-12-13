@@ -536,7 +536,7 @@ export function PrepPage() {
               page={activePage}
               editableLayer="master"
               activeTool={subMode === 'zones' ? 'zone' : tool.activeTool}
-              color={tool.color}
+              color={tool.activeTool === 'highlighter' ? tool.highlighterColor : tool.color}
               penWidthRatio={tool.penWidthRatio}
               highlighterWidthRatio={tool.highlighterWidthRatio}
               activeStampId={tool.activeStampId}
@@ -630,7 +630,9 @@ export function PrepPage() {
           mode="prep"
           activeTool={subMode === 'zones' ? 'zone' : tool.activeTool}
           color={tool.color}
+          highlighterColor={tool.highlighterColor}
           penWidthRatio={tool.penWidthRatio}
+          highlighterWidthRatio={tool.highlighterWidthRatio}
           activeStampId={tool.activeStampId}
           applePencilOnly={tool.applePencilOnly}
           doubleTapSwitchEnabled={tool.doubleTapSwitchEnabled}
@@ -655,7 +657,9 @@ export function PrepPage() {
             }
           }}
           onSelectColor={tool.setColor}
+          onSelectHighlighterColor={tool.setHighlighterColor}
           onSelectPenWidth={tool.setPenWidthRatio}
+          onSelectHighlighterWidth={tool.setHighlighterWidthRatio}
           onSelectStamp={tool.selectStamp}
           onToggleApplePencilOnly={tool.toggleApplePencilOnly}
           onToggleDoubleTapSwitch={tool.toggleDoubleTapSwitch}

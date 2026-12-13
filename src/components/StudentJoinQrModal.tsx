@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, Copy, Download, QrCode, X } from 'lucide-react';
+import { Check, Copy, Download, ExternalLink, QrCode, X } from 'lucide-react';
 import { encodeQrMatrix } from '@/core';
 
 export interface StudentJoinQrModalProps {
@@ -156,6 +156,15 @@ export function StudentJoinQrModal({
               下載 PNG
             </button>
           </div>
+          <a
+            href={joinUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl border border-[#D8E2EE] bg-[#F7F9FC] px-4 py-2 text-xs font-bold text-[#1E3A5F] transition hover:bg-[#E8EEF5]"
+          >
+            <ExternalLink className="h-3.5 w-3.5" />
+            新分頁開啟學生作答頁（本機試用）
+          </a>
         </div>
       </div>
     </div>

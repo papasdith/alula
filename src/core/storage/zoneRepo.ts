@@ -5,6 +5,8 @@ import {
   loadLocalWorkspaceData,
   saveLocalWorkspaceData,
 } from './localWorkspaceStorage';
+import { isSupabaseConfigured } from './supabaseClient';
+import { cloudZoneRepo } from './supabaseRepos';
 
 export const zoneRepo = {
   async createZone(params: {
@@ -15,6 +17,7 @@ export const zoneRepo = {
     maxScore?: number;
     markingScheme?: MarkingScheme | null;
   }): Promise<AnswerZone> {
+    if (isSupabaseConfigured()) return cloudZoneRepo.createZone(params);
     const data = await loadLocalWorkspaceData();
     const targetDoc = data.documents.find((d) => d.id === params.documentId);
     const lessonDocIds = new Set(
@@ -58,6 +61,7 @@ export const zoneRepo = {
   },
 
   async restoreZone(zone: AnswerZone): Promise<void> {
+    if (isSupabaseConfigured()) return cloudZoneRepo.restoreZone(zone);
     const data = await loadLocalWorkspaceData();
     if (!data.zones.some((z) => z.id === zone.id)) {
       data.zones.push({ ...zone });
@@ -69,6 +73,7 @@ export const zoneRepo = {
     zoneId: string,
     patch: Partial<Pick<AnswerZone, 'label' | 'maxScore' | 'x' | 'y' | 'w' | 'h' | 'markingScheme'>>,
   ): Promise<AnswerZone | null> {
+    if (isSupabaseConfigured()) return cloudZoneRepo.updateZone(zoneId, patch);
     const data = await loadLocalWorkspaceData();
     const zone = data.zones.find((z) => z.id === zoneId);
     if (!zone) return null;
@@ -78,6 +83,7 @@ export const zoneRepo = {
   },
 
   async deleteZone(zoneId: string): Promise<void> {
+    if (isSupabaseConfigured()) return cloudZoneRepo.deleteZone(zoneId);
     const data = await loadLocalWorkspaceData();
     data.zones = data.zones.filter((z) => z.id !== zoneId);
     await saveLocalWorkspaceData(data);
@@ -87,6 +93,7 @@ export const zoneRepo = {
     lessonId: string,
     entries: readonly ParsedSchemeEntry[],
   ): Promise<{ updatedCount: number; unmatchedLabels: string[] }> {
+    if (isSupabaseConfigured()) return cloudZoneRepo.batchApplyMarkingSchemes(lessonId, entries);
     const data = await loadLocalWorkspaceData();
     const docIds = new Set(data.documents.filter((d) => d.lessonId === lessonId).map((d) => d.id));
     const pageIds = new Set(data.pages.filter((p) => docIds.has(p.documentId)).map((p) => p.id));

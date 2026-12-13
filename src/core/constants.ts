@@ -18,15 +18,42 @@ export interface InkColorOption {
   name: string;
 }
 
+/** 老師畫筆／文字色盤（9 色，色相分明不接近，預設硃砂批改紅） */
 export const INK_COLORS: readonly InkColorOption[] = [
   { hex: '#D9381E', name: '硃砂紅' },
-  { hex: '#1E3A5F', name: '深靛墨藍' },
-  { hex: '#1C2430', name: '松煙炭黑' },
-  { hex: '#2D6A4F', name: '竹葉深綠' },
-  { hex: '#9A5B13', name: '琥珀赭黃' },
-  { hex: '#6D4C7D', name: '梅紫墨' },
-  { hex: '#EAB308', name: '螢光淡黃' },
+  { hex: '#EC4899', name: '粉紅' },
+  { hex: '#EA580C', name: '亮橙' },
+  { hex: '#16A34A', name: '翠綠' },
+  { hex: '#0891B2', name: '青藍' },
+  { hex: '#2563EB', name: '寶藍' },
+  { hex: '#7C3AED', name: '亮紫' },
+  { hex: '#78350F', name: '咖啡棕' },
+  { hex: '#111827', name: '純黑' },
 ] as const;
+
+/** 老師與學生共用螢光筆色盤（6 色透亮螢光色，色相分明、絕無黑色或深暗色） */
+export const HIGHLIGHTER_COLORS: readonly InkColorOption[] = [
+  { hex: '#FDE047', name: '螢光黃' },
+  { hex: '#4ADE80', name: '螢光綠' },
+  { hex: '#38BDF8', name: '天空藍' },
+  { hex: '#C084FC', name: '淡紫' },
+  { hex: '#F472B6', name: '粉紅' },
+  { hex: '#FB923C', name: '亮橙' },
+] as const;
+
+/** 學生端書寫筆色盤（7 色色相分明，不含紅色） */
+export const STUDENT_INK_COLORS: readonly InkColorOption[] = [
+  { hex: '#111827', name: '純黑' },
+  { hex: '#2563EB', name: '寶藍' },
+  { hex: '#0891B2', name: '青藍' },
+  { hex: '#16A34A', name: '翠綠' },
+  { hex: '#7C3AED', name: '亮紫' },
+  { hex: '#D97706', name: '橙黃' },
+  { hex: '#78350F', name: '咖啡棕' },
+] as const;
+
+/** 學生端螢光筆沿用與老師相同之清晰螢光色盤 */
+export const STUDENT_HIGHLIGHTER_COLORS: readonly InkColorOption[] = HIGHLIGHTER_COLORS;
 
 /**
  * 預設貼紙盤（§3.5）：

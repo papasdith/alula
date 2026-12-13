@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BookOpen, LayoutGrid, List, Plus, Search } from 'lucide-react';
+import { BookOpen, Cloud, LayoutGrid, List, LogOut, Plus, Search } from 'lucide-react';
 import type { LessonSummary } from '@/core';
-import { lessonRepo } from '@/core/storage';
+import { getSupabaseClient, isSupabaseConfigured, lessonRepo } from '@/core/storage';
 import { LessonCard } from '@/components/LessonCard';
 import { LessonFormModal } from '@/components/LessonFormModal';
 import { LessonListRow } from '@/components/LessonListRow';
@@ -21,6 +21,24 @@ export function DashboardPage() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingSummary, setEditingSummary] = useState<LessonSummary | null>(null);
   const [qrSummary, setQrSummary] = useState<LessonSummary | null>(null);
+  const [teacherEmail, setTeacherEmail] = useState<string | null>(null);
+  const cloudEnabled = isSupabaseConfigured();
+
+  useEffect(() => {
+    if (!cloudEnabled) return;
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    void sb.auth.getUser().then(({ data }) => {
+      setTeacherEmail(data.user?.email ?? null);
+    });
+  }, [cloudEnabled]);
+
+  const handleSignOut = async () => {
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    await sb.auth.signOut();
+    showToast('已登出老師帳號', 'info');
+  };
 
   const refreshSummaries = useCallback(async () => {
     setLoading(true);
@@ -125,22 +143,38 @@ export function DashboardPage() {
             </div>
             <div>
               <h1 className="text-lg font-extrabold tracking-tight text-[#1E3A5F]">
-                中文科互動工作紙 · 老師總管理後台
+                Alula · 老師總管理後台
               </h1>
               <p className="text-xs text-slate-500">
-                紙張與墨水工作區 · 支援 iPad 雙指縮放、全螢幕沉浸批改與本機自動儲存（共 {summaries.length} 份功課）
+                紙張與墨水工作區 · {cloudEnabled ? 'Supabase 雲端即時同步中' : '本機離線試用模式'}（共 {summaries.length} 份功課）
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setIsCreateOpen(true)}
-            className="inline-flex items-center gap-2 rounded-2xl bg-[#1E3A5F] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#162C49]"
-          >
-            <Plus className="h-4 w-4" />
-            建立新功課
-          </button>
+          <div className="flex items-center gap-2">
+            {cloudEnabled && teacherEmail && (
+              <div className="hidden items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs font-bold text-emerald-800 sm:inline-flex">
+                <Cloud className="h-3.5 w-3.5 text-emerald-600" />
+                <span className="max-w-44 truncate">{teacherEmail}</span>
+                <button
+                  type="button"
+                  onClick={() => void handleSignOut()}
+                  title="登出老師帳號"
+                  className="ml-1 rounded-lg p-1 text-emerald-700 transition hover:bg-emerald-200/60"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsCreateOpen(true)}
+              className="inline-flex items-center gap-2 rounded-2xl bg-[#1E3A5F] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#162C49]"
+            >
+              <Plus className="h-4 w-4" />
+              建立新功課
+            </button>
+          </div>
         </div>
       </header>
 

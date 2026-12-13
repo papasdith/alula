@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import {
   getStickerDefinition,
+  HIGHLIGHTER_COLORS,
   INK_COLORS,
   STICKER_PALETTE,
   type CustomBookmarkTag,
@@ -35,11 +36,19 @@ const STROKE_WIDTH_PRESETS = [
   { ratio: 0.006, dotPx: 13, name: '粗筆' },
 ] as const;
 
+const HIGHLIGHTER_WIDTH_PRESETS = [
+  { ratio: 0.014, dotPx: 8, name: '幼螢光筆' },
+  { ratio: 0.02, dotPx: 11, name: '中螢光筆' },
+  { ratio: 0.028, dotPx: 14, name: '粗螢光筆' },
+] as const;
+
 export interface FloatingToolDockProps {
   mode: 'prep' | 'grading';
   activeTool: ToolType;
   color: string;
+  highlighterColor?: string;
   penWidthRatio: number;
+  highlighterWidthRatio?: number;
   activeStampId: string;
   customComments?: CustomCommentSticker[];
   customScoreStamps?: CustomScoreSticker[];
@@ -57,7 +66,9 @@ export interface FloatingToolDockProps {
   canClearPage?: boolean;
   onSelectTool: (tool: ToolType) => void;
   onSelectColor: (hex: string) => void;
+  onSelectHighlighterColor?: (hex: string) => void;
   onSelectPenWidth: (ratio: number) => void;
+  onSelectHighlighterWidth?: (ratio: number) => void;
   onSelectStamp: (stampId: string) => void;
   onAddCustomComment?: (text: string) => Promise<void>;
   onRemoveCustomComment?: (commentId: string) => Promise<void>;
@@ -84,7 +95,9 @@ export function FloatingToolDock({
   mode,
   activeTool,
   color,
+  highlighterColor = HIGHLIGHTER_COLORS[0].hex,
   penWidthRatio,
+  highlighterWidthRatio = 0.02,
   activeStampId,
   customComments = [],
   customScoreStamps = [],
@@ -101,7 +114,9 @@ export function FloatingToolDock({
   canClearPage = false,
   onSelectTool,
   onSelectColor,
+  onSelectHighlighterColor,
   onSelectPenWidth,
+  onSelectHighlighterWidth,
   onSelectStamp,
   onAddCustomComment,
   onRemoveCustomComment,
@@ -291,14 +306,19 @@ export function FloatingToolDock({
       {showTier2 && hasColorSubBar && (
         <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/90 bg-white/94 px-3 py-1.5 shadow-[0_8px_24px_rgba(30,58,95,0.14)] backdrop-blur-xl">
           <div className="flex items-center gap-1.5">
-            {INK_COLORS.map((c) => {
-              const selected = color === c.hex;
+            {(activeTool === 'highlighter' ? HIGHLIGHTER_COLORS : INK_COLORS).map((c) => {
+              const currentColor = activeTool === 'highlighter' ? highlighterColor : color;
+              const selected = currentColor.toLowerCase() === c.hex.toLowerCase();
               return (
                 <button
                   key={c.hex}
                   type="button"
                   title={c.name}
-                  onClick={() => onSelectColor(c.hex)}
+                  onClick={() =>
+                    activeTool === 'highlighter'
+                      ? (onSelectHighlighterColor ?? onSelectColor)(c.hex)
+                      : onSelectColor(c.hex)
+                  }
                   className={`h-6 w-6 rounded-full border-2 transition ${
                     selected
                       ? 'scale-115 border-[#1E3A5F] ring-2 ring-[#1E3A5F]/25'
@@ -308,6 +328,28 @@ export function FloatingToolDock({
                 />
               );
             })}
+            {/* 自訂調色盤 */}
+            <label
+              title="自訂顏色（開啟調色盤）"
+              className="relative flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-2 border-white shadow-xs transition hover:scale-105"
+              style={{
+                background:
+                  'conic-gradient(#EF4444, #F59E0B, #EAB308, #22C55E, #06B6D4, #3B82F6, #A855F7, #EC4899, #EF4444)',
+              }}
+            >
+              <span className="h-2.5 w-2.5 rounded-full border border-white/80 bg-white/90" />
+              <input
+                type="color"
+                aria-label="自訂顏色"
+                value={activeTool === 'highlighter' ? highlighterColor : color}
+                onChange={(e) =>
+                  activeTool === 'highlighter'
+                    ? (onSelectHighlighterColor ?? onSelectColor)(e.target.value)
+                    : onSelectColor(e.target.value)
+                }
+                className="sr-only"
+              />
+            </label>
           </div>
 
           {activeTool === 'pen' && (
@@ -329,6 +371,37 @@ export function FloatingToolDock({
                       <span
                         className={`rounded-full ${active ? 'bg-white' : 'bg-[#1E3A5F]'}`}
                         style={{ width: `${preset.dotPx}px`, height: `${preset.dotPx}px` }}
+                      />
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
+
+          {activeTool === 'highlighter' && onSelectHighlighterWidth && (
+            <>
+              <div className="h-4 w-px bg-slate-200" />
+              <div className="flex items-center gap-1">
+                {HIGHLIGHTER_WIDTH_PRESETS.map((preset) => {
+                  const active = Math.abs(highlighterWidthRatio - preset.ratio) < 0.002;
+                  return (
+                    <button
+                      key={preset.name}
+                      type="button"
+                      title={preset.name}
+                      onClick={() => onSelectHighlighterWidth(preset.ratio)}
+                      className={`flex h-6 w-6 items-center justify-center rounded-lg transition ${
+                        active ? 'bg-[#1E3A5F]' : 'bg-[#F2F2F7] hover:bg-slate-200'
+                      }`}
+                    >
+                      <span
+                        className="rounded-full opacity-85"
+                        style={{
+                          width: `${preset.dotPx}px`,
+                          height: `${preset.dotPx}px`,
+                          backgroundColor: active ? '#FFFFFF' : highlighterColor,
+                        }}
                       />
                     </button>
                   );

@@ -1,7 +1,9 @@
+import { buildStudentKey } from '../studentRoute';
 import type {
   ScoreRecord,
   StickerItem,
   Stroke,
+  StudentDoc,
   StudentPageData,
   TextBox,
 } from '../types';
@@ -10,9 +12,147 @@ import {
   loadLocalWorkspaceData,
   saveLocalWorkspaceData,
 } from './localWorkspaceStorage';
+import { isSupabaseConfigured } from './supabaseClient';
+import {
+  cloudStudentRepo,
+  joinCloudLessonByCode,
+  loadCloudStudentWorkspace,
+} from './supabaseRepos';
+import { lessonRepo, type LessonWorkspaceBundle } from './lessonRepo';
 
 /** 學生作答頁、老師批改層、貼紙與單題分數讀寫（Phase 3 本機版，Phase 5 替換為 Supabase） */
 export const studentRepo = {
+  /** 學生透過 Work Code 入座：若名單中已有同一識別鍵或同名學號則沿用，否則建立新學生紀錄 */
+  async joinOrFindStudent(params: {
+    lessonId: string;
+    studentNo?: string;
+    displayName: string;
+  }): Promise<StudentDoc> {
+    const cleanName = params.displayName.trim().replace(/\s+/g, ' ');
+    if (!cleanName) {
+      throw new Error('請輸入你的姓名。');
+    }
+    const rawNo = (params.studentNo ?? '').trim().replace(/\s+/g, '');
+    const normalizedNo = rawNo ? (/^\d$/.test(rawNo) ? `0${rawNo}` : rawNo) : undefined;
+    const studentKey = buildStudentKey(normalizedNo, cleanName);
+
+    const data = await loadLocalWorkspaceData();
+    const lowerKey = studentKey.toLowerCase();
+    const existing = data.studentDocs.find(
+      (s) =>
+        s.lessonId === params.lessonId &&
+        (s.studentKey.toLowerCase() === lowerKey ||
+          (s.displayName.trim().toLowerCase() === cleanName.toLowerCase() &&
+            (s.studentNo ?? '').trim() === (normalizedNo ?? ''))),
+    );
+    if (existing) {
+      return { ...existing };
+    }
+
+    const now = new Date().toISOString();
+    const created: StudentDoc = {
+      id: createLocalId('stu'),
+      lessonId: params.lessonId,
+      studentKey,
+      studentNo: normalizedNo,
+      displayName: cleanName,
+      needHelp: false,
+      updatedAt: now,
+    };
+    data.studentDocs.push(created);
+    await saveLocalWorkspaceData(data);
+    return { ...created };
+  },
+
+  /** 依 studentKey 取得學生紀錄（供 /l/:workCode/:studentKey 個人連結重開使用） */
+  async findStudentByKey(lessonId: string, rawStudentKey: string): Promise<StudentDoc | null> {
+    const key = rawStudentKey.trim().toLowerCase();
+    if (!key) return null;
+    const data = await loadLocalWorkspaceData();
+    const found = data.studentDocs.find(
+      (s) => s.lessonId === lessonId && s.studentKey.trim().toLowerCase() === key,
+    );
+    return found ? { ...found } : null;
+  },
+
+  /** 學生端依 Work Code + 姓名入座（雲端經安全 RPC，本機寫入 IndexedDB） */
+  async joinLessonByCode(params: {
+    workCode: string;
+    studentNo?: string;
+    displayName: string;
+  }): Promise<{ workCode: string; studentKey: string; studentDocId: string; lessonId: string }> {
+    if (isSupabaseConfigured()) return joinCloudLessonByCode(params);
+    const bundle = await lessonRepo.getLessonWorkspaceByWorkCode(params.workCode);
+    if (!bundle) throw new Error(`找不到功課代碼「${params.workCode}」。`);
+    const student = await this.joinOrFindStudent({
+      lessonId: bundle.lesson.id,
+      studentNo: params.studentNo,
+      displayName: params.displayName,
+    });
+    return {
+      workCode: bundle.lesson.workCode,
+      studentKey: student.studentKey,
+      studentDocId: student.id,
+      lessonId: bundle.lesson.id,
+    };
+  },
+
+  /** 學生端載入個人作答工作區（雲端經安全 RPC 驗證與綁定 Session，本機讀 IndexedDB） */
+  async loadStudentWorkspace(
+    workCode: string,
+    studentKey: string,
+  ): Promise<{ bundle: LessonWorkspaceBundle; student: StudentDoc } | null> {
+    if (isSupabaseConfigured()) return loadCloudStudentWorkspace(workCode, studentKey);
+    const bundle = await lessonRepo.getLessonWorkspaceByWorkCode(workCode);
+    if (!bundle) return null;
+    const student = await this.findStudentByKey(bundle.lesson.id, studentKey);
+    if (!student) return null;
+    return { bundle, student };
+  },
+
+  /** 學生端儲存作答筆跡與文字（僅寫入 student 層，絕不覆蓋老師批改層或貼紙） */
+  async saveStudentLayer(params: {
+    studentDocId: string;
+    pageId: string;
+    studentStrokes: Stroke[];
+    studentTexts: TextBox[];
+  }): Promise<StudentPageData> {
+    if (isSupabaseConfigured()) return cloudStudentRepo.saveStudentLayer(params);
+    const data = await loadLocalWorkspaceData();
+    const now = new Date().toISOString();
+    let existing = data.studentPageData.find(
+      (pd) => pd.studentDocId === params.studentDocId && pd.pageId === params.pageId,
+    );
+
+    if (!existing) {
+      existing = {
+        id: createLocalId('spd'),
+        studentDocId: params.studentDocId,
+        pageId: params.pageId,
+        studentStrokes: params.studentStrokes,
+        studentTexts: params.studentTexts,
+        feedbackStrokes: [],
+        feedbackTexts: [],
+        stickers: [],
+        pageThumbUrl: null,
+        updatedAt: now,
+      };
+      data.studentPageData.push(existing);
+    } else {
+      existing.studentStrokes = params.studentStrokes;
+      existing.studentTexts = params.studentTexts;
+      existing.updatedAt = now;
+    }
+
+    const stu = data.studentDocs.find((s) => s.id === params.studentDocId);
+    if (stu) {
+      stu.updatedAt = now;
+    }
+
+    await saveLocalWorkspaceData(data);
+    return { ...existing };
+  },
+
   async saveFeedbackLayer(params: {
     studentDocId: string;
     pageId: string;
@@ -20,6 +160,7 @@ export const studentRepo = {
     feedbackTexts: TextBox[];
     stickers: StickerItem[];
   }): Promise<StudentPageData> {
+    if (isSupabaseConfigured()) return cloudStudentRepo.saveFeedbackLayer(params);
     const data = await loadLocalWorkspaceData();
     const now = new Date().toISOString();
     let existing = data.studentPageData.find(
@@ -56,6 +197,7 @@ export const studentRepo = {
     zoneId: string;
     numericScore: number | null;
   }): Promise<ScoreRecord> {
+    if (isSupabaseConfigured()) return cloudStudentRepo.saveZoneNumericScore(params);
     const data = await loadLocalWorkspaceData();
     const now = new Date().toISOString();
     let record = data.scoreRecords.find(
@@ -84,6 +226,9 @@ export const studentRepo = {
   },
 
   async saveManualTotalScore(studentDocId: string, manualTotalScore: number | null): Promise<void> {
+    if (isSupabaseConfigured()) {
+      return cloudStudentRepo.saveManualTotalScore(studentDocId, manualTotalScore);
+    }
     const data = await loadLocalWorkspaceData();
     const student = data.studentDocs.find((s) => s.id === studentDocId);
     if (!student) return;
@@ -93,6 +238,9 @@ export const studentRepo = {
   },
 
   async toggleStudentNeedHelp(studentDocId: string, needHelp: boolean): Promise<void> {
+    if (isSupabaseConfigured()) {
+      return cloudStudentRepo.toggleStudentNeedHelp(studentDocId, needHelp);
+    }
     const data = await loadLocalWorkspaceData();
     const student = data.studentDocs.find((s) => s.id === studentDocId);
     if (!student) return;

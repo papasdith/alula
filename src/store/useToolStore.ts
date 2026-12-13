@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { INK_COLORS, STICKER_PALETTE, type ToolType } from '@/core';
+import { HIGHLIGHTER_COLORS, INK_COLORS, STICKER_PALETTE, type ToolType } from '@/core';
 
 export type DockPosition = 'left' | 'center' | 'right';
 
@@ -55,6 +55,7 @@ function loadSavedDockPosition(): DockPosition {
 export interface ToolState {
   activeTool: ToolType;
   color: string;
+  highlighterColor: string;
   penWidthRatio: number;
   highlighterWidthRatio: number;
   activeStampId: string;
@@ -70,7 +71,9 @@ export interface ToolState {
   setTool: (tool: ToolType) => void;
   forceTool: (tool: ToolType) => void;
   setColor: (hex: string) => void;
+  setHighlighterColor: (hex: string) => void;
   setPenWidthRatio: (ratio: number) => void;
+  setHighlighterWidthRatio: (ratio: number) => void;
   selectStamp: (stampId: string) => void;
   toggleApplePencilOnly: () => void;
   toggleDoubleTapSwitch: () => void;
@@ -88,8 +91,9 @@ export interface ToolState {
 export const useToolStore = create<ToolState>((set) => ({
   activeTool: 'pen',
   color: INK_COLORS[0].hex, // 預設硃砂批改紅 #D9381E
+  highlighterColor: HIGHLIGHTER_COLORS[0].hex, // 預設螢光黃 #FDE047
   penWidthRatio: 0.0034,
-  highlighterWidthRatio: 0.018,
+  highlighterWidthRatio: 0.02,
   activeStampId: STICKER_PALETTE[0].id,
   applePencilOnly: loadSavedApplePencilOnly(),
   doubleTapSwitchEnabled: loadSavedDoubleTapSwitch(),
@@ -108,7 +112,9 @@ export const useToolStore = create<ToolState>((set) => ({
     })),
   forceTool: (activeTool: ToolType) => set({ activeTool, openPopover: null }),
   setColor: (color) => set({ color }),
+  setHighlighterColor: (highlighterColor) => set({ highlighterColor }),
   setPenWidthRatio: (penWidthRatio) => set({ penWidthRatio }),
+  setHighlighterWidthRatio: (highlighterWidthRatio) => set({ highlighterWidthRatio }),
   selectStamp: (stampId) =>
     set((state) => {
       // 再點一次已啟用的同一張貼紙 = 取消蓋印，回到「免誤觸瀏覽模式」

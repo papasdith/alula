@@ -6,3 +6,5 @@ export * from './lessonRepo';
 export * from './documentRepo';
 export * from './zoneRepo';
 export * from './studentRepo';
+export * from './supabaseClient';
+export * from './supabaseRepos';

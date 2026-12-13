@@ -172,12 +172,17 @@ export interface SchemeBankItem {
   modelAnswer?: string;
 }
 
+/** 功課批改模式：live = 課堂即時派發作答（模式 A）；batch = 已做完卷批次匯入（模式 B，預留於 Phase 6B） */
+export type LessonMode = 'live' | 'batch';
+
 /** 第 1 層：單一堂課／功課（具備唯一 Work Code） */
 export interface Lesson {
   id: string;
   teacherId: string;
   workCode: string;
   title: string;
+  /** 預設為 'live'（模式 A）；預留 'batch' 供 Phase 6B 30 份已做卷批次批改使用 */
+  mode?: LessonMode;
   createdAt: string;
   updatedAt: string;
   archived: boolean;
@@ -273,8 +278,12 @@ export interface StudentPageData {
   feedbackTexts: TextBox[];
   stickers: StickerItem[];
   pageThumbUrl: string | null;
-  /** 預留欄位（Phase 7）：實體紙本 Scan 卷獨立底圖覆蓋連結 */
+  /** 預留欄位（Phase 6B 模式 B）：實體紙本 Scan 卷獨立底圖覆蓋連結 */
   customBaseImageUrl?: string | null;
+  /** 預留欄位（Phase 6B 模式 B）：整頁答題框水平微調偏移比例 (-0.5..0.5) */
+  pageOffsetX?: number;
+  /** 預留欄位（Phase 6B 模式 B）：整頁答題框垂直微調偏移比例 (-0.5..0.5) */
+  pageOffsetY?: number;
   updatedAt?: string;
 }
 

@@ -1,0 +1,1267 @@
+import { generateWorkCode, normalizeWorkCode } from '../constants';
+import { normalizeZoneLabelKey, type ParsedSchemeEntry } from '../markingScheme';
+import { buildStudentKey } from '../studentRoute';
+import type {
+  AnswerZone,
+  CustomBookmarkTag,
+  CustomCommentSticker,
+  CustomScoreSticker,
+  Lesson,
+  LessonDocument,
+  LessonMode,
+  LessonSummary,
+  MarkingScheme,
+  NormalizedRect,
+  Page,
+  SchemeBankItem,
+  ScoreRecord,
+  ScoreRecordStatus,
+  StickerItem,
+  Stroke,
+  StudentDoc,
+  StudentPageData,
+  TextBox,
+} from '../types';
+import type { LessonWorkspaceBundle } from './lessonRepo';
+import type { LoadedPageImage } from './pdfLoader';
+import {
+  ensureStudentAnonSession,
+  getSupabaseClient,
+  isSupabaseConfigured,
+  requireSupabase,
+  uploadPageDataUrlToStorage,
+} from './supabaseClient';
+
+// ---------------------------------------------------------------------------
+// Row -> Domain Mappers
+// ---------------------------------------------------------------------------
+
+interface LessonRow {
+  id: string;
+  teacher_id: string;
+  work_code: string;
+  title: string;
+  mode?: string | null;
+  archived: boolean;
+  custom_comments?: CustomCommentSticker[] | null;
+  custom_score_stamps?: CustomScoreSticker[] | null;
+  custom_bookmark_tags?: CustomBookmarkTag[] | null;
+  scheme_bank?: SchemeBankItem[] | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface DocumentRow {
+  id: string;
+  lesson_id: string;
+  title: string;
+  sort_order: number;
+  created_at: string;
+}
+
+interface PageRow {
+  id: string;
+  document_id: string;
+  lesson_id: string;
+  sort_order: number;
+  base_image_url: string;
+  width: number;
+  height: number;
+  master_strokes?: Stroke[] | null;
+  master_texts?: TextBox[] | null;
+}
+
+interface ZoneRow {
+  id: string;
+  page_id: string;
+  label: string;
+  max_score: number | string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  sort_order: number;
+  marking_scheme?: MarkingScheme | null;
+}
+
+interface StudentDocRow {
+  id: string;
+  lesson_id: string;
+  student_key: string;
+  student_no?: string | null;
+  display_name: string;
+  need_help: boolean;
+  manual_total_score?: number | string | null;
+  updated_at: string;
+}
+
+interface StudentPageDataRow {
+  id: string;
+  lesson_id: string;
+  student_doc_id: string;
+  page_id: string;
+  student_strokes?: Stroke[] | null;
+  student_texts?: TextBox[] | null;
+  feedback_strokes?: Stroke[] | null;
+  feedback_texts?: TextBox[] | null;
+  stickers?: StickerItem[] | null;
+  page_thumb_url?: string | null;
+  custom_base_image_url?: string | null;
+  page_offset_x?: number | null;
+  page_offset_y?: number | null;
+  updated_at?: string;
+}
+
+interface ScoreRow {
+  id: string;
+  student_doc_id: string;
+  zone_id: string;
+  numeric_score: number | string | null;
+  zone_thumb_url?: string | null;
+  status?: string | null;
+  updated_at: string;
+}
+
+function mapLesson(row: LessonRow): Lesson {
+  return {
+    id: row.id,
+    teacherId: row.teacher_id,
+    workCode: row.work_code,
+    title: row.title,
+    mode: (row.mode === 'batch' ? 'batch' : 'live') as LessonMode,
+    archived: row.archived,
+    customComments: Array.isArray(row.custom_comments) ? row.custom_comments : [],
+    customScoreStamps: Array.isArray(row.custom_score_stamps) ? row.custom_score_stamps : [],
+    customBookmarkTags: Array.isArray(row.custom_bookmark_tags) ? row.custom_bookmark_tags : [],
+    schemeBank: Array.isArray(row.scheme_bank) ? row.scheme_bank : [],
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapDocument(row: DocumentRow): LessonDocument {
+  return {
+    id: row.id,
+    lessonId: row.lesson_id,
+    title: row.title,
+    sortOrder: row.sort_order,
+    createdAt: row.created_at,
+  };
+}
+
+function mapPage(row: PageRow): Page {
+  return {
+    id: row.id,
+    documentId: row.document_id,
+    sortOrder: row.sort_order,
+    baseImageUrl: row.base_image_url,
+    width: row.width,
+    height: row.height,
+    masterStrokes: Array.isArray(row.master_strokes) ? row.master_strokes : [],
+    masterTexts: Array.isArray(row.master_texts) ? row.master_texts : [],
+  };
+}
+
+function mapZone(row: ZoneRow, pageDocMap?: ReadonlyMap<string, string>): AnswerZone {
+  return {
+    id: row.id,
+    pageId: row.page_id,
+    documentId: pageDocMap?.get(row.page_id),
+    label: row.label,
+    maxScore: Number(row.max_score ?? 0),
+    x: Number(row.x),
+    y: Number(row.y),
+    w: Number(row.w),
+    h: Number(row.h),
+    sortOrder: row.sort_order,
+    markingScheme: row.marking_scheme ?? null,
+  };
+}
+
+function mapStudentDoc(row: StudentDocRow): StudentDoc {
+  return {
+    id: row.id,
+    lessonId: row.lesson_id,
+    studentKey: row.student_key,
+    studentNo: row.student_no ?? undefined,
+    displayName: row.display_name,
+    needHelp: Boolean(row.need_help),
+    manualTotalScore:
+      row.manual_total_score === null || row.manual_total_score === undefined
+        ? null
+        : Number(row.manual_total_score),
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapStudentPageData(row: StudentPageDataRow): StudentPageData {
+  return {
+    id: row.id,
+    studentDocId: row.student_doc_id,
+    pageId: row.page_id,
+    studentStrokes: Array.isArray(row.student_strokes) ? row.student_strokes : [],
+    studentTexts: Array.isArray(row.student_texts) ? row.student_texts : [],
+    feedbackStrokes: Array.isArray(row.feedback_strokes) ? row.feedback_strokes : [],
+    feedbackTexts: Array.isArray(row.feedback_texts) ? row.feedback_texts : [],
+    stickers: Array.isArray(row.stickers) ? row.stickers : [],
+    pageThumbUrl: row.page_thumb_url ?? null,
+    customBaseImageUrl: row.custom_base_image_url ?? null,
+    pageOffsetX: typeof row.page_offset_x === 'number' ? row.page_offset_x : 0,
+    pageOffsetY: typeof row.page_offset_y === 'number' ? row.page_offset_y : 0,
+    updatedAt: row.updated_at,
+  };
+}
+
+function mapScoreRecord(row: ScoreRow): ScoreRecord {
+  return {
+    id: row.id,
+    studentDocId: row.student_doc_id,
+    zoneId: row.zone_id,
+    numericScore:
+      row.numeric_score === null || row.numeric_score === undefined
+        ? null
+        : Number(row.numeric_score),
+    zoneThumbUrl: row.zone_thumb_url ?? null,
+    status: (row.status === 'draft' ? 'draft' : 'confirmed') as ScoreRecordStatus,
+    updatedAt: row.updated_at,
+  };
+}
+
+async function getSignedInTeacherId(): Promise<string> {
+  const sb = requireSupabase();
+  const { data } = await sb.auth.getUser();
+  if (!data.user?.id) {
+    throw new Error('請先登入老師帳號。');
+  }
+  return data.user.id;
+}
+
+// ---------------------------------------------------------------------------
+// 學生端公開資訊與安全入座 RPC
+// ---------------------------------------------------------------------------
+
+export interface PublicLessonInfo {
+  lessonId: string;
+  lessonTitle: string;
+  workCode: string;
+  documentCount: number;
+  pageCount: number;
+}
+
+export async function getCloudLessonPublicInfo(
+  rawWorkCode: string,
+): Promise<PublicLessonInfo | null> {
+  const code = normalizeWorkCode(rawWorkCode);
+  if (!code) return null;
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('get_lesson_public_info', { p_work_code: code });
+  if (error || !Array.isArray(data) || data.length === 0) return null;
+  const row = data[0] as {
+    lesson_id: string;
+    lesson_title: string;
+    work_code: string;
+    document_count: number;
+    page_count: number;
+  };
+  return {
+    lessonId: row.lesson_id,
+    lessonTitle: row.lesson_title,
+    workCode: row.work_code,
+    documentCount: row.document_count ?? 0,
+    pageCount: row.page_count ?? 0,
+  };
+}
+
+export async function joinCloudLessonByCode(params: {
+  workCode: string;
+  studentNo?: string;
+  displayName: string;
+}): Promise<{ workCode: string; studentKey: string; studentDocId: string; lessonId: string }> {
+  await ensureStudentAnonSession();
+  const sb = requireSupabase();
+  const cleanName = params.displayName.trim().replace(/\s+/g, ' ');
+  if (!cleanName) throw new Error('請輸入你的姓名。');
+  const rawNo = (params.studentNo ?? '').trim().replace(/\s+/g, '');
+  const normalizedNo = rawNo ? (/^\d$/.test(rawNo) ? `0${rawNo}` : rawNo) : null;
+  const studentKey = buildStudentKey(normalizedNo ?? undefined, cleanName);
+
+  const { data, error } = await sb.rpc('join_lesson_by_code', {
+    p_work_code: normalizeWorkCode(params.workCode),
+    p_student_key: studentKey,
+    p_display_name: cleanName,
+    p_student_no: normalizedNo,
+  });
+
+  if (error || !Array.isArray(data) || data.length === 0) {
+    throw new Error(error?.message ?? '無法進入工作紙，請確認功課代碼是否正確。');
+  }
+  const row = data[0] as {
+    lesson_id: string;
+    work_code: string;
+    student_doc_id: string;
+    student_key: string;
+  };
+  return {
+    lessonId: row.lesson_id,
+    workCode: row.work_code,
+    studentDocId: row.student_doc_id,
+    studentKey: row.student_key,
+  };
+}
+
+export async function loadCloudStudentWorkspace(
+  rawWorkCode: string,
+  rawStudentKey: string,
+): Promise<{ bundle: LessonWorkspaceBundle; student: StudentDoc } | null> {
+  await ensureStudentAnonSession();
+  const sb = requireSupabase();
+  const code = normalizeWorkCode(rawWorkCode);
+  if (!code) return null;
+
+  const { data: resumed, error: resumeErr } = await sb.rpc('resume_student_by_key', {
+    p_work_code: code,
+    p_student_key: rawStudentKey.trim(),
+  });
+  if (resumeErr || !Array.isArray(resumed) || resumed.length === 0) {
+    return null;
+  }
+
+  const r = resumed[0] as {
+    lesson_id: string;
+    student_doc_id: string;
+    student_key: string;
+    student_no: string | null;
+    display_name: string;
+    need_help: boolean;
+    updated_at: string;
+  };
+
+  const student: StudentDoc = {
+    id: r.student_doc_id,
+    lessonId: r.lesson_id,
+    studentKey: r.student_key,
+    studentNo: r.student_no ?? undefined,
+    displayName: r.display_name,
+    needHelp: Boolean(r.need_help),
+    updatedAt: r.updated_at,
+  };
+
+  const [lessonRes, docsRes, pagesRes, spdRes] = await Promise.all([
+    sb.from('lessons').select('*').eq('id', r.lesson_id).single(),
+    sb.from('documents').select('*').eq('lesson_id', r.lesson_id).order('sort_order'),
+    sb.from('pages').select('*').eq('lesson_id', r.lesson_id).order('sort_order'),
+    sb.from('student_page_data').select('*').eq('student_doc_id', student.id),
+  ]);
+
+  if (lessonRes.error || !lessonRes.data) return null;
+  const lesson = mapLesson(lessonRes.data as LessonRow);
+  const documents = ((docsRes.data ?? []) as DocumentRow[]).map(mapDocument);
+  const pages = ((pagesRes.data ?? []) as PageRow[]).map(mapPage);
+  const studentPageData = ((spdRes.data ?? []) as StudentPageDataRow[]).map(mapStudentPageData);
+
+  return {
+    student,
+    bundle: {
+      lesson,
+      documents,
+      pages,
+      zones: [],
+      students: [student],
+      studentPageData,
+      scoreRecords: [],
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Cloud Lesson Repo
+// ---------------------------------------------------------------------------
+
+export const cloudLessonRepo = {
+  async listLessonSummaries(): Promise<LessonSummary[]> {
+    const sb = requireSupabase();
+    const teacherId = await getSignedInTeacherId();
+
+    const { data: lessonsData, error } = await sb
+      .from('lessons')
+      .select('*')
+      .eq('teacher_id', teacherId)
+      .eq('archived', false)
+      .order('updated_at', { ascending: false });
+
+    if (error) throw new Error(`無法載入功課清單：${error.message}`);
+    const lessons = ((lessonsData ?? []) as LessonRow[]).map(mapLesson);
+    if (lessons.length === 0) return [];
+
+    const lessonIds = lessons.map((l) => l.id);
+    const [docsRes, pagesRes, studentsRes] = await Promise.all([
+      sb.from('documents').select('id, lesson_id').in('lesson_id', lessonIds),
+      sb.from('pages').select('id, lesson_id').in('lesson_id', lessonIds),
+      sb.from('student_docs').select('id, lesson_id, need_help').in('lesson_id', lessonIds),
+    ]);
+
+    const docs = (docsRes.data ?? []) as Array<{ id: string; lesson_id: string }>;
+    const pages = (pagesRes.data ?? []) as Array<{ id: string; lesson_id: string }>;
+    const students = (studentsRes.data ?? []) as Array<{
+      id: string;
+      lesson_id: string;
+      need_help: boolean;
+    }>;
+
+    return lessons.map((lesson) => {
+      const lessonStudents = students.filter((s) => s.lesson_id === lesson.id);
+      return {
+        lesson,
+        documentCount: docs.filter((d) => d.lesson_id === lesson.id).length,
+        pageCount: pages.filter((p) => p.lesson_id === lesson.id).length,
+        studentCount: lessonStudents.length,
+        needHelpCount: lessonStudents.filter((s) => s.need_help).length,
+        lastUpdatedAt: lesson.updatedAt,
+      };
+    });
+  },
+
+  async getLessonWorkspace(lessonId: string): Promise<LessonWorkspaceBundle | null> {
+    const sb = requireSupabase();
+    const { data: lessonRow, error } = await sb
+      .from('lessons')
+      .select('*')
+      .eq('id', lessonId)
+      .single();
+    if (error || !lessonRow) return null;
+
+    const [docsRes, pagesRes, studentsRes, spdRes, scoresRes] = await Promise.all([
+      sb.from('documents').select('*').eq('lesson_id', lessonId).order('sort_order'),
+      sb.from('pages').select('*').eq('lesson_id', lessonId).order('sort_order'),
+      sb.from('student_docs').select('*').eq('lesson_id', lessonId).order('student_key'),
+      sb.from('student_page_data').select('*').eq('lesson_id', lessonId),
+      sb.from('student_zone_scores').select('*').eq('lesson_id', lessonId),
+    ]);
+
+    const documents = ((docsRes.data ?? []) as DocumentRow[]).map(mapDocument);
+    const pages = ((pagesRes.data ?? []) as PageRow[]).map(mapPage);
+    const pageIds = pages.map((p) => p.id);
+    const pageDocMap = new Map(pages.map((p) => [p.id, p.documentId]));
+
+    let zones: AnswerZone[] = [];
+    if (pageIds.length > 0) {
+      const { data: zonesData } = await sb
+        .from('answer_zones')
+        .select('*')
+        .in('page_id', pageIds)
+        .order('sort_order');
+      zones = ((zonesData ?? []) as ZoneRow[]).map((z) => mapZone(z, pageDocMap));
+    }
+
+    const students = ((studentsRes.data ?? []) as StudentDocRow[]).map(mapStudentDoc);
+    const studentPageData = ((spdRes.data ?? []) as StudentPageDataRow[]).map(mapStudentPageData);
+    const scoreRecords = ((scoresRes.data ?? []) as ScoreRow[]).map(mapScoreRecord);
+
+    return {
+      lesson: mapLesson(lessonRow as LessonRow),
+      documents,
+      pages,
+      zones,
+      students,
+      studentPageData,
+      scoreRecords,
+    };
+  },
+
+  async suggestUniqueWorkCode(prefix = 'CHI'): Promise<string> {
+    const sb = requireSupabase();
+    const { data } = await sb.from('lessons').select('work_code');
+    const used = new Set(((data ?? []) as Array<{ work_code: string }>).map((r) => r.work_code));
+    for (let i = 0; i < 30; i++) {
+      const candidate = generateWorkCode(prefix);
+      if (!used.has(candidate)) return candidate;
+    }
+    return `${prefix}-${Date.now().toString().slice(-4)}`;
+  },
+
+  async createLesson(params: { title: string; workCode: string }): Promise<Lesson> {
+    const sb = requireSupabase();
+    const teacherId = await getSignedInTeacherId();
+    const title = params.title.trim();
+    if (!title) throw new Error('請輸入功課名稱。');
+    const workCode = normalizeWorkCode(params.workCode);
+    if (!workCode) throw new Error('請輸入有效的 Work Code（例如 CHI-842）。');
+
+    const { data, error } = await sb
+      .from('lessons')
+      .insert({
+        teacher_id: teacherId,
+        work_code: workCode,
+        title,
+        mode: 'live',
+      })
+      .select('*')
+      .single();
+
+    if (error) {
+      if (error.code === '23505') {
+        throw new Error(`Work Code「${workCode}」已被使用，請改用其他代碼。`);
+      }
+      throw new Error(`建立功課失敗：${error.message}`);
+    }
+    return mapLesson(data as LessonRow);
+  },
+
+  async updateLesson(
+    lessonId: string,
+    patch: { title?: string; workCode?: string },
+  ): Promise<Lesson> {
+    const sb = requireSupabase();
+    const updatePayload: Record<string, unknown> = {};
+    if (patch.title !== undefined) {
+      const cleanTitle = patch.title.trim();
+      if (!cleanTitle) throw new Error('功課名稱不可為空白。');
+      updatePayload.title = cleanTitle;
+    }
+    if (patch.workCode !== undefined) {
+      const code = normalizeWorkCode(patch.workCode);
+      if (!code) throw new Error('請輸入有效的 Work Code。');
+      updatePayload.work_code = code;
+    }
+
+    const { data, error } = await sb
+      .from('lessons')
+      .update(updatePayload)
+      .eq('id', lessonId)
+      .select('*')
+      .single();
+
+    if (error) {
+      if (error.code === '23505') {
+        throw new Error(`Work Code「${patch.workCode}」已被使用，請改用其他代碼。`);
+      }
+      throw new Error(`更新功課失敗：${error.message}`);
+    }
+    return mapLesson(data as LessonRow);
+  },
+
+  async duplicateLesson(lessonId: string): Promise<Lesson> {
+    const sb = requireSupabase();
+    const bundle = await this.getLessonWorkspace(lessonId);
+    if (!bundle) throw new Error('找不到要複製的功課。');
+
+    const newCode = await this.suggestUniqueWorkCode(
+      bundle.lesson.workCode.split('-')[0] || 'CHI',
+    );
+    const created = await this.createLesson({
+      title: `${bundle.lesson.title}（副本）`,
+      workCode: newCode,
+    });
+
+    await sb
+      .from('lessons')
+      .update({
+        custom_comments: bundle.lesson.customComments ?? [],
+        custom_score_stamps: bundle.lesson.customScoreStamps ?? [],
+        custom_bookmark_tags: bundle.lesson.customBookmarkTags ?? [],
+        scheme_bank: bundle.lesson.schemeBank ?? [],
+      })
+      .eq('id', created.id);
+
+    for (const doc of bundle.documents) {
+      const { data: newDoc } = await sb
+        .from('documents')
+        .insert({
+          lesson_id: created.id,
+          title: doc.title,
+          sort_order: doc.sortOrder,
+        })
+        .select('*')
+        .single();
+      if (!newDoc) continue;
+
+      const docPages = bundle.pages.filter((p) => p.documentId === doc.id);
+      for (const page of docPages) {
+        const { data: newPage } = await sb
+          .from('pages')
+          .insert({
+            document_id: (newDoc as DocumentRow).id,
+            lesson_id: created.id,
+            sort_order: page.sortOrder,
+            base_image_url: page.baseImageUrl,
+            width: page.width,
+            height: page.height,
+            master_strokes: page.masterStrokes,
+            master_texts: page.masterTexts,
+          })
+          .select('*')
+          .single();
+        if (!newPage) continue;
+
+        const pageZones = bundle.zones.filter((z) => z.pageId === page.id);
+        if (pageZones.length > 0) {
+          await sb.from('answer_zones').insert(
+            pageZones.map((z) => ({
+              page_id: (newPage as PageRow).id,
+              label: z.label,
+              max_score: z.maxScore,
+              x: z.x,
+              y: z.y,
+              w: z.w,
+              h: z.h,
+              sort_order: z.sortOrder,
+              marking_scheme: z.markingScheme ?? null,
+            })),
+          );
+        }
+      }
+    }
+
+    return created;
+  },
+
+  async deleteLesson(lessonId: string): Promise<void> {
+    const sb = requireSupabase();
+    const { error } = await sb.from('lessons').delete().eq('id', lessonId);
+    if (error) throw new Error(`刪除功課失敗：${error.message}`);
+  },
+
+  async addCustomComment(lessonId: string, rawText: string): Promise<CustomCommentSticker[]> {
+    const sb = requireSupabase();
+    const text = rawText.trim();
+    const { data } = await sb
+      .from('lessons')
+      .select('custom_comments')
+      .eq('id', lessonId)
+      .single();
+    const current = Array.isArray(data?.custom_comments)
+      ? (data.custom_comments as CustomCommentSticker[])
+      : [];
+    if (!text || current.some((c) => c.text === text)) return current;
+    const next = [...current, { id: `cmt_${Date.now()}`, text, createdAt: Date.now() }];
+    await sb.from('lessons').update({ custom_comments: next }).eq('id', lessonId);
+    return next;
+  },
+
+  async removeCustomComment(lessonId: string, commentId: string): Promise<CustomCommentSticker[]> {
+    const sb = requireSupabase();
+    const { data } = await sb
+      .from('lessons')
+      .select('custom_comments')
+      .eq('id', lessonId)
+      .single();
+    const current = Array.isArray(data?.custom_comments)
+      ? (data.custom_comments as CustomCommentSticker[])
+      : [];
+    const next = current.filter((c) => c.id !== commentId);
+    await sb.from('lessons').update({ custom_comments: next }).eq('id', lessonId);
+    return next;
+  },
+
+  async addCustomScoreStamp(
+    lessonId: string,
+    rawLabel: string,
+    points: number,
+  ): Promise<CustomScoreSticker[]> {
+    const sb = requireSupabase();
+    const label = rawLabel.trim();
+    const { data } = await sb
+      .from('lessons')
+      .select('custom_score_stamps')
+      .eq('id', lessonId)
+      .single();
+    const current = Array.isArray(data?.custom_score_stamps)
+      ? (data.custom_score_stamps as CustomScoreSticker[])
+      : [];
+    if (!label || current.some((s) => s.label === label)) return current;
+    const next = [...current, { id: `cscr_${Date.now()}`, label, points, createdAt: Date.now() }];
+    await sb.from('lessons').update({ custom_score_stamps: next }).eq('id', lessonId);
+    return next;
+  },
+
+  async removeCustomScoreStamp(lessonId: string, stampId: string): Promise<CustomScoreSticker[]> {
+    const sb = requireSupabase();
+    const { data } = await sb
+      .from('lessons')
+      .select('custom_score_stamps')
+      .eq('id', lessonId)
+      .single();
+    const current = Array.isArray(data?.custom_score_stamps)
+      ? (data.custom_score_stamps as CustomScoreSticker[])
+      : [];
+    const next = current.filter((s) => s.id !== stampId);
+    await sb.from('lessons').update({ custom_score_stamps: next }).eq('id', lessonId);
+    return next;
+  },
+
+  async addCustomBookmarkTag(lessonId: string, rawLabel: string): Promise<CustomBookmarkTag[]> {
+    const sb = requireSupabase();
+    const label = rawLabel.trim();
+    const { data } = await sb
+      .from('lessons')
+      .select('custom_bookmark_tags')
+      .eq('id', lessonId)
+      .single();
+    const current = Array.isArray(data?.custom_bookmark_tags)
+      ? (data.custom_bookmark_tags as CustomBookmarkTag[])
+      : [];
+    if (!label || current.some((t) => t.label === label)) return current;
+    const next = [...current, { id: `ctag_${Date.now()}`, label, createdAt: Date.now() }];
+    await sb.from('lessons').update({ custom_bookmark_tags: next }).eq('id', lessonId);
+    return next;
+  },
+
+  async removeCustomBookmarkTag(lessonId: string, tagId: string): Promise<CustomBookmarkTag[]> {
+    const sb = requireSupabase();
+    const { data } = await sb
+      .from('lessons')
+      .select('custom_bookmark_tags')
+      .eq('id', lessonId)
+      .single();
+    const current = Array.isArray(data?.custom_bookmark_tags)
+      ? (data.custom_bookmark_tags as CustomBookmarkTag[])
+      : [];
+    const next = current.filter((t) => t.id !== tagId);
+    await sb.from('lessons').update({ custom_bookmark_tags: next }).eq('id', lessonId);
+    return next;
+  },
+
+  async saveSchemeBank(lessonId: string, bank: SchemeBankItem[]): Promise<SchemeBankItem[]> {
+    const sb = requireSupabase();
+    const next = bank.map((item) => ({ ...item }));
+    await sb.from('lessons').update({ scheme_bank: next }).eq('id', lessonId);
+    return next;
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Cloud Document Repo
+// ---------------------------------------------------------------------------
+
+export const cloudDocumentRepo = {
+  async addDocument(
+    lessonId: string,
+    title: string,
+    images: LoadedPageImage[],
+  ): Promise<LessonDocument> {
+    const sb = requireSupabase();
+    const { data: existingDocs } = await sb
+      .from('documents')
+      .select('id')
+      .eq('lesson_id', lessonId);
+
+    const sortOrder = (existingDocs ?? []).length;
+    const { data: docRow, error: docErr } = await sb
+      .from('documents')
+      .insert({
+        lesson_id: lessonId,
+        title: title.trim() || `文件 ${sortOrder + 1}`,
+        sort_order: sortOrder,
+      })
+      .select('*')
+      .single();
+
+    if (docErr || !docRow) {
+      throw new Error(`新增文件失敗：${docErr?.message ?? '未知錯誤'}`);
+    }
+    const doc = mapDocument(docRow as DocumentRow);
+
+    const uploadedUrls = await Promise.all(
+      images.map((img, idx) =>
+        uploadPageDataUrlToStorage(lessonId, `${doc.id}_p${idx}_${Date.now()}`, img.dataUrl),
+      ),
+    );
+
+    if (uploadedUrls.length > 0) {
+      const { error: pageErr } = await sb.from('pages').insert(
+        images.map((img, idx) => ({
+          document_id: doc.id,
+          lesson_id: lessonId,
+          sort_order: idx,
+          base_image_url: uploadedUrls[idx],
+          width: img.width,
+          height: img.height,
+        })),
+      );
+      if (pageErr) throw new Error(`儲存頁面失敗：${pageErr.message}`);
+    }
+
+    await sb
+      .from('lessons')
+      .update({ updated_at: new Date().toISOString() })
+      .eq('id', lessonId);
+    return doc;
+  },
+
+  async renameDocument(documentId: string, newTitle: string): Promise<void> {
+    const clean = newTitle.trim();
+    if (!clean) throw new Error('文件名稱不可為空白。');
+    const sb = requireSupabase();
+    await sb.from('documents').update({ title: clean }).eq('id', documentId);
+  },
+
+  async deleteDocument(documentId: string): Promise<void> {
+    const sb = requireSupabase();
+    const { data: target } = await sb
+      .from('documents')
+      .select('lesson_id')
+      .eq('id', documentId)
+      .single();
+    await sb.from('documents').delete().eq('id', documentId);
+    if (target?.lesson_id) {
+      const { data: rest } = await sb
+        .from('documents')
+        .select('id')
+        .eq('lesson_id', target.lesson_id)
+        .order('sort_order');
+      if (rest) {
+        await Promise.all(
+          rest.map((d, idx) => sb.from('documents').update({ sort_order: idx }).eq('id', d.id)),
+        );
+      }
+    }
+  },
+
+  async appendPages(documentId: string, images: LoadedPageImage[]): Promise<Page[]> {
+    const sb = requireSupabase();
+    const { data: doc } = await sb
+      .from('documents')
+      .select('lesson_id')
+      .eq('id', documentId)
+      .single();
+    if (!doc?.lesson_id) throw new Error('找不到目標文件。');
+
+    const { data: existingPages } = await sb
+      .from('pages')
+      .select('id')
+      .eq('document_id', documentId);
+    const startIdx = (existingPages ?? []).length;
+
+    const uploadedUrls = await Promise.all(
+      images.map((img, idx) =>
+        uploadPageDataUrlToStorage(
+          doc.lesson_id as string,
+          `${documentId}_p${startIdx + idx}_${Date.now()}`,
+          img.dataUrl,
+        ),
+      ),
+    );
+
+    const { data: created, error } = await sb
+      .from('pages')
+      .insert(
+        images.map((img, idx) => ({
+          document_id: documentId,
+          lesson_id: doc.lesson_id as string,
+          sort_order: startIdx + idx,
+          base_image_url: uploadedUrls[idx],
+          width: img.width,
+          height: img.height,
+        })),
+      )
+      .select('*');
+
+    if (error) throw new Error(`新增頁面失敗：${error.message}`);
+    return ((created ?? []) as PageRow[]).map(mapPage);
+  },
+
+  async movePageOrder(pageId: string, delta: -1 | 1): Promise<void> {
+    const sb = requireSupabase();
+    const { data: target } = await sb
+      .from('pages')
+      .select('id, document_id')
+      .eq('id', pageId)
+      .single();
+    if (!target) return;
+
+    const { data: siblings } = await sb
+      .from('pages')
+      .select('id, sort_order')
+      .eq('document_id', target.document_id)
+      .order('sort_order');
+    if (!siblings) return;
+
+    const idx = siblings.findIndex((p) => p.id === pageId);
+    const swapIdx = idx + delta;
+    if (idx < 0 || swapIdx < 0 || swapIdx >= siblings.length) return;
+
+    const list = [...siblings];
+    const [moved] = list.splice(idx, 1);
+    list.splice(swapIdx, 0, moved);
+
+    await Promise.all(
+      list.map((p, i) => sb.from('pages').update({ sort_order: i }).eq('id', p.id)),
+    );
+  },
+
+  async deletePage(pageId: string): Promise<void> {
+    const sb = requireSupabase();
+    const { data: target } = await sb
+      .from('pages')
+      .select('document_id')
+      .eq('id', pageId)
+      .single();
+    await sb.from('pages').delete().eq('id', pageId);
+    if (target?.document_id) {
+      const { data: rest } = await sb
+        .from('pages')
+        .select('id')
+        .eq('document_id', target.document_id)
+        .order('sort_order');
+      if (rest) {
+        await Promise.all(
+          rest.map((p, i) => sb.from('pages').update({ sort_order: i }).eq('id', p.id)),
+        );
+      }
+    }
+  },
+
+  async saveMasterLayer(pageId: string, strokes: Stroke[], texts: TextBox[]): Promise<void> {
+    const sb = requireSupabase();
+    await sb
+      .from('pages')
+      .update({
+        master_strokes: strokes,
+        master_texts: texts,
+      })
+      .eq('id', pageId);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Cloud Zone Repo
+// ---------------------------------------------------------------------------
+
+export const cloudZoneRepo = {
+  async createZone(params: {
+    pageId: string;
+    documentId: string;
+    rect: NormalizedRect;
+    label?: string;
+    maxScore?: number;
+    markingScheme?: MarkingScheme | null;
+  }): Promise<AnswerZone> {
+    const sb = requireSupabase();
+    const { data: pageRow } = await sb
+      .from('pages')
+      .select('lesson_id')
+      .eq('id', params.pageId)
+      .single();
+
+    let lessonPageIds: string[] = [params.pageId];
+    if (pageRow?.lesson_id) {
+      const { data: pages } = await sb
+        .from('pages')
+        .select('id')
+        .eq('lesson_id', pageRow.lesson_id);
+      if (pages && pages.length > 0) {
+        lessonPageIds = pages.map((p) => p.id as string);
+      }
+    }
+
+    const { data: existingZones } = await sb
+      .from('answer_zones')
+      .select('label')
+      .in('page_id', lessonPageIds);
+    const usedKeys = new Set(
+      ((existingZones ?? []) as Array<{ label: string }>).map((z) =>
+        normalizeZoneLabelKey(z.label),
+      ),
+    );
+
+    const pickUniqueLabel = (preferred?: string): string => {
+      const cleaned = preferred?.trim();
+      if (cleaned && !usedKeys.has(normalizeZoneLabelKey(cleaned))) {
+        return cleaned;
+      }
+      let num = (existingZones?.length ?? 0) + 1;
+      while (usedKeys.has(`Q${num}`)) num += 1;
+      return `Q${num}`;
+    };
+
+    const { data, error } = await sb
+      .from('answer_zones')
+      .insert({
+        page_id: params.pageId,
+        label: pickUniqueLabel(params.label),
+        max_score: params.maxScore ?? 4,
+        x: params.rect.x,
+        y: params.rect.y,
+        w: params.rect.w,
+        h: params.rect.h,
+        sort_order: existingZones?.length ?? 0,
+        marking_scheme: params.markingScheme ?? null,
+      })
+      .select('*')
+      .single();
+
+    if (error || !data) throw new Error(`建立答題區失敗：${error?.message ?? '未知錯誤'}`);
+    return mapZone(data as ZoneRow, new Map([[params.pageId, params.documentId]]));
+  },
+
+  async restoreZone(zone: AnswerZone): Promise<void> {
+    const sb = requireSupabase();
+    await sb.from('answer_zones').upsert({
+      id: zone.id,
+      page_id: zone.pageId,
+      label: zone.label,
+      max_score: zone.maxScore,
+      x: zone.x,
+      y: zone.y,
+      w: zone.w,
+      h: zone.h,
+      sort_order: zone.sortOrder,
+      marking_scheme: zone.markingScheme ?? null,
+    });
+  },
+
+  async updateZone(
+    zoneId: string,
+    patch: Partial<Pick<AnswerZone, 'label' | 'maxScore' | 'x' | 'y' | 'w' | 'h' | 'markingScheme'>>,
+  ): Promise<AnswerZone | null> {
+    const sb = requireSupabase();
+    const updatePayload: Record<string, unknown> = {};
+    if (patch.label !== undefined) updatePayload.label = patch.label;
+    if (patch.maxScore !== undefined) updatePayload.max_score = patch.maxScore;
+    if (patch.x !== undefined) updatePayload.x = patch.x;
+    if (patch.y !== undefined) updatePayload.y = patch.y;
+    if (patch.w !== undefined) updatePayload.w = patch.w;
+    if (patch.h !== undefined) updatePayload.h = patch.h;
+    if (patch.markingScheme !== undefined) updatePayload.marking_scheme = patch.markingScheme;
+
+    const { data, error } = await sb
+      .from('answer_zones')
+      .update(updatePayload)
+      .eq('id', zoneId)
+      .select('*')
+      .single();
+    if (error || !data) return null;
+    return mapZone(data as ZoneRow);
+  },
+
+  async deleteZone(zoneId: string): Promise<void> {
+    const sb = requireSupabase();
+    await sb.from('answer_zones').delete().eq('id', zoneId);
+  },
+
+  async batchApplyMarkingSchemes(
+    lessonId: string,
+    entries: readonly ParsedSchemeEntry[],
+  ): Promise<{ updatedCount: number; unmatchedLabels: string[] }> {
+    const sb = requireSupabase();
+    const { data: pages } = await sb.from('pages').select('id').eq('lesson_id', lessonId);
+    const pageIds = ((pages ?? []) as Array<{ id: string }>).map((p) => p.id);
+    if (pageIds.length === 0) {
+      return { updatedCount: 0, unmatchedLabels: entries.map((e) => e.label) };
+    }
+
+    const { data: zonesData } = await sb
+      .from('answer_zones')
+      .select('*')
+      .in('page_id', pageIds);
+    const zones = (zonesData ?? []) as ZoneRow[];
+    const zoneByKey = new Map(zones.map((z) => [normalizeZoneLabelKey(z.label), z]));
+
+    let updatedCount = 0;
+    const unmatchedLabels: string[] = [];
+
+    for (const entry of entries) {
+      const target = zoneByKey.get(normalizeZoneLabelKey(entry.label));
+      if (!target) {
+        unmatchedLabels.push(entry.label);
+        continue;
+      }
+      const patch: Record<string, unknown> = { marking_scheme: entry.scheme };
+      if (entry.maxScore !== undefined) patch.max_score = entry.maxScore;
+      await sb.from('answer_zones').update(patch).eq('id', target.id);
+      updatedCount += 1;
+    }
+
+    return { updatedCount, unmatchedLabels };
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Cloud Student Repo
+// ---------------------------------------------------------------------------
+
+export const cloudStudentRepo = {
+  async saveStudentLayer(params: {
+    studentDocId: string;
+    pageId: string;
+    studentStrokes: Stroke[];
+    studentTexts: TextBox[];
+  }): Promise<StudentPageData> {
+    const sb = requireSupabase();
+    const { data, error } = await sb
+      .from('student_page_data')
+      .upsert(
+        {
+          student_doc_id: params.studentDocId,
+          page_id: params.pageId,
+          student_strokes: params.studentStrokes,
+          student_texts: params.studentTexts,
+        },
+        { onConflict: 'student_doc_id,page_id' },
+      )
+      .select('*')
+      .single();
+
+    if (error || !data) {
+      throw new Error(`儲存學生作答失敗：${error?.message ?? '未知錯誤'}`);
+    }
+    return mapStudentPageData(data as StudentPageDataRow);
+  },
+
+  async saveFeedbackLayer(params: {
+    studentDocId: string;
+    pageId: string;
+    feedbackStrokes: Stroke[];
+    feedbackTexts: TextBox[];
+    stickers: StickerItem[];
+  }): Promise<StudentPageData> {
+    const sb = requireSupabase();
+    const { data, error } = await sb
+      .from('student_page_data')
+      .upsert(
+        {
+          student_doc_id: params.studentDocId,
+          page_id: params.pageId,
+          feedback_strokes: params.feedbackStrokes,
+          feedback_texts: params.feedbackTexts,
+          stickers: params.stickers,
+        },
+        { onConflict: 'student_doc_id,page_id' },
+      )
+      .select('*')
+      .single();
+
+    if (error || !data) {
+      throw new Error(`儲存批改層失敗：${error?.message ?? '未知錯誤'}`);
+    }
+    return mapStudentPageData(data as StudentPageDataRow);
+  },
+
+  async saveZoneNumericScore(params: {
+    studentDocId: string;
+    zoneId: string;
+    numericScore: number | null;
+  }): Promise<ScoreRecord> {
+    const sb = requireSupabase();
+    const { data, error } = await sb
+      .from('student_zone_scores')
+      .upsert(
+        {
+          student_doc_id: params.studentDocId,
+          zone_id: params.zoneId,
+          numeric_score: params.numericScore,
+          status: 'confirmed',
+        },
+        { onConflict: 'student_doc_id,zone_id' },
+      )
+      .select('*')
+      .single();
+
+    if (error || !data) {
+      throw new Error(`儲存分數失敗：${error?.message ?? '未知錯誤'}`);
+    }
+    return mapScoreRecord(data as ScoreRow);
+  },
+
+  async saveManualTotalScore(
+    studentDocId: string,
+    manualTotalScore: number | null,
+  ): Promise<void> {
+    const sb = requireSupabase();
+    await sb
+      .from('student_docs')
+      .update({ manual_total_score: manualTotalScore })
+      .eq('id', studentDocId);
+  },
+
+  async toggleStudentNeedHelp(studentDocId: string, needHelp: boolean): Promise<void> {
+    const sb = requireSupabase();
+    await sb.from('student_docs').update({ need_help: needHelp }).eq('id', studentDocId);
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Supabase Realtime 即時同步訂閱（免 F5 雙向即時見筆跡與舉手狀態）
+// ---------------------------------------------------------------------------
+
+export interface LessonRealtimeCallbacks {
+  onPageChange?: (page: Page) => void;
+  onStudentDocChange?: (student: StudentDoc) => void;
+  onStudentPageDataChange?: (pageData: StudentPageData) => void;
+  onScoreRecordChange?: (record: ScoreRecord) => void;
+}
+
+export function subscribeLessonRealtime(
+  lessonId: string,
+  callbacks: LessonRealtimeCallbacks,
+): () => void {
+  if (!isSupabaseConfigured()) return () => {};
+  const sb = getSupabaseClient();
+  if (!sb) return () => {};
+
+  const channel = sb
+    .channel(`lesson-live-${lessonId}-${Math.random().toString(36).slice(2, 8)}`)
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'pages',
+        filter: `lesson_id=eq.${lessonId}`,
+      },
+      (payload) => {
+        if (payload.new && typeof payload.new === 'object' && 'id' in payload.new) {
+          callbacks.onPageChange?.(mapPage(payload.new as PageRow));
+        }
+      },
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'student_docs',
+        filter: `lesson_id=eq.${lessonId}`,
+      },
+      (payload) => {
+        if (payload.new && typeof payload.new === 'object' && 'id' in payload.new) {
+          callbacks.onStudentDocChange?.(mapStudentDoc(payload.new as StudentDocRow));
+        }
+      },
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'student_page_data',
+        filter: `lesson_id=eq.${lessonId}`,
+      },
+      (payload) => {
+        if (payload.new && typeof payload.new === 'object' && 'id' in payload.new) {
+          callbacks.onStudentPageDataChange?.(
+            mapStudentPageData(payload.new as StudentPageDataRow),
+          );
+        }
+      },
+    )
+    .on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'student_zone_scores',
+        filter: `lesson_id=eq.${lessonId}`,
+      },
+      (payload) => {
+        if (payload.new && typeof payload.new === 'object' && 'id' in payload.new) {
+          callbacks.onScoreRecordChange?.(mapScoreRecord(payload.new as ScoreRow));
+        }
+      },
+    )
+    .subscribe();
+
+  return () => {
+    void sb.removeChannel(channel);
+  };
+}

@@ -1,0 +1,353 @@
+import { useState } from 'react';
+import {
+  Eraser,
+  Hand,
+  Highlighter,
+  PenTool,
+  Redo2,
+  Shield,
+  Undo2,
+} from 'lucide-react';
+import {
+  STUDENT_HIGHLIGHTER_COLORS,
+  STUDENT_INK_COLORS,
+  type ToolType,
+} from '@/core';
+
+export { STUDENT_HIGHLIGHTER_COLORS, STUDENT_INK_COLORS };
+
+const PEN_WIDTH_PRESETS = [
+  { label: '幼', ratio: 0.0024, dotPx: 5 },
+  { label: '中', ratio: 0.0034, dotPx: 8 },
+  { label: '粗', ratio: 0.0052, dotPx: 12 },
+] as const;
+
+const HIGHLIGHTER_WIDTH_PRESETS = [
+  { label: '幼', ratio: 0.014, dotPx: 8 },
+  { label: '中', ratio: 0.02, dotPx: 11 },
+  { label: '粗', ratio: 0.028, dotPx: 14 },
+] as const;
+
+export interface StudentToolDockProps {
+  activeTool: ToolType;
+  color: string;
+  highlighterColor: string;
+  penWidthRatio: number;
+  highlighterWidthRatio: number;
+  applePencilOnly: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
+  onSelectTool: (tool: ToolType) => void;
+  onChangeColor: (hex: string) => void;
+  onChangeHighlighterColor: (hex: string) => void;
+  onChangePenWidth: (ratio: number) => void;
+  onChangeHighlighterWidth: (ratio: number) => void;
+  onToggleApplePencilOnly: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
+}
+
+/**
+ * 學生端精簡作答工具列（純作答、零批改字眼）：
+ * 保留書寫筆、螢光筆、橡皮擦、復原、重做、捲動瀏覽與防誤觸，減少中學生平板誤觸。
+ */
+export function StudentToolDock({
+  activeTool,
+  color,
+  highlighterColor,
+  penWidthRatio,
+  highlighterWidthRatio,
+  applePencilOnly,
+  canUndo,
+  canRedo,
+  onSelectTool,
+  onChangeColor,
+  onChangeHighlighterColor,
+  onChangePenWidth,
+  onChangeHighlighterWidth,
+  onToggleApplePencilOnly,
+  onUndo,
+  onRedo,
+}: StudentToolDockProps) {
+  const [openMenu, setOpenMenu] = useState<'pen' | 'highlighter' | null>(null);
+
+  const handlePenClick = () => {
+    if (activeTool === 'pen') {
+      setOpenMenu((v) => (v === 'pen' ? null : 'pen'));
+    } else {
+      onSelectTool('pen');
+      setOpenMenu(null);
+    }
+  };
+
+  const handleHighlighterClick = () => {
+    if (activeTool === 'highlighter') {
+      setOpenMenu((v) => (v === 'highlighter' ? null : 'highlighter'));
+    } else {
+      onSelectTool('highlighter');
+      setOpenMenu(null);
+    }
+  };
+
+  const handleToolClick = (tool: ToolType) => {
+    setOpenMenu(null);
+    onSelectTool(tool);
+  };
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex flex-col items-center gap-2 px-3 pb-[env(safe-area-inset-bottom)]">
+      {openMenu === 'pen' && activeTool === 'pen' && (
+        <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-slate-200/90 bg-white/95 px-3.5 py-2 shadow-xl backdrop-blur-xl">
+          <div className="flex items-center gap-1.5">
+            {STUDENT_INK_COLORS.map((c) => {
+              const selected = color.toLowerCase() === c.hex.toLowerCase();
+              return (
+                <button
+                  key={c.hex}
+                  type="button"
+                  title={c.name}
+                  onClick={() => onChangeColor(c.hex)}
+                  className={`flex h-7 w-7 items-center justify-center rounded-full transition ${
+                    selected ? 'ring-2 ring-[#1E3A5F] ring-offset-2' : 'hover:scale-105'
+                  }`}
+                >
+                  <span
+                    className="h-5 w-5 rounded-full border border-black/10"
+                    style={{ backgroundColor: c.hex }}
+                  />
+                </button>
+              );
+            })}
+            {/* 學生自訂筆色調色盤 */}
+            <label
+              title="自訂顏色（開啟調色盤）"
+              className="relative flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-2 border-white shadow-xs transition hover:scale-105"
+              style={{
+                background:
+                  'conic-gradient(#EF4444, #F59E0B, #EAB308, #22C55E, #06B6D4, #3B82F6, #A855F7, #EC4899, #EF4444)',
+              }}
+            >
+              <span className="h-2.5 w-2.5 rounded-full border border-white/80 bg-white/90" />
+              <input
+                type="color"
+                aria-label="自訂書寫筆顏色"
+                value={color}
+                onChange={(e) => onChangeColor(e.target.value)}
+                className="sr-only"
+              />
+            </label>
+          </div>
+
+          <div className="h-5 w-px bg-slate-200" />
+
+          <div className="flex items-center gap-1">
+            {PEN_WIDTH_PRESETS.map((preset) => {
+              const active = Math.abs(penWidthRatio - preset.ratio) < 0.0004;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  title={`筆尖${preset.label}`}
+                  onClick={() => onChangePenWidth(preset.ratio)}
+                  className={`flex h-7 w-7 items-center justify-center rounded-xl transition ${
+                    active ? 'bg-[#E8EEF5] text-[#1E3A5F]' : 'text-slate-500 hover:bg-slate-100'
+                  }`}
+                >
+                  <span
+                    className="rounded-full"
+                    style={{
+                      width: `${preset.dotPx}px`,
+                      height: `${preset.dotPx}px`,
+                      backgroundColor: color,
+                    }}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {openMenu === 'highlighter' && activeTool === 'highlighter' && (
+        <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-slate-200/90 bg-white/95 px-3.5 py-2 shadow-xl backdrop-blur-xl">
+          <div className="flex items-center gap-1.5">
+            {STUDENT_HIGHLIGHTER_COLORS.map((c) => {
+              const selected = highlighterColor.toLowerCase() === c.hex.toLowerCase();
+              return (
+                <button
+                  key={c.hex}
+                  type="button"
+                  title={c.name}
+                  onClick={() => onChangeHighlighterColor(c.hex)}
+                  className={`flex h-7 w-7 items-center justify-center rounded-full transition ${
+                    selected ? 'ring-2 ring-[#1E3A5F] ring-offset-2' : 'hover:scale-105'
+                  }`}
+                >
+                  <span
+                    className="h-5 w-5 rounded-full border border-black/10"
+                    style={{ backgroundColor: c.hex }}
+                  />
+                </button>
+              );
+            })}
+            {/* 學生自訂螢光筆調色盤 */}
+            <label
+              title="自訂顏色（開啟調色盤）"
+              className="relative flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border-2 border-white shadow-xs transition hover:scale-105"
+              style={{
+                background:
+                  'conic-gradient(#EF4444, #F59E0B, #EAB308, #22C55E, #06B6D4, #3B82F6, #A855F7, #EC4899, #EF4444)',
+              }}
+            >
+              <span className="h-2.5 w-2.5 rounded-full border border-white/80 bg-white/90" />
+              <input
+                type="color"
+                aria-label="自訂螢光筆顏色"
+                value={highlighterColor}
+                onChange={(e) => onChangeHighlighterColor(e.target.value)}
+                className="sr-only"
+              />
+            </label>
+          </div>
+
+          <div className="h-5 w-px bg-slate-200" />
+
+          <div className="flex items-center gap-1">
+            {HIGHLIGHTER_WIDTH_PRESETS.map((preset) => {
+              const active = Math.abs(highlighterWidthRatio - preset.ratio) < 0.002;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  title={`螢光筆${preset.label}`}
+                  onClick={() => onChangeHighlighterWidth(preset.ratio)}
+                  className={`flex h-7 w-7 items-center justify-center rounded-xl transition ${
+                    active ? 'bg-[#E8EEF5] text-[#1E3A5F]' : 'text-slate-500 hover:bg-slate-100'
+                  }`}
+                >
+                  <span
+                    className="rounded-full opacity-75"
+                    style={{
+                      width: `${preset.dotPx}px`,
+                      height: `${preset.dotPx}px`,
+                      backgroundColor: highlighterColor,
+                    }}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="pointer-events-auto flex items-center gap-1 rounded-full border border-slate-200/90 bg-white/94 px-2 py-1.5 shadow-[0_10px_30px_rgba(30,58,95,0.14)] backdrop-blur-xl">
+        {/* 書寫筆 */}
+        <button
+          type="button"
+          onClick={handlePenClick}
+          title="書寫筆（再點可調筆色與粗幼）"
+          className={`relative flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
+            activeTool === 'pen'
+              ? 'bg-[#1E3A5F] text-white shadow-xs'
+              : 'text-slate-700 hover:bg-slate-100'
+          }`}
+        >
+          <PenTool className="h-4 w-4" />
+          <span className="hidden sm:inline">書寫筆</span>
+          <span
+            className="h-2.5 w-2.5 rounded-full border border-white/70"
+            style={{ backgroundColor: color }}
+          />
+        </button>
+
+        {/* 螢光筆 */}
+        <button
+          type="button"
+          onClick={handleHighlighterClick}
+          title="螢光筆（再點可調顏色與粗幼）"
+          className={`relative flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
+            activeTool === 'highlighter'
+              ? 'bg-[#1E3A5F] text-white shadow-xs'
+              : 'text-slate-700 hover:bg-slate-100'
+          }`}
+        >
+          <Highlighter className="h-4 w-4" />
+          <span className="hidden sm:inline">螢光筆</span>
+          <span
+            className="h-2.5 w-2.5 rounded-full border border-white/70"
+            style={{ backgroundColor: highlighterColor }}
+          />
+        </button>
+
+        {/* 橡皮擦 */}
+        <button
+          type="button"
+          onClick={() => handleToolClick('eraser')}
+          title="橡皮擦"
+          className={`flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
+            activeTool === 'eraser'
+              ? 'bg-[#1E3A5F] text-white shadow-xs'
+              : 'text-slate-700 hover:bg-slate-100'
+          }`}
+        >
+          <Eraser className="h-4 w-4" />
+          <span className="hidden sm:inline">橡皮擦</span>
+        </button>
+
+        {/* 瀏覽／捲動 */}
+        <button
+          type="button"
+          onClick={() => handleToolClick('hand')}
+          title="捲動與縮放頁面（免誤觸寫字）"
+          className={`flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
+            activeTool === 'hand'
+              ? 'bg-[#1E3A5F] text-white shadow-xs'
+              : 'text-slate-700 hover:bg-slate-100'
+          }`}
+        >
+          <Hand className="h-4 w-4" />
+          <span className="hidden sm:inline">捲動</span>
+        </button>
+
+        <div className="mx-1 h-5 w-px bg-slate-200" />
+
+        {/* 復原 / 重做 */}
+        <button
+          type="button"
+          onClick={onUndo}
+          disabled={!canUndo}
+          title="復原（雙指輕點）"
+          className="flex h-10 w-10 items-center justify-center rounded-full text-slate-700 transition hover:bg-slate-100 disabled:opacity-30"
+        >
+          <Undo2 className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          onClick={onRedo}
+          disabled={!canRedo}
+          title="重做（三指輕點）"
+          className="flex h-10 w-10 items-center justify-center rounded-full text-slate-700 transition hover:bg-slate-100 disabled:opacity-30"
+        >
+          <Redo2 className="h-4 w-4" />
+        </button>
+
+        <div className="mx-1 h-5 w-px bg-slate-200" />
+
+        {/* 防誤觸（僅接受觸控筆） */}
+        <button
+          type="button"
+          onClick={onToggleApplePencilOnly}
+          title={applePencilOnly ? '已開啟防誤觸（僅觸控筆書寫，手指負責捲動）' : '點擊開啟防誤觸模式'}
+          className={`flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-bold transition ${
+            applePencilOnly
+              ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+              : 'text-slate-500 hover:bg-slate-100'
+          }`}
+        >
+          <Shield className="h-4 w-4" />
+          <span className="hidden md:inline">{applePencilOnly ? '防誤觸開' : '防誤觸'}</span>
+        </button>
+      </div>
+    </div>
+  );
+}

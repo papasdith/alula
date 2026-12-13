@@ -30,11 +30,13 @@ CREATE TABLE IF NOT EXISTS public.lessons (
   teacher_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   work_code TEXT NOT NULL,
   title TEXT NOT NULL,
+  mode TEXT NOT NULL DEFAULT 'live' CHECK (mode IN ('live', 'batch')),
   archived BOOLEAN NOT NULL DEFAULT FALSE,
-  -- 全份功課共用之老師自訂常用評語／分數貼紙／書籤 Tag（預設空陣列）
+  -- 全份功課共用之老師自訂常用評語／分數貼紙／書籤 Tag 與 AI 評分準則庫
   custom_comments JSONB NOT NULL DEFAULT '[]'::jsonb,
   custom_score_stamps JSONB NOT NULL DEFAULT '[]'::jsonb,
   custom_bookmark_tags JSONB NOT NULL DEFAULT '[]'::jsonb,
+  scheme_bank JSONB NOT NULL DEFAULT '[]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT lessons_work_code_unique UNIQUE (work_code),
@@ -161,8 +163,10 @@ CREATE TABLE IF NOT EXISTS public.student_page_data (
   feedback_texts JSONB NOT NULL DEFAULT '[]'::jsonb,
   stickers JSONB NOT NULL DEFAULT '[]'::jsonb,
   page_thumb_url TEXT,
-  -- 預留欄位（Phase 7）：匯入學生紙本 Scan 卷獨立底圖覆蓋連結
+  -- 預留欄位（Phase 6B 模式 B）：匯入學生紙本 Scan 卷獨立底圖與整頁位移微調
   custom_base_image_url TEXT,
+  page_offset_x DOUBLE PRECISION NOT NULL DEFAULT 0,
+  page_offset_y DOUBLE PRECISION NOT NULL DEFAULT 0,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT student_page_data_unique UNIQUE (student_doc_id, page_id)
 );
@@ -245,6 +249,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
 AS $$
+#variable_conflict use_column
 DECLARE
   v_lesson public.lessons%ROWTYPE;
   v_student public.student_docs%ROWTYPE;
@@ -281,7 +286,7 @@ BEGIN
     v_clean_name,
     auth.uid()
   )
-  ON CONFLICT (lesson_id, student_key) DO UPDATE
+  ON CONFLICT ON CONSTRAINT student_docs_lesson_key_unique DO UPDATE
     SET display_name = EXCLUDED.display_name,
         student_no = COALESCE(EXCLUDED.student_no, public.student_docs.student_no),
         auth_user_id = COALESCE(auth.uid(), public.student_docs.auth_user_id),
@@ -302,6 +307,106 @@ $$;
 GRANT EXECUTE ON FUNCTION public.join_lesson_by_code(TEXT, TEXT, TEXT, TEXT)
   TO anon, authenticated;
 
+-- 學生入座前預覽功課標題與頁數（只回傳公開基本資訊，不暴露任何學生資料）
+CREATE OR REPLACE FUNCTION public.get_lesson_public_info(p_work_code TEXT)
+RETURNS TABLE (
+  lesson_id UUID,
+  lesson_title TEXT,
+  work_code TEXT,
+  document_count INTEGER,
+  page_count INTEGER
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_clean_code TEXT := upper(regexp_replace(btrim(p_work_code), '\s+', '-', 'g'));
+BEGIN
+  RETURN QUERY
+  SELECT
+    l.id,
+    l.title,
+    l.work_code,
+    (SELECT COUNT(*)::INTEGER FROM public.documents d WHERE d.lesson_id = l.id),
+    (SELECT COUNT(*)::INTEGER FROM public.pages p WHERE p.lesson_id = l.id)
+  FROM public.lessons l
+  WHERE l.work_code = v_clean_code
+    AND l.archived = FALSE
+  LIMIT 1;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_lesson_public_info(TEXT)
+  TO anon, authenticated;
+
+-- 學生透過個人連結（/l/:workCode/:studentKey）重開或換機續寫時，安全驗證並綁定當前匿名 Session
+CREATE OR REPLACE FUNCTION public.resume_student_by_key(
+  p_work_code TEXT,
+  p_student_key TEXT
+)
+RETURNS TABLE (
+  lesson_id UUID,
+  student_doc_id UUID,
+  student_key TEXT,
+  student_no TEXT,
+  display_name TEXT,
+  need_help BOOLEAN,
+  updated_at TIMESTAMPTZ
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_clean_code TEXT := upper(regexp_replace(btrim(p_work_code), '\s+', '-', 'g'));
+  v_clean_key TEXT := lower(regexp_replace(btrim(p_student_key), '\s+', ' ', 'g'));
+  v_lesson_id UUID;
+  v_student public.student_docs%ROWTYPE;
+BEGIN
+  SELECT l.id INTO v_lesson_id
+  FROM public.lessons l
+  WHERE l.work_code = v_clean_code
+    AND l.archived = FALSE
+  LIMIT 1;
+
+  IF v_lesson_id IS NULL THEN
+    RETURN;
+  END IF;
+
+  SELECT * INTO v_student
+  FROM public.student_docs s
+  WHERE s.lesson_id = v_lesson_id
+    AND lower(s.student_key) = v_clean_key
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  IF auth.uid() IS NOT NULL AND v_student.auth_user_id IS DISTINCT FROM auth.uid() THEN
+    UPDATE public.student_docs
+    SET auth_user_id = auth.uid(),
+        updated_at = NOW()
+    WHERE id = v_student.id
+    RETURNING * INTO v_student;
+  END IF;
+
+  RETURN QUERY
+  SELECT
+    v_lesson_id,
+    v_student.id,
+    v_student.student_key,
+    v_student.student_no,
+    v_student.display_name,
+    v_student.need_help,
+    v_student.updated_at;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.resume_student_by_key(TEXT, TEXT)
+  TO anon, authenticated;
+
 -- ----------------------------------------------------------------------------
 -- 4. Row Level Security (RLS) 權限隔離
 -- ----------------------------------------------------------------------------
@@ -313,6 +418,11 @@ ALTER TABLE public.answer_zones ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.student_docs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.student_page_data ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.student_zone_scores ENABLE ROW LEVEL SECURITY;
+
+-- 確保 authenticated / anon 角色具備資料表層級存取權（實際行級權限由下方 RLS 嚴格把關）
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
 
 -- 輔助判斷函式：檢查目前登入者是否為該 lesson 的所屬老師
 CREATE OR REPLACE FUNCTION public.is_lesson_teacher(p_lesson_id UUID)

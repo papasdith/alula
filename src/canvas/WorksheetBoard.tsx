@@ -29,7 +29,9 @@ import { clampZoom, ViewportGestureController } from './ViewportGestureControlle
 
 export interface WorksheetBoardProps {
   page: Page;
-  editableLayer: Extract<EditableLayer, 'master' | 'feedback'>;
+  /** 預留欄位（模式 B）：個別學生獨立底圖覆蓋連結 */
+  baseImageUrlOverride?: string | null;
+  editableLayer: EditableLayer;
   activeTool: ToolType;
   color: string;
   penWidthRatio: number;
@@ -109,6 +111,7 @@ function getStrokeBounds(stroke: Stroke): NormalizedRect | null {
  */
 export function WorksheetBoard({
   page,
+  baseImageUrlOverride,
   editableLayer,
   activeTool,
   color,
@@ -183,9 +186,24 @@ export function WorksheetBoard({
   const handStickerTapRef = useRef<{ id: string; time: number; x: number; y: number } | null>(null);
   const pendingScrollRef = useRef<{ left: number; top: number } | null>(null);
 
-  const activeCanvasRef = editableLayer === 'master' ? masterCanvasRef : feedbackCanvasRef;
-  const activeStrokes = editableLayer === 'master' ? page.masterStrokes : feedbackStrokes;
-  const activeTexts = editableLayer === 'master' ? page.masterTexts : feedbackTexts;
+  const activeCanvasRef =
+    editableLayer === 'master'
+      ? masterCanvasRef
+      : editableLayer === 'student'
+        ? studentCanvasRef
+        : feedbackCanvasRef;
+  const activeStrokes =
+    editableLayer === 'master'
+      ? page.masterStrokes
+      : editableLayer === 'student'
+        ? studentStrokes
+        : feedbackStrokes;
+  const activeTexts =
+    editableLayer === 'master'
+      ? page.masterTexts
+      : editableLayer === 'student'
+        ? studentTexts
+        : feedbackTexts;
 
   useEffect(() => {
     const el = scrollerRef.current;
@@ -1031,7 +1049,7 @@ export function WorksheetBoard({
             className="paper-no-select relative shrink-0 overflow-visible rounded-xl bg-white shadow-[0_8px_30px_rgba(30,58,95,0.10)] ring-1 ring-slate-300/70"
           >
             <img
-              src={page.baseImageUrl}
+              src={baseImageUrlOverride || page.baseImageUrl}
               alt="工作紙底圖"
               draggable={false}
               className="pointer-events-none block h-auto w-full select-none rounded-xl"
@@ -1067,64 +1085,91 @@ export function WorksheetBoard({
               getPaperRect={getPaperRect}
             />
 
-            {editableLayer === 'feedback' && (
+            {(editableLayer === 'feedback' || editableLayer === 'student') && (
               <>
                 <canvas
                   ref={studentCanvasRef}
                   width={page.width}
                   height={page.height}
-                  className="pointer-events-none absolute inset-0 z-8 h-full w-full"
+                  onPointerDown={editableLayer === 'student' ? handleCanvasPointerDown : undefined}
+                  onPointerMove={editableLayer === 'student' ? handleCanvasPointerMove : undefined}
+                  onPointerUp={editableLayer === 'student' ? handleCanvasPointerUp : undefined}
+                  onPointerCancel={editableLayer === 'student' ? handleCanvasPointerUp : undefined}
+                  className={`draw-surface absolute inset-0 h-full w-full ${
+                    editableLayer === 'student' ? `z-12 ${cursorClass}` : 'pointer-events-none z-8'
+                  }`}
                 />
                 <TextBoxLayer
                   texts={studentTexts}
-                  editable={false}
+                  editable={
+                    editableLayer === 'student' && (activeTool === 'select' || activeTool === 'text')
+                  }
                   paperWidthPx={actualPaperWidth}
-                  selectedTextId={null}
-                  editingTextId={null}
-                  zIndexClass="z-9"
-                  onSelect={() => {}}
-                  onStartEdit={() => {}}
-                  onEndEdit={() => {}}
-                  onCommitChange={() => {}}
+                  selectedTextId={editableLayer === 'student' ? selectedTextId : null}
+                  selectedTextIds={editableLayer === 'student' ? multiSelectedTextIds : []}
+                  editingTextId={editableLayer === 'student' ? editingTextId : null}
+                  zIndexClass={editableLayer === 'student' ? 'z-16' : 'z-9'}
+                  onSelect={(id) => {
+                    if (editableLayer !== 'student') return;
+                    setSelectedTextId(id);
+                    if (id) clearMultiSelection();
+                  }}
+                  onStartEdit={(id) => {
+                    if (editableLayer === 'student') setEditingTextId(id);
+                  }}
+                  onEndEdit={() => {
+                    if (editableLayer === 'student') setEditingTextId(null);
+                  }}
+                  onCommitChange={editableLayer === 'student' ? onCommitTexts : () => {}}
                   getPaperRect={getPaperRect}
                 />
                 <canvas
                   ref={feedbackCanvasRef}
                   width={page.width}
                   height={page.height}
-                  onPointerDown={handleCanvasPointerDown}
-                  onPointerMove={handleCanvasPointerMove}
-                  onPointerUp={handleCanvasPointerUp}
-                  onPointerCancel={handleCanvasPointerUp}
-                  className={`draw-surface absolute inset-0 z-12 h-full w-full ${cursorClass}`}
+                  onPointerDown={editableLayer === 'feedback' ? handleCanvasPointerDown : undefined}
+                  onPointerMove={editableLayer === 'feedback' ? handleCanvasPointerMove : undefined}
+                  onPointerUp={editableLayer === 'feedback' ? handleCanvasPointerUp : undefined}
+                  onPointerCancel={editableLayer === 'feedback' ? handleCanvasPointerUp : undefined}
+                  className={`draw-surface absolute inset-0 h-full w-full ${
+                    editableLayer === 'feedback' ? `z-12 ${cursorClass}` : 'pointer-events-none z-14'
+                  }`}
                 />
                 <TextBoxLayer
                   texts={feedbackTexts}
-                  editable={activeTool === 'select' || activeTool === 'text'}
+                  editable={
+                    editableLayer === 'feedback' && (activeTool === 'select' || activeTool === 'text')
+                  }
                   paperWidthPx={actualPaperWidth}
-                  selectedTextId={selectedTextId}
-                  selectedTextIds={multiSelectedTextIds}
-                  editingTextId={editingTextId}
-                  zIndexClass="z-16"
+                  selectedTextId={editableLayer === 'feedback' ? selectedTextId : null}
+                  selectedTextIds={editableLayer === 'feedback' ? multiSelectedTextIds : []}
+                  editingTextId={editableLayer === 'feedback' ? editingTextId : null}
+                  zIndexClass={editableLayer === 'feedback' ? 'z-16' : 'z-15'}
                   onSelect={(id) => {
+                    if (editableLayer !== 'feedback') return;
                     setSelectedTextId(id);
                     if (id) {
                       clearMultiSelection();
                       setSelectedStickerId(null);
                     }
                   }}
-                  onStartEdit={setEditingTextId}
-                  onEndEdit={() => setEditingTextId(null)}
-                  onCommitChange={onCommitTexts}
+                  onStartEdit={(id) => {
+                    if (editableLayer === 'feedback') setEditingTextId(id);
+                  }}
+                  onEndEdit={() => {
+                    if (editableLayer === 'feedback') setEditingTextId(null);
+                  }}
+                  onCommitChange={editableLayer === 'feedback' ? onCommitTexts : () => {}}
                   getPaperRect={getPaperRect}
                 />
                 <StickerLayer
                   stickers={stickers}
-                  editable
-                  allowDrag={activeTool === 'select'}
-                  selectedStickerId={selectedStickerId}
-                  selectedStickerIds={multiSelectedStickerIds}
+                  editable={editableLayer === 'feedback'}
+                  allowDrag={editableLayer === 'feedback' && activeTool === 'select'}
+                  selectedStickerId={editableLayer === 'feedback' ? selectedStickerId : null}
+                  selectedStickerIds={editableLayer === 'feedback' ? multiSelectedStickerIds : []}
                   onSelect={(id) => {
+                    if (editableLayer !== 'feedback') return;
                     setSelectedStickerId(id);
                     if (id) {
                       clearMultiSelection();
