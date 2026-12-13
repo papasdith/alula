@@ -162,36 +162,46 @@ function drawScoreZonesOnCanvas(
   for (const z of zones) {
     const earned = zoneScoreMap.get(z.id) ?? null;
     if (earned === null) continue;
-    const tone = getScoreToneColor(earned, z.maxScore);
+    const isFull = z.maxScore > 0 && earned >= z.maxScore;
+    const isPartial = earned > 0 && !isFull;
+    const dotColor = isFull ? '#16A34A' : isPartial ? '#EA580C' : '#D9381E';
+    const bgColor = isFull ? '#F0FDF4' : isPartial ? '#FFF7ED' : '#FEF2F2';
+    const borderColor = isFull ? '#86EFAC' : isPartial ? '#FDBA74' : '#FCA5A5';
+    const textColor = isFull ? '#15803D' : isPartial ? '#C2410C' : '#B91C1C';
+
     const x = offsetX + z.x * width;
     const y = offsetY + z.y * height;
     const w = z.w * width;
-    const h = z.h * height;
 
     ctx.save();
-    drawRoundedRect(ctx, x, y, w, h, Math.max(6, width * 0.006));
-    ctx.lineWidth = Math.max(2.5, width * 0.0022);
-    ctx.strokeStyle = tone;
-    ctx.stroke();
-
-    const label = `${z.label}  ${earned}/${z.maxScore}`;
-    const fontSize = Math.max(18, width * 0.015);
+    // 清爽分色小徽章（不畫礙眼大框，右上緣輕巧呈現）
+    const label = `${z.label} · ${earned}/${z.maxScore}`;
+    const fontSize = Math.max(18, width * 0.0145);
     ctx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
     const tw = ctx.measureText(label).width;
-    const padX = fontSize * 0.5;
-    const badgeW = tw + padX * 2;
-    const badgeH = fontSize * 1.55;
-    const badgeX = Math.max(offsetX + 4, x);
-    const badgeY = Math.max(offsetY + 4, y - badgeH - 4);
+    const dotR = fontSize * 0.22;
+    const padX = fontSize * 0.55;
+    const badgeW = tw + padX * 2 + dotR * 2 + fontSize * 0.35;
+    const badgeH = fontSize * 1.6;
+    const badgeX = Math.max(offsetX + 6, Math.min(offsetX + width - badgeW - 6, x + w - badgeW));
+    const badgeY = Math.max(offsetY + 6, y - badgeH * 0.65);
 
-    drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 6);
-    ctx.fillStyle = tone;
+    drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, badgeH / 2);
+    ctx.fillStyle = bgColor;
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.8, width * 0.0014);
+    ctx.strokeStyle = borderColor;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(badgeX + padX + dotR, badgeY + badgeH / 2, dotR, 0, Math.PI * 2);
+    ctx.fillStyle = dotColor;
     ctx.fill();
 
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = textColor;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, badgeX + padX, badgeY + badgeH / 2 + 1);
+    ctx.fillText(label, badgeX + padX + dotR * 2 + fontSize * 0.35, badgeY + badgeH / 2 + 1);
     ctx.restore();
   }
 }

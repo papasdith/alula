@@ -43,14 +43,23 @@ export function AnswerZoneOverlay({
         const earnedScore = zoneScoreMap?.get(zone.id) ?? null;
 
         if (studentReadOnly) {
-          // 學生端未給分前保持 100% 乾淨紙張；已給分才顯示分色唯讀得分框（綠滿分／橙部份／紅零分）
+          // 學生端未給分前保持 100% 乾淨紙張；已給分只顯示清爽分色小徽章（不畫礙眼大框，零遮字）
           if (earnedScore === null) return null;
           const tone =
             zone.maxScore > 0 && earnedScore >= zone.maxScore
-              ? { border: 'border-[#16A34A]/80', badge: 'bg-[#16A34A] text-white' }
+              ? {
+                  pill: 'bg-[#F0FDF4]/95 border-[#86EFAC] text-[#15803D]',
+                  dot: 'bg-[#16A34A]',
+                }
               : earnedScore > 0
-                ? { border: 'border-[#EA580C]/80', badge: 'bg-[#EA580C] text-white' }
-                : { border: 'border-[#D9381E]/80', badge: 'bg-[#D9381E] text-white' };
+                ? {
+                    pill: 'bg-[#FFF7ED]/95 border-[#FDBA74] text-[#C2410C]',
+                    dot: 'bg-[#EA580C]',
+                  }
+                : {
+                    pill: 'bg-[#FEF2F2]/95 border-[#FCA5A5] text-[#B91C1C]',
+                    dot: 'bg-[#D9381E]',
+                  };
 
           return (
             <div
@@ -62,11 +71,12 @@ export function AnswerZoneOverlay({
                 width: `${safe.w * 100}%`,
                 height: `${safe.h * 100}%`,
               }}
-              className={`pointer-events-none absolute rounded-lg border-2 ${tone.border}`}
+              className="pointer-events-none absolute"
             >
               <span
-                className={`absolute -top-5 left-0 inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-extrabold shadow-xs ${tone.badge}`}
+                className={`absolute -top-3.5 right-0 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-extrabold shadow-xs backdrop-blur-xs ${tone.pill}`}
               >
+                <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
                 {zone.label} · {earnedScore}/{zone.maxScore}
               </span>
             </div>
