@@ -4,14 +4,21 @@ import { requireSupabase } from '@/core/storage/supabaseClient';
 
 export interface TeacherAuthGateProps {
   onSignedIn: () => void;
+  /** 若使用者係點擊電郵重設密碼連結回來，直接進入設定新密碼畫面 */
+  initialRecoveryMode?: boolean;
 }
 
 /**
- * 老師雲端登入／註冊門檻（僅在已設定 Supabase 環境變數時顯示）：
- * 支援 Email + 密碼登入與新老師註冊，確保每位老師只管理與批改自己所屬的功課。
+ * 老師雲端登入／註冊／忘記密碼門檻（僅在已設定 Supabase 環境變數時顯示）：
+ * 支援 Email + 密碼登入、新老師註冊、發送重設密碼電郵與設定新密碼。
  */
-export function TeacherAuthGate({ onSignedIn }: TeacherAuthGateProps) {
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+export function TeacherAuthGate({
+  onSignedIn,
+  initialRecoveryMode = false,
+}: TeacherAuthGateProps) {
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot' | 'reset'>(
+    initialRecoveryMode ? 'reset' : 'login',
+  );
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -21,7 +28,6 @@ export function TeacherAuthGate({ onSignedIn }: TeacherAuthGateProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleanEmail = email.trim();
-    if (!cleanEmail || !password) return;
 
     setLoading(true);
     setErrorMsg(null);
@@ -29,6 +35,33 @@ export function TeacherAuthGate({ onSignedIn }: TeacherAuthGateProps) {
 
     try {
       const sb = requireSupabase();
+      if (mode === 'forgot') {
+        if (!cleanEmail) {
+          setErrorMsg('請先輸入你的老師電郵。');
+          return;
+        }
+        const { error } = await sb.auth.resetPasswordForEmail(cleanEmail, {
+          redirectTo: window.location.origin,
+        });
+        if (error) throw error;
+        setInfoMsg('已發送重設密碼連結至你的電郵，請查收信箱（包括垃圾郵件夾）。');
+        return;
+      }
+
+      if (mode === 'reset') {
+        if (password.length < 6) {
+          setErrorMsg('新密碼長度須至少 6 個字元。');
+          return;
+        }
+        const { error } = await sb.auth.updateUser({ password });
+        if (error) throw error;
+        setInfoMsg('已成功更新密碼！正在進入工作台…');
+        onSignedIn();
+        return;
+      }
+
+      if (!cleanEmail || !password) return;
+
       if (mode === 'login') {
         const { error } = await sb.auth.signInWithPassword({
           email: cleanEmail,
@@ -80,51 +113,76 @@ export function TeacherAuthGate({ onSignedIn }: TeacherAuthGateProps) {
             中文科互動工作紙 · 老師工作台
           </p>
           <h1 className="mt-0.5 text-base font-extrabold text-[#1C1917]">
-            {mode === 'login' ? '登入老師帳號' : '建立新老師帳號'}
+            {mode === 'login'
+              ? '登入老師帳號'
+              : mode === 'signup'
+                ? '建立新老師帳號'
+                : mode === 'forgot'
+                  ? '重設老師密碼'
+                  : '設定新密碼'}
           </h1>
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4 px-6 py-6">
-          <div>
-            <label
-              htmlFor="teacher-email"
-              className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-600"
-            >
-              <Mail className="h-3.5 w-3.5 text-slate-400" />
-              老師電郵
-            </label>
-            <input
-              id="teacher-email"
-              type="email"
-              required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="teacher@school.edu.hk"
-              className="w-full rounded-2xl border border-slate-200 bg-[#F2F2F7]/50 px-4 py-3 text-sm font-semibold text-[#1C2430] outline-none transition focus:border-[#1E3A5F] focus:bg-white"
-            />
-          </div>
+          {mode !== 'reset' && (
+            <div>
+              <label
+                htmlFor="teacher-email"
+                className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-600"
+              >
+                <Mail className="h-3.5 w-3.5 text-slate-400" />
+                老師電郵
+              </label>
+              <input
+                id="teacher-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="teacher@school.edu.hk"
+                className="w-full rounded-2xl border border-slate-200 bg-[#F2F2F7]/50 px-4 py-3 text-sm font-semibold text-[#1C2430] outline-none transition focus:border-[#1E3A5F] focus:bg-white"
+              />
+            </div>
+          )}
 
-          <div>
-            <label
-              htmlFor="teacher-password"
-              className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-600"
-            >
-              <Lock className="h-3.5 w-3.5 text-slate-400" />
-              密碼
-            </label>
-            <input
-              id="teacher-password"
-              type="password"
-              required
-              minLength={6}
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="至少 6 位密碼"
-              className="w-full rounded-2xl border border-slate-200 bg-[#F2F2F7]/50 px-4 py-3 text-sm font-semibold text-[#1C2430] outline-none transition focus:border-[#1E3A5F] focus:bg-white"
-            />
-          </div>
+          {mode !== 'forgot' && (
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label
+                  htmlFor="teacher-password"
+                  className="flex items-center gap-1.5 text-xs font-bold text-slate-600"
+                >
+                  <Lock className="h-3.5 w-3.5 text-slate-400" />
+                  {mode === 'reset' ? '新密碼' : '密碼'}
+                </label>
+                {mode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('forgot');
+                      setErrorMsg(null);
+                      setInfoMsg(null);
+                    }}
+                    className="text-[11px] font-bold text-[#9A5B3E] hover:underline"
+                  >
+                    忘記密碼？
+                  </button>
+                )}
+              </div>
+              <input
+                id="teacher-password"
+                type="password"
+                required
+                minLength={6}
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="至少 6 位密碼"
+                className="w-full rounded-2xl border border-slate-200 bg-[#F2F2F7]/50 px-4 py-3 text-sm font-semibold text-[#1C2430] outline-none transition focus:border-[#1E3A5F] focus:bg-white"
+              />
+            </div>
+          )}
 
           {errorMsg && (
             <p className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-700">
@@ -146,24 +204,30 @@ export function TeacherAuthGate({ onSignedIn }: TeacherAuthGateProps) {
               <Loader2 className="h-4 w-4 animate-spin" />
             ) : mode === 'login' ? (
               '登入並進入功課總覽'
-            ) : (
+            ) : mode === 'signup' ? (
               '註冊老師帳號'
+            ) : mode === 'forgot' ? (
+              '發送重設密碼電郵'
+            ) : (
+              '確認更新密碼'
             )}
           </button>
 
-          <div className="pt-1 text-center">
-            <button
-              type="button"
-              onClick={() => {
-                setMode(mode === 'login' ? 'signup' : 'login');
-                setErrorMsg(null);
-                setInfoMsg(null);
-              }}
-              className="text-xs font-bold text-[#1E3A5F] underline-offset-4 hover:underline"
-            >
-              {mode === 'login' ? '未有帳號？建立新老師帳號' : '已有帳號？返回登入'}
-            </button>
-          </div>
+          {mode !== 'reset' && (
+            <div className="pt-1 text-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode(mode === 'login' ? 'signup' : 'login');
+                  setErrorMsg(null);
+                  setInfoMsg(null);
+                }}
+                className="text-xs font-bold text-[#1E3A5F] underline-offset-4 hover:underline"
+              >
+                {mode === 'login' ? '未有帳號？建立新老師帳號' : '返回老師登入'}
+              </button>
+            </div>
+          )}
         </form>
       </div>
     </div>

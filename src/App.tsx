@@ -31,6 +31,7 @@ export function App() {
   const cloudEnabled = isSupabaseConfigured();
   const [authReady, setAuthReady] = useState(!cloudEnabled);
   const [teacherUser, setTeacherUser] = useState<User | null>(null);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
 
   useEffect(() => {
     const onPopState = () => setRoute(getCurrentRoute());
@@ -51,7 +52,10 @@ export function App() {
       setAuthReady(true);
     });
 
-    const { data: sub } = sb.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = sb.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+      }
       const user = session?.user ?? null;
       setTeacherUser(isTeacherUser(user) ? user : null);
       setAuthReady(true);
@@ -93,10 +97,12 @@ export function App() {
         </div>
       );
     }
-    if (cloudEnabled && !teacherUser) {
+    if (cloudEnabled && (!teacherUser || isPasswordRecovery)) {
       return (
         <TeacherAuthGate
+          initialRecoveryMode={isPasswordRecovery}
           onSignedIn={() => {
+            setIsPasswordRecovery(false);
             const sb = getSupabaseClient();
             if (!sb) return;
             void sb.auth.getUser().then(({ data }) => {
