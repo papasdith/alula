@@ -408,6 +408,10 @@ export function StudentWorkPage({
         studentDisplayName: student.studentKey,
         documents: bundle.documents,
         pages: bundle.pages,
+        zones: bundle.zones,
+        zoneScoreMap: studentZoneScoreMap,
+        totalEarned: studentScoreSummary?.totalScore ?? null,
+        totalMax: studentScoreSummary?.maxScore ?? 0,
         studentPageData: myPageData,
         onProgress: (done, total) => setExportProgress({ done, total }),
       });

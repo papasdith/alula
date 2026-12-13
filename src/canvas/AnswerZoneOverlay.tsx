@@ -62,24 +62,18 @@ export function AnswerZoneOverlay({
                   };
 
           return (
-            <div
+            <span
               key={zone.id}
               data-zone-id={zone.id}
               style={{
-                left: `${safe.x * 100}%`,
                 top: `${safe.y * 100}%`,
-                width: `${safe.w * 100}%`,
-                height: `${safe.h * 100}%`,
+                right: '1.8%',
               }}
-              className="pointer-events-none absolute"
+              className={`pointer-events-none absolute inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-extrabold shadow-xs backdrop-blur-xs ${tone.pill}`}
             >
-              <span
-                className={`absolute -top-3.5 right-0 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-extrabold shadow-xs backdrop-blur-xs ${tone.pill}`}
-              >
-                <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
-                {zone.label} · {earnedScore}/{zone.maxScore}
-              </span>
-            </div>
+              <span className={`h-1.5 w-1.5 rounded-full ${tone.dot}`} />
+              {zone.label} · {earnedScore}/{zone.maxScore}
+            </span>
           );
         }
 

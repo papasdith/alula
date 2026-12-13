@@ -169,12 +169,10 @@ function drawScoreZonesOnCanvas(
     const borderColor = isFull ? '#86EFAC' : isPartial ? '#FDBA74' : '#FCA5A5';
     const textColor = isFull ? '#15803D' : isPartial ? '#C2410C' : '#B91C1C';
 
-    const x = offsetX + z.x * width;
     const y = offsetY + z.y * height;
-    const w = z.w * width;
 
     ctx.save();
-    // 清爽分色小徽章（不畫礙眼大框，右上緣輕巧呈現）
+    // 清爽分色小徽章：一律對齊紙張右邊界留白處垂直排齊，永不遮蓋題目文字
     const label = `${z.label} · ${earned}/${z.maxScore}`;
     const fontSize = Math.max(18, width * 0.0145);
     ctx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
@@ -183,8 +181,9 @@ function drawScoreZonesOnCanvas(
     const padX = fontSize * 0.55;
     const badgeW = tw + padX * 2 + dotR * 2 + fontSize * 0.35;
     const badgeH = fontSize * 1.6;
-    const badgeX = Math.max(offsetX + 6, Math.min(offsetX + width - badgeW - 6, x + w - badgeW));
-    const badgeY = Math.max(offsetY + 6, y - badgeH * 0.65);
+    const marginRight = Math.max(16, width * 0.018);
+    const badgeX = offsetX + width - badgeW - marginRight;
+    const badgeY = Math.max(offsetY + 6, Math.min(offsetY + height - badgeH - 6, y));
 
     drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, badgeH / 2);
     ctx.fillStyle = bgColor;
@@ -503,30 +502,44 @@ export interface ExportStudentPdfParams {
   studentDisplayName: string;
   documents: readonly LessonDocument[];
   pages: readonly Page[];
+  zones?: readonly AnswerZone[];
+  zoneScoreMap?: ReadonlyMap<string, number | null>;
+  totalEarned?: number | null;
+  totalMax?: number;
   studentPageData: readonly StudentPageData[];
   onProgress?: (done: number, total: number) => void;
 }
 
-/** 學生端一鍵匯出個人作答 PDF（供交上 Google Classroom） */
+/**
+ * 學生端「智慧單一版本」一鍵匯出個人 PDF（免學生揀錯版本交上 Google Classroom）：
+ * - 未批改：輸出乾淨頁首（姓名＋頁碼）＋原卷＋學生作答
+ * - 老師已給分：自動加上頁首「總分＋姓名＋本頁得分」與卷面清爽分色小徽章（無礙眼大框）
+ */
 export async function exportStudentPdf(params: ExportStudentPdfParams): Promise<void> {
+  const zones = params.zones ?? [];
+  const zoneScoreMap = params.zoneScoreMap ?? new Map<string, number | null>();
+  const hasAnyScore =
+    (params.totalEarned !== null && params.totalEarned !== undefined) ||
+    Array.from(zoneScoreMap.values()).some((v) => v !== null);
+
   return exportGradedPdf({
     lessonTitle: params.lessonTitle,
     studentDisplayName: params.studentDisplayName,
     documents: params.documents,
     pages: params.pages,
-    zones: [],
-    zoneScoreMap: new Map(),
-    totalEarned: null,
-    totalMax: 0,
+    zones,
+    zoneScoreMap,
+    totalEarned: params.totalEarned ?? null,
+    totalMax: params.totalMax ?? 0,
     studentPageData: params.studentPageData,
     options: {
       scope: 'all_docs',
       includeStudentLayer: true,
       includeFeedbackLayer: true,
       includeStickers: true,
-      includeScoreBoxes: false,
+      includeScoreBoxes: hasAnyScore,
       includeMasterLayer: true,
-      includeHeaderSummary: false,
+      includeHeaderSummary: true,
       includeSidePanel: false,
       anonymousMode: false,
     },
