@@ -29,6 +29,9 @@ export interface StudentSwitcherBarProps {
   activeQuestionLabel?: string | null;
   activeQuestionIndex?: number;
   questionCount?: number;
+  allQuestions?: Array<{ id: string; label: string; maxScore: number; earnedScore: number | null }>;
+  onSelectQuestion?: (zoneId: string) => void;
+  onSelectPageIndex?: (pageIndex: number) => void;
   onStepQuestion?: (delta: -1 | 1) => void;
   isFullscreen: boolean;
   isSplitMarkingOpen?: boolean;
@@ -312,6 +315,9 @@ export interface WorksheetPaneOverlaysProps {
   activeQuestionLabel?: string | null;
   activeQuestionIndex?: number;
   questionCount?: number;
+  allQuestions?: Array<{ id: string; label: string; maxScore: number; earnedScore: number | null }>;
+  onSelectQuestion?: (zoneId: string) => void;
+  onSelectPageIndex?: (pageIndex: number) => void;
   onStepQuestion?: (delta: -1 | 1) => void;
   isFullscreen: boolean;
   onSelectStudent: (studentId: string) => void;
@@ -339,6 +345,9 @@ export function WorksheetPaneOverlays({
   activeQuestionLabel = null,
   activeQuestionIndex = 0,
   questionCount = 0,
+  allQuestions = [],
+  onSelectQuestion,
+  onSelectPageIndex,
   onStepQuestion,
   isFullscreen,
   onSelectStudent,
@@ -347,6 +356,7 @@ export function WorksheetPaneOverlays({
   onToggleFullscreen,
 }: WorksheetPaneOverlaysProps) {
   const [pickerSide, setPickerSide] = useState<'left' | 'right' | null>(null);
+  const [showJumpMenu, setShowJumpMenu] = useState(false);
   const leftStuBtnRef = useRef<HTMLButtonElement>(null);
   const rightStuBtnRef = useRef<HTMLButtonElement>(null);
   const longPressTimerRef = useRef<number | null>(null);
@@ -576,12 +586,21 @@ export function WorksheetPaneOverlays({
             <ChevronLeft className="h-3.5 w-3.5" />
             上一題
           </button>
-          <span className="px-1 text-[11px] font-extrabold tabular-nums text-[#D9381E]">
+          <button
+            type="button"
+            onClick={() => setShowJumpMenu((v) => !v)}
+            title="點擊快速跳至任何題目"
+            className={`rounded-full px-2 py-1 text-[11px] font-extrabold tabular-nums transition ${
+              showJumpMenu
+                ? 'bg-[#CE8461] text-white'
+                : 'text-[#D9381E] hover:bg-[#EFE8DB]'
+            }`}
+          >
             {activeQuestionLabel ?? `Q${activeQuestionIndex + 1}`}
-            <span className="ml-1 font-semibold text-[#8C7A6B]">
+            <span className={`ml-1 font-semibold ${showJumpMenu ? 'text-white/85' : 'text-[#8C7A6B]'}`}>
               {activeQuestionIndex + 1}/{questionCount}
             </span>
-          </span>
+          </button>
           <button
             type="button"
             disabled={questionCount <= 1}
@@ -614,9 +633,18 @@ export function WorksheetPaneOverlays({
               <ChevronLeft className="h-3.5 w-3.5" />
               上一頁
             </button>
-            <span className="px-1 text-[11px] font-extrabold tabular-nums">
+            <button
+              type="button"
+              onClick={() => setShowJumpMenu((v) => !v)}
+              title="點擊快速跳至任何頁碼"
+              className={`rounded-full px-2 py-1 text-[11px] font-extrabold tabular-nums transition ${
+                showJumpMenu
+                  ? 'bg-[#CE8461] text-white'
+                  : 'text-[#1C1917] hover:bg-[#EFE8DB]'
+              }`}
+            >
               {activePageIndex + 1}/{pageCount}
-            </span>
+            </button>
             <button
               type="button"
               disabled={activePageIndex >= pageCount - 1}
@@ -680,6 +708,87 @@ export function WorksheetPaneOverlays({
             </span>
           </button>
         </>
+      )}
+
+      {/* 點擊中間 Q3 3/3 或頁碼彈出：快速跳題／跳頁選單 */}
+      {showJumpMenu && (
+        <div
+          className="absolute inset-0 z-34"
+          onClick={() => setShowJumpMenu(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute right-3 bottom-36 z-36 flex max-h-72 w-56 flex-col overflow-hidden rounded-2xl border border-[#E7DFD1] bg-white/98 shadow-2xl sm:bottom-32"
+          >
+            <div className="flex items-center justify-between border-b border-[#EFE8DB] bg-[#FAF6EE] px-3.5 py-2">
+              <span className="text-xs font-extrabold text-[#1C1917]">
+                {questionCount > 0 ? `快速跳題（共 ${questionCount} 題）` : `快速跳頁（共 ${pageCount} 頁）`}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowJumpMenu(false)}
+                className="rounded-lg p-1 text-[#8C7A6B] hover:bg-[#EFE8DB] hover:text-[#1C1917]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto p-1.5">
+              {questionCount > 0 && allQuestions.length > 0
+                ? allQuestions.map((q, idx) => {
+                    const isCurrent = idx === activeQuestionIndex;
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() => {
+                          onSelectQuestion?.(q.id);
+                          setShowJumpMenu(false);
+                        }}
+                        className={`mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold transition last:mb-0 ${
+                          isCurrent
+                            ? 'bg-[#1C1917] text-white'
+                            : 'text-[#1C1917] hover:bg-[#FAF6EE]'
+                        }`}
+                      >
+                        <span className="truncate">{q.label}</span>
+                        <span
+                          className={`ml-2 shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold ${
+                            isCurrent
+                              ? 'bg-white/20 text-white'
+                              : q.earnedScore !== null
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-[#F6F2EA] text-[#8C7A6B]'
+                          }`}
+                        >
+                          {q.earnedScore !== null ? `${q.earnedScore}/${q.maxScore}` : `滿分 ${q.maxScore}`}
+                        </span>
+                      </button>
+                    );
+                  })
+                : Array.from({ length: pageCount }, (_, idx) => {
+                    const isCurrent = idx === activePageIndex;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => {
+                          onSelectPageIndex?.(idx);
+                          setShowJumpMenu(false);
+                        }}
+                        className={`mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold transition last:mb-0 ${
+                          isCurrent
+                            ? 'bg-[#1C1917] text-white'
+                            : 'text-[#1C1917] hover:bg-[#FAF6EE]'
+                        }`}
+                      >
+                        <span>第 {idx + 1} 頁</span>
+                        {isCurrent && <span className="text-[10px] opacity-80">目前</span>}
+                      </button>
+                    );
+                  })}
+            </div>
+          </div>
+        </div>
       )}
 
       {/* 長按左右學生名字彈出：全班學生快速跳轉名單 */}

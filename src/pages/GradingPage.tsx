@@ -1010,6 +1010,17 @@ export function GradingPage() {
             activeQuestionLabel={activeQuestionZone?.label ?? null}
             activeQuestionIndex={activeQuestionIndex}
             questionCount={orderedZones.length}
+            allQuestions={orderedZones.map((z) => ({
+              id: z.id,
+              label: z.label,
+              maxScore: z.maxScore,
+              earnedScore: zoneScoreMap.get(z.id) ?? null,
+            }))}
+            onSelectQuestion={(zoneId) => handleSelectZoneForScheme(zoneId, false, true)}
+            onSelectPageIndex={(idx) => {
+              const target = docPages[idx];
+              if (target) store.setActivePageId(target.id);
+            }}
             onStepQuestion={(delta) => stepQuestion(delta, false)}
             isFullscreen={isFullscreen}
             onSelectStudent={store.setActiveStudentId}
