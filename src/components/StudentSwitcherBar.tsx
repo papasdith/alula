@@ -417,7 +417,7 @@ export function WorksheetPaneOverlays({
   const holdDelayRef = useRef<number | null>(null);
   const holdIntervalRef = useRef<number | null>(null);
   const holdModeRef = useRef<{ kind: 'page' | 'question'; delta: -1 | 1 } | null>(null);
-  const holdFiredRepeatRef = useRef(false);
+  const suppressNextClickRef = useRef(false);
   const [holdingDir, setHoldingDir] = useState<'prev' | 'next' | null>(null);
 
   const runStep = (kind: 'page' | 'question', delta: -1 | 1) => {
@@ -442,34 +442,32 @@ export function WorksheetPaneOverlays({
   };
 
   useEffect(() => {
-    const onWindowUp = () => {
-      const mode = holdModeRef.current;
-      if (!mode) return;
-      const repeated = holdFiredRepeatRef.current;
+    const onRelease = () => {
+      if (!holdModeRef.current) return;
       stopHoldRepeat();
-      holdFiredRepeatRef.current = false;
-      if (!repeated) {
-        runStep(mode.kind, mode.delta);
-      }
     };
-    window.addEventListener('pointerup', onWindowUp);
-    window.addEventListener('pointercancel', onWindowUp);
+    window.addEventListener('pointerup', onRelease);
+    window.addEventListener('pointercancel', onRelease);
+    window.addEventListener('mouseup', onRelease);
+    window.addEventListener('touchend', onRelease);
+    window.addEventListener('blur', onRelease);
     return () => {
-      window.removeEventListener('pointerup', onWindowUp);
-      window.removeEventListener('pointercancel', onWindowUp);
+      window.removeEventListener('pointerup', onRelease);
+      window.removeEventListener('pointercancel', onRelease);
+      window.removeEventListener('mouseup', onRelease);
+      window.removeEventListener('touchend', onRelease);
+      window.removeEventListener('blur', onRelease);
       stopHoldRepeat();
     };
   }, []);
 
-  const startHoldRepeat = (e: React.PointerEvent, kind: 'page' | 'question', delta: -1 | 1) => {
-    e.preventDefault();
-    e.stopPropagation();
+  const startHoldRepeat = (kind: 'page' | 'question', delta: -1 | 1) => {
     stopHoldRepeat();
     holdModeRef.current = { kind, delta };
-    holdFiredRepeatRef.current = false;
+    suppressNextClickRef.current = false;
     setHoldingDir(delta < 0 ? 'prev' : 'next');
     holdDelayRef.current = window.setTimeout(() => {
-      holdFiredRepeatRef.current = true;
+      suppressNextClickRef.current = true;
       const mode = holdModeRef.current;
       if (mode) runStep(mode.kind, mode.delta);
       holdIntervalRef.current = window.setInterval(() => {
@@ -477,6 +475,15 @@ export function WorksheetPaneOverlays({
         if (cur) runStep(cur.kind, cur.delta);
       }, 150);
     }, 260);
+  };
+
+  const handleStepClick = (kind: 'page' | 'question', delta: -1 | 1) => {
+    stopHoldRepeat();
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
+    runStep(kind, delta);
   };
 
   const badge = formatScoreBadge(earnedScore, maxScore);
@@ -554,11 +561,12 @@ export function WorksheetPaneOverlays({
 
       {/* 右下角浮動快速導覽膠囊（與左下角 100% 縮放對調，右手拇指順手；長按「上一／下一」可連續快速換頁／換題） */}
       {questionCount > 0 && onStepQuestion ? (
-        <div className="no-touch-select absolute right-3 bottom-24 z-25 flex items-center gap-0.5 rounded-full border border-[#E7DFD1] bg-[#FAF6EE]/95 px-1.5 py-1 text-xs font-bold text-[#1C1917] shadow-lg backdrop-blur-xl sm:bottom-20">
+        <div className="no-touch-select absolute right-3 bottom-24 z-35 flex items-center gap-0.5 rounded-full border border-[#E7DFD1] bg-[#FAF6EE]/95 px-1.5 py-1 text-xs font-bold text-[#1C1917] shadow-lg backdrop-blur-xl sm:bottom-20">
           <button
             type="button"
             disabled={questionCount <= 1}
-            onPointerDown={(e) => startHoldRepeat(e, 'question', -1)}
+            onClick={() => handleStepClick('question', -1)}
+            onPointerDown={() => startHoldRepeat('question', -1)}
             onContextMenu={(e) => e.preventDefault()}
             title="短按：上一題｜長按：快速連續切換"
             className={`no-touch-select inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-bold transition active:scale-95 disabled:opacity-30 ${
@@ -577,7 +585,8 @@ export function WorksheetPaneOverlays({
           <button
             type="button"
             disabled={questionCount <= 1}
-            onPointerDown={(e) => startHoldRepeat(e, 'question', 1)}
+            onClick={() => handleStepClick('question', 1)}
+            onPointerDown={() => startHoldRepeat('question', 1)}
             onContextMenu={(e) => e.preventDefault()}
             title="短按：下一題｜長按：快速連續切換"
             className={`no-touch-select inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-bold transition active:scale-95 disabled:opacity-30 ${
@@ -590,11 +599,12 @@ export function WorksheetPaneOverlays({
         </div>
       ) : (
         pageCount > 1 && (
-          <div className="no-touch-select absolute right-3 bottom-24 z-25 flex items-center gap-0.5 rounded-full border border-[#E7DFD1] bg-[#FAF6EE]/95 px-1.5 py-1 text-xs font-bold text-[#1C1917] shadow-lg backdrop-blur-xl sm:bottom-20">
+          <div className="no-touch-select absolute right-3 bottom-24 z-35 flex items-center gap-0.5 rounded-full border border-[#E7DFD1] bg-[#FAF6EE]/95 px-1.5 py-1 text-xs font-bold text-[#1C1917] shadow-lg backdrop-blur-xl sm:bottom-20">
             <button
               type="button"
               disabled={activePageIndex <= 0}
-              onPointerDown={(e) => startHoldRepeat(e, 'page', -1)}
+              onClick={() => handleStepClick('page', -1)}
+              onPointerDown={() => startHoldRepeat('page', -1)}
               onContextMenu={(e) => e.preventDefault()}
               title="短按：上一頁｜長按：快速連續翻頁"
               className={`no-touch-select inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-bold transition active:scale-95 disabled:opacity-30 ${
@@ -610,7 +620,8 @@ export function WorksheetPaneOverlays({
             <button
               type="button"
               disabled={activePageIndex >= pageCount - 1}
-              onPointerDown={(e) => startHoldRepeat(e, 'page', 1)}
+              onClick={() => handleStepClick('page', 1)}
+              onPointerDown={() => startHoldRepeat('page', 1)}
               onContextMenu={(e) => e.preventDefault()}
               title="短按：下一頁｜長按：快速連續翻頁"
               className={`no-touch-select inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-bold transition active:scale-95 disabled:opacity-30 ${
