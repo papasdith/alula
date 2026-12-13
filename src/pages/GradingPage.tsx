@@ -186,6 +186,42 @@ export function GradingPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [students, activeStudent, store]);
 
+  // 進入批改頁、切換回分頁或等待首名學生入座時，自動向雲端拉取最新學生名單與作答筆跡
+  const syncLatestWorkspace = useCallback(async () => {
+    const lessonId = lesson?.id;
+    if (!lessonId) return;
+    const fresh = await lessonRepo.getLessonWorkspace(lessonId);
+    if (fresh) {
+      useWorkspaceStore.getState().refreshWorkspaceBundle(fresh);
+    }
+  }, [lesson?.id]);
+
+  useEffect(() => {
+    void syncLatestWorkspace();
+  }, [syncLatestWorkspace]);
+
+  useEffect(() => {
+    const onFocus = () => void syncLatestWorkspace();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void syncLatestWorkspace();
+    };
+    window.addEventListener('focus', onFocus);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [syncLatestWorkspace]);
+
+  // 若尚無學生入座，每 5 秒自動補查一次作為 Realtime 的雙重保險
+  useEffect(() => {
+    if (!lesson?.id || students.length > 0) return;
+    const timer = window.setInterval(() => {
+      void syncLatestWorkspace();
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [lesson?.id, students.length, syncLatestWorkspace]);
+
   // Supabase Realtime：免 F5 即時接收新入座學生、舉手狀態、學生新筆跡與分數變動
   useEffect(() => {
     const lessonId = lesson?.id;
@@ -255,11 +291,18 @@ export function GradingPage() {
           <p className="mt-2 text-xs leading-relaxed text-slate-500">
             請先返回備課頁或總覽頁派發功課代碼（<span className="font-mono font-bold text-[#1E3A5F]">{lesson.workCode}</span>）與 QR Code。學生掃碼入座後，此處會即時自動出現學生卷面。
           </p>
-          <div className="mt-5 flex justify-center gap-2">
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => void syncLatestWorkspace()}
+              className="rounded-2xl bg-[#1E3A5F] px-4 py-2 text-xs font-bold text-white hover:bg-[#162C49]"
+            >
+              重新整理名單
+            </button>
             <button
               type="button"
               onClick={() => store.setView('prep')}
-              className="rounded-2xl bg-[#1E3A5F] px-4 py-2 text-xs font-bold text-white hover:bg-[#162C49]"
+              className="rounded-2xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-[#1E3A5F] hover:bg-slate-50"
             >
               返回備課頁派發
             </button>

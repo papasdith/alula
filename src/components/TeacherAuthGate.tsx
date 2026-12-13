@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { BookOpen, Cloud, Loader2, Lock, Mail } from 'lucide-react';
+import { Cloud, Loader2, Lock, Mail } from 'lucide-react';
 import { requireSupabase } from '@/core/storage/supabaseClient';
 
 export interface TeacherAuthGateProps {
@@ -64,28 +64,24 @@ export function TeacherAuthGate({ onSignedIn }: TeacherAuthGateProps) {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F2F2F7] px-4 py-10 pt-[calc(2.5rem+env(safe-area-inset-top))]">
-      <div className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-[0_14px_40px_rgba(30,58,95,0.10)]">
-        <div className="border-b border-slate-100 bg-[#FCF9F1] px-6 py-5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#1E3A5F] text-white shadow-xs">
-                <BookOpen className="h-5 w-5" />
-              </div>
-              <div>
-                <p className="text-[11px] font-bold tracking-wider text-slate-500">
-                  Alula 老師工作台
-                </p>
-                <h1 className="text-base font-extrabold text-[#1E3A5F]">
-                  {mode === 'login' ? '登入老師帳號' : '建立新老師帳號'}
-                </h1>
-              </div>
-            </div>
-            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-700 ring-1 ring-emerald-200">
-              <Cloud className="h-3 w-3" />
-              雲端同步
-            </span>
-          </div>
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F6F2EA] px-4 py-10 pt-[calc(2.5rem+env(safe-area-inset-top))]">
+      <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[#E7DFD1] bg-white shadow-[0_16px_44px_rgba(28,25,23,0.08)]">
+        <div className="relative border-b border-[#EFE8DB] bg-[#FAF6EE] px-6 py-6 text-center">
+          <span className="absolute top-4 right-4 inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-[#9A5B3E] ring-1 ring-[#E6D5C7]">
+            <Cloud className="h-3 w-3 text-[#CE8461]" />
+            雲端同步
+          </span>
+          <img
+            src="/alula-logo.jpg"
+            alt="Alula"
+            className="mx-auto h-28 w-28 rounded-2xl object-cover"
+          />
+          <p className="mt-1 text-[11px] font-bold tracking-widest text-[#8C7A6B]">
+            中文科互動工作紙 · 老師工作台
+          </p>
+          <h1 className="mt-0.5 text-base font-extrabold text-[#1C1917]">
+            {mode === 'login' ? '登入老師帳號' : '建立新老師帳號'}
+          </h1>
         </div>
 
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4 px-6 py-6">

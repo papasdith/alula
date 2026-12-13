@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BookOpen, Cloud, LayoutGrid, List, LogOut, Plus, Search } from 'lucide-react';
+import { Cloud, LayoutGrid, List, LogOut, Plus, Search } from 'lucide-react';
 import type { LessonSummary } from '@/core';
 import { getSupabaseClient, isSupabaseConfigured, lessonRepo } from '@/core/storage';
 import { LessonCard } from '@/components/LessonCard';
@@ -52,6 +52,13 @@ export function DashboardPage() {
 
   useEffect(() => {
     void refreshSummaries();
+  }, [refreshSummaries]);
+
+  // 切換回分頁時自動重新整理學生人數與舉手數
+  useEffect(() => {
+    const onFocus = () => void refreshSummaries();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
   }, [refreshSummaries]);
 
   const openLesson = async (lessonId: string, target: 'prep' | 'grading') => {
@@ -134,19 +141,21 @@ export function DashboardPage() {
   }, [summaries, search]);
 
   return (
-    <div className="min-h-screen bg-[#F2F2F7]">
-      <header className="safe-top sticky top-0 z-20 border-b border-slate-200/90 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-4">
+    <div className="min-h-screen bg-[#F6F2EA]">
+      <header className="safe-top sticky top-0 z-20 border-b border-[#E7DFD1] bg-[#FAF6EE]/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#1E3A5F] text-white shadow-sm">
-              <BookOpen className="h-5 w-5" />
-            </div>
+            <img
+              src="/alula-logo.jpg"
+              alt="Alula"
+              className="h-12 w-12 rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE] object-cover shadow-2xs"
+            />
             <div>
-              <h1 className="text-lg font-extrabold tracking-tight text-[#1E3A5F]">
+              <h1 className="text-lg font-extrabold tracking-tight text-[#1C1917]">
                 Alula · 老師總管理後台
               </h1>
-              <p className="text-xs text-slate-500">
-                紙張與墨水工作區 · {cloudEnabled ? 'Supabase 雲端即時同步中' : '本機離線試用模式'}（共 {summaries.length} 份功課）
+              <p className="text-xs text-[#6E6259]">
+                紙張與墨水工作區 · {cloudEnabled ? '雲端即時同步中' : '本機離線試用模式'}（共 {summaries.length} 份功課）
               </p>
             </div>
           </div>

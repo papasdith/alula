@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, BookOpen, Hash, Loader2, User } from 'lucide-react';
+import { ArrowRight, Hash, Loader2, User } from 'lucide-react';
 import { normalizeWorkCode } from '@/core';
 import { lessonRepo, studentRepo, type PublicLessonInfo } from '@/core/storage';
 
@@ -128,21 +128,19 @@ export function StudentJoinPage({
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F2F2F7] px-4 py-10 pt-[calc(2.5rem+env(safe-area-inset-top))]">
-      <div className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-200/90 bg-white shadow-[0_14px_40px_rgba(30,58,95,0.10)]">
-        {/* 頂部書卷橫幅 */}
-        <div className="border-b border-slate-100 bg-[#FCF9F1] px-6 py-5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#1E3A5F] text-white shadow-xs">
-              <BookOpen className="h-4.5 w-4.5" />
-            </div>
-            <div>
-              <p className="text-[11px] font-bold tracking-wider text-slate-500">
-                Alula 互動工作紙
-              </p>
-              <h1 className="text-base font-extrabold text-[#1E3A5F]">學生入座開始作答</h1>
-            </div>
-          </div>
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F6F2EA] px-4 py-10 pt-[calc(2.5rem+env(safe-area-inset-top))]">
+      <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[#E7DFD1] bg-white shadow-[0_16px_44px_rgba(28,25,23,0.08)]">
+        {/* 頂部 Alula 書卷橫幅 */}
+        <div className="border-b border-[#EFE8DB] bg-[#FAF6EE] px-6 py-5 text-center">
+          <img
+            src="/alula-logo.jpg"
+            alt="Alula"
+            className="mx-auto h-24 w-24 rounded-2xl object-cover"
+          />
+          <p className="mt-1 text-[11px] font-bold tracking-widest text-[#8C7A6B]">
+            Alula 互動工作紙
+          </p>
+          <h1 className="mt-0.5 text-base font-extrabold text-[#1C1917]">學生入座開始作答</h1>
         </div>
 
         <div className="px-6 py-6">
