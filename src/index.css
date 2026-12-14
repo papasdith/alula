@@ -1,12 +1,22 @@
 @import "tailwindcss";
 
 :root {
-  --surface-canvas: #F2F2F7;
+  --surface-canvas: #F3F2EE;
+  --surface-desk: #F3F2EE;
+  --surface-ivory: #F8F9F7;
   --surface-paper: #FFFFFF;
+  --border-stone: #E6E5DF;
+  --ink-charcoal: #383B38;
+  --ink-muted: #5C605C;
+  --ink-sage: #6E8F7B;
+  --ink-sage-dark: #587865;
+  --ink-mocha: #8A5432;
+  --ink-terracotta: #C97A57;
   --ink-primary: #1E3A5F;
   --ink-primary-hover: #162C49;
   --ink-cinnabar: #D9381E;
   --ink-cinnabar-hover: #B82D16;
+  --ink-jade: #587865;
 }
 
 html,
@@ -14,9 +24,84 @@ body,
 #root {
   height: 100%;
   background-color: var(--surface-canvas);
-  color: #1c2430;
+  color: var(--ink-charcoal);
+  font-family: "LXGW WenKai TC", -apple-system, BlinkMacSystemFont, "PingFang HK", "PingFang TC", sans-serif;
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* 密碼欄還原系統無襯線字體，令圓點均勻清晰 */
+input[type="password"] {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  letter-spacing: 0.14em;
+}
+
+/* 超幼雅緻捲軸（借鏡《呼吸片語》） */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #DFDED7;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #C9C8BF;
+}
+
+/* 書卷標題字體（霞鶩文楷 ＋ 柔和字距） */
+.font-editorial {
+  font-family: "LXGW WenKai TC", "Songti TC", serif;
+  letter-spacing: 0.06em;
+}
+
+/* 英文品牌襯線體（Cormorant Garamond） */
+.font-brand {
+  font-family: "Cormorant Garamond", "LXGW WenKai TC", Georgia, serif;
+}
+
+/* 高雅淺石膏紙底 ＋ 極細微噪點（0.014 不泛黃、極致清透耐看） */
+.alula-paper-bg {
+  background-color: #F3F2EE;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.014'/%3E%3C/svg%3E");
+}
+
+/* 批改／備課書桌清雅石膏底色（自然托起純白試卷紙面） */
+.alula-desk-bg {
+  background-color: #EFECE6;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)' opacity='0.012'/%3E%3C/svg%3E");
+}
+
+/* 純白書頁紙卡質感（克制邊線 ＋ 輕盈擴散陰影） */
+.alula-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E6E5DF;
+  box-shadow: 0 10px 36px -14px rgba(60, 50, 40, 0.06), 0 1px 3px rgba(60, 50, 40, 0.03);
+}
+
+.alula-card-hover {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, border-color 200ms ease;
+}
+
+.alula-card-hover:hover {
+  transform: translateY(-2px);
+  border-color: #C9D6CE;
+  box-shadow: 0 16px 38px -14px rgba(60, 50, 40, 0.11), 0 2px 6px rgba(60, 50, 40, 0.04);
+}
+
+/* 書籤吊掛卡專屬柔和陰影 */
+.alula-bookmark-shadow {
+  box-shadow: 0 14px 28px -8px rgba(45, 38, 30, 0.10);
+}
+
+/* 純淨白磨砂玻璃（頂欄／浮動工具膠囊） */
+.alula-glass {
+  background-color: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
 }
 
 /* iPad PWA（加入主畫面）安全頂距，防止與系統狀態列及頂部圓點重疊或模糊 */
@@ -90,14 +175,14 @@ textarea {
   width: 100%;
   border-collapse: collapse;
   margin: 0.4rem 0;
-  border: 1px solid #cbd5e1;
+  border: 1px solid #E7DFD1;
   border-radius: 0.5rem;
   overflow: hidden;
 }
 
 .rich-scheme-content th,
 .rich-scheme-content td {
-  border: 1px solid #cbd5e1;
+  border: 1px solid #E7DFD1;
   padding: 0.35rem 0.5rem;
   vertical-align: top;
   text-align: left;
@@ -107,8 +192,8 @@ textarea {
 }
 
 .rich-scheme-content th {
-  background-color: #e8eef5;
-  color: #1e3a5f;
+  background-color: #FAF6EE;
+  color: #1C1917;
   font-weight: 800;
 }
 

@@ -163,7 +163,7 @@ export function CourseworkGradebookView({
             type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7DFD1] bg-white px-3 py-2 text-xs font-bold text-[#44403C] transition hover:bg-[#FAF6EE] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E6E5DF] bg-white px-3 py-2 text-xs font-bold text-[#4E524E] transition hover:bg-[#F3F2EE] disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             重新整理

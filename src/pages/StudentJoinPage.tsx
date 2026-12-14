@@ -183,20 +183,30 @@ export function StudentJoinPage({
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F6F2EA] px-4 py-10 pt-[calc(2.5rem+env(safe-area-inset-top))]">
-      <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[#E7DFD1] bg-white shadow-[0_16px_44px_rgba(28,25,23,0.08)]">
-        {/* 頂部 Alula 書卷橫幅 */}
-        <div className="border-b border-[#EFE8DB] bg-[#FAF6EE] px-6 py-5 text-center">
-          <img
-            src="/alula-logo.jpg"
-            alt="Alula"
-            className="mx-auto h-24 w-24 rounded-2xl object-cover"
-          />
-          <p className="mt-1 text-[11px] font-bold tracking-widest text-[#8C7A6B]">
-            Alula 互動工作紙
-          </p>
-          <h1 className="mt-0.5 text-base font-extrabold text-[#1C1917]">學生入座開始作答</h1>
-        </div>
+    <div className="alula-paper-bg flex min-h-screen flex-col items-center justify-start px-4 pb-14">
+      {/* 書籤吊繩 */}
+      <div className="h-9 w-[1.5px] shrink-0 bg-[#BFC2BC] sm:h-12" aria-hidden="true" />
+
+      <div className="relative w-full max-w-[400px]">
+        <div className="alula-bookmark-shadow relative z-20 overflow-hidden rounded-t-[12px] border border-b-0 border-[#E6E5DF] bg-white">
+          {/* 頂部 Alula 書籤頁首 */}
+          <div className="flex flex-col items-center border-b border-dashed border-[#E6E5DF] px-7 pt-5 pb-5 text-center">
+            <div
+              className="mb-3.5 h-3.5 w-3.5 rounded-full border border-[#D5D4CD] bg-[#F3F2EE] shadow-inner"
+              aria-hidden="true"
+            />
+            <img
+              src="/alula-logo.jpg"
+              alt="Alula"
+              className="h-20 w-20 rounded-2xl border border-[#E6E5DF] bg-white object-cover shadow-xs"
+            />
+            <span className="font-editorial mt-2.5 text-xl font-bold tracking-[0.18em] text-[#383B38]">
+              Alula
+            </span>
+            <h1 className="mt-1 text-xs font-bold tracking-wider text-[#5C605C]">
+              學生入座開始作答
+            </h1>
+          </div>
 
         <div className="px-6 py-6">
           {loading ? (
@@ -237,7 +247,7 @@ export function StudentJoinPage({
           ) : (
             <div className="space-y-5">
               {/* 功課資訊卡片 */}
-              <div className="rounded-2xl border border-[#E8EEF5] bg-[#F7F9FC] px-4 py-3.5">
+              <div className="rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE] px-4 py-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="rounded-lg bg-[#E8EEF5] px-2.5 py-0.5 font-mono text-xs font-black tracking-wider text-[#1E3A5F]">
                     {lessonInfo.workCode}
@@ -401,6 +411,17 @@ export function StudentJoinPage({
             </div>
           )}
         </div>
+        </div>
+
+        {/* 書籤燕尾缺口 */}
+        <svg
+          viewBox="0 0 400 28"
+          className="-mt-[1px] block h-7 w-full pointer-events-none drop-shadow-2xs"
+          aria-hidden="true"
+        >
+          <path d="M0,0 L400,0 L400,26 L200,8 L0,26 Z" fill="#FFFFFF" />
+          <path d="M0,0 L0,26 L200,8 L400,26 L400,0" fill="none" stroke="#E6E5DF" strokeWidth="1.2" />
+        </svg>
       </div>
     </div>
   );

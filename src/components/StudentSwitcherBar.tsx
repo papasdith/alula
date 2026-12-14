@@ -94,7 +94,7 @@ export function StudentSwitcherBar({
   }
 
   return (
-    <header className="safe-top sticky top-0 z-25 border-b border-[#E7DFD1] bg-[#FAF6EE]/95 shadow-2xs backdrop-blur-md">
+    <header className="safe-top sticky top-0 z-25 border-b border-[#E6E5DF] bg-white/95 shadow-2xs backdrop-blur-md">
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
           {/* 左：返回 + 學生選擇 + 求助 + 直接輸入數字分數 */}
           <div className="flex flex-wrap items-center gap-2">
@@ -233,7 +233,7 @@ export function StudentSwitcherBar({
           {/* 右：批改模式（全班總覽／單人批改／全班逐頁／全班逐題）+ 左右欄 + 匿名 + 備課 + 全螢幕 */}
           <div className="flex flex-wrap items-center gap-1.5">
             {onChangeGradingViewMode && (
-              <div className="flex items-center rounded-xl border border-[#E7DFD1] bg-[#F2EBE0] p-0.5 text-[11px] font-bold">
+              <div className="flex items-center rounded-xl border border-[#E6E5DF] bg-[#F3F2EE] p-0.5 text-[11px] font-bold">
                 {(
                   [
                     { id: 'matrix', label: '全班總覽' },

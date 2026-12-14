@@ -303,13 +303,13 @@ export function ClassViewWorkMatrix({
   }, [selectedZone]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#F6F2EA]">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#F3F2EE]">
       {/* 頂部篩選、搜尋與子模式切換列 */}
-      <div className="shrink-0 border-b border-[#E7DFD1] bg-[#FAF6EE]/95 px-4 py-2.5">
+      <div className="shrink-0 border-b border-[#E6E5DF] bg-white px-4 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           {/* 左：總覽視角切換（學生×頁矩陣／按頁總覽／按題總覽）＋ 篩選膠囊 */}
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center rounded-xl border border-[#E7DFD1] bg-[#EFE8DB] p-0.5 text-xs font-extrabold">
+            <div className="inline-flex items-center rounded-xl border border-[#E6E5DF] bg-[#F3F2EE] p-0.5 text-xs font-extrabold">
               {(
                 [
                   { id: 'matrix', label: '學生×頁矩陣' },
@@ -514,11 +514,11 @@ export function ClassViewWorkMatrix({
           </div>
         ) : mode === 'matrix' ? (
           /* ===================== 模式 A：Classkick VIEW WORK 矩陣 ===================== */
-          <div className="overflow-x-auto rounded-2xl border border-[#E7DFD1] bg-white shadow-xs">
+          <div className="overflow-x-auto rounded-2xl border border-[#E6E5DF] bg-white shadow-xs">
             <table className="w-max min-w-full table-fixed border-collapse text-left">
               <thead>
-                <tr className="border-b border-[#E7DFD1] bg-[#FAF6EE]">
-                  <th className="sticky left-0 z-20 w-56 min-w-52 max-w-60 border-r border-[#E7DFD1] bg-[#FAF6EE] px-4 py-3 text-xs font-extrabold text-[#1C1917]">
+                <tr className="border-b border-[#E6E5DF] bg-[#F8F9F7]">
+                  <th className="sticky left-0 z-20 w-56 min-w-52 max-w-60 border-r border-[#E6E5DF] bg-[#F8F9F7] px-4 py-3 text-xs font-extrabold text-[#383B38]">
                     學生名單（共 {filteredStudents.length} 位）
                   </th>
                   {orderedPages.map(({ page, shortLabel }) => {
@@ -536,7 +536,7 @@ export function ClassViewWorkMatrix({
                           已作答 {stat?.workedCount ?? 0}/{students.length}
                           {stat && stat.pageMax > 0 ? ` · ${pct}%` : ''}
                         </div>
-                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#EFE8DB]">
+                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[#E6E5DF]">
                           <div
                             className={`h-full rounded-full transition-all ${barColor}`}
                             style={{ width: `${Math.max(4, pct)}%` }}
@@ -546,7 +546,7 @@ export function ClassViewWorkMatrix({
                     );
                   })}
                   {/* 當頁數較少時補上空白彈性欄，防止學生名單欄與第一頁被撐到全螢幕闊 */}
-                  <th className="w-auto bg-[#FAF6EE]" aria-hidden="true" />
+                  <th className="w-auto bg-[#F8F9F7]" aria-hidden="true" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F0E9DC]">

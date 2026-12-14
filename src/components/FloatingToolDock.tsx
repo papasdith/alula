@@ -432,7 +432,7 @@ export function FloatingToolDock({
 
       {/* 第二層（C）：選取／橡皮擦上下文條（框選提示 ＋ 一鍵清空本頁） */}
       {showTier2 && hasActionSubBar && (
-        <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-slate-200/90 bg-white/94 px-3 py-1.5 text-xs shadow-[0_8px_24px_rgba(30,58,95,0.14)] backdrop-blur-xl">
+        <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-[#EAE4DA] bg-white/95 px-3 py-1.5 text-xs shadow-[0_8px_24px_rgba(28,25,23,0.10)] backdrop-blur-xl">
           <span className="text-[11px] font-semibold text-slate-500">
             {activeTool === 'select'
               ? '點選單一物件或拖曳框選範圍批次刪除'
@@ -488,7 +488,7 @@ export function FloatingToolDock({
 
       {/* 第二層（D）：同類別貼紙速選條（像選色條一樣浮於上方，長按貼紙掣亦可隨時喚出秒切同類符號／分數／書籤／評語） */}
       {showTier2 && hasStampSubBar && (
-        <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-slate-200/90 bg-white/94 px-2.5 py-1.5 shadow-[0_8px_24px_rgba(30,58,95,0.14)] backdrop-blur-xl">
+        <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-[#EAE4DA] bg-white/95 px-2.5 py-1.5 shadow-[0_8px_24px_rgba(28,25,23,0.10)] backdrop-blur-xl">
           {sameCategoryStamps.map((st) => {
             const selected = st.id === activeStampId;
             return (
@@ -523,7 +523,7 @@ export function FloatingToolDock({
       )}
 
       {/* 第一層：精簡無文字圖示主工具列（釋放更多空間給浮動換學生／換頁掣） */}
-      <div className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-slate-200/80 bg-white/92 px-2 py-1.5 shadow-[0_12px_36px_rgba(30,58,95,0.16)] backdrop-blur-xl">
+      <div className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-[#EAE4DA] bg-white/95 px-2 py-1.5 shadow-[0_12px_32px_rgba(28,25,23,0.12)] backdrop-blur-xl">
         {tools.map((item) => {
           const Icon = item.icon;
           const isActive = activeTool === item.id;

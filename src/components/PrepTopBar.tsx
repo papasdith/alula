@@ -119,9 +119,9 @@ export function PrepTopBar({
   }
 
   return (
-    <div className="safe-top z-20 border-b border-[#E7DFD1] bg-[#FAF6EE]/95 backdrop-blur-md">
+    <div className="safe-top z-20 border-b border-[#E6E5DF] bg-white/95 backdrop-blur-md">
       {/* 第 1 行：功課標題、功課管理、切換批改、真全螢幕 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFE8DB] px-3 py-2 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F0EFEA] px-3 py-2 sm:px-5">
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
@@ -237,7 +237,7 @@ export function PrepTopBar({
         </div>
 
         {/* 備課子模式：批次模式僅需「框選答題區／頁面整理」，隱藏「母版解題」防誤畫至全班 */}
-        <div className="flex items-center rounded-xl border border-[#E7DFD1] bg-[#EFE8DB]/70 p-1">
+        <div className="flex items-center rounded-xl border border-[#E6E5DF] bg-[#F3F2EE] p-1">
           {(lesson.mode === 'batch'
             ? ([
                 { id: 'zones', label: '🔲 框選答題區' },

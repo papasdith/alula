@@ -13,6 +13,7 @@ import {
   FolderOpen,
   GraduationCap,
   Hand,
+  Home,
   LayoutGrid,
   List,
   Loader2,
@@ -21,7 +22,6 @@ import {
   Plus,
   QrCode,
   Search,
-  Sparkles,
   TableProperties,
   Trash2,
 } from 'lucide-react';
@@ -47,23 +47,42 @@ import {
   exportInspectionListPdf,
 } from '@/core/exportInspectionList';
 import {
-  clearCrossYearDummyData,
   getCachedLessonWorkspace,
   getSupabaseClient,
   invalidateLessonWorkspaceCache,
   isSupabaseConfigured,
   lessonRepo,
-  seedCrossYearDummyData,
   type LessonWorkspaceBundle,
 } from '@/core/storage';
 import { BatchImportModal } from '@/components/BatchImportModal';
 import { CourseworkGradebookView } from '@/components/CourseworkGradebookView';
+import { HomePortalView } from '@/components/HomePortalView';
 import { LessonCard } from '@/components/LessonCard';
 import { LessonFormModal, type LessonFormSubmitValues } from '@/components/LessonFormModal';
 import { StudentJoinQrModal } from '@/components/StudentJoinQrModal';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
-type DashboardTab = 'assignments' | 'batch' | 'gradebook';
+type DashboardTab = 'portal' | 'assignments' | 'batch' | 'gradebook';
+
+function loadSavedDashboardTab(): DashboardTab {
+  try {
+    const raw = window.sessionStorage.getItem('alula_dashboard_tab');
+    if (raw === 'portal' || raw === 'assignments' || raw === 'batch' || raw === 'gradebook') {
+      return raw;
+    }
+  } catch {
+    // 忽略
+  }
+  return 'portal';
+}
+
+function loadSavedRosterId(): string {
+  try {
+    return window.sessionStorage.getItem('alula_active_roster_id') || 'all';
+  } catch {
+    return 'all';
+  }
+}
 
 function formatShortDate(iso: string): string {
   try {
@@ -89,7 +108,15 @@ export function DashboardPage() {
   const lastRefreshAtRef = useRef<number>(0);
   const prefetchedIdsRef = useRef<Set<string>>(new Set());
 
-  const [activeTab, setActiveTab] = useState<DashboardTab>('assignments');
+  const [activeTab, setActiveTabState] = useState<DashboardTab>(loadSavedDashboardTab);
+  const setActiveTab = useCallback((next: DashboardTab) => {
+    setActiveTabState(next);
+    try {
+      window.sessionStorage.setItem('alula_dashboard_tab', next);
+    } catch {
+      // 忽略
+    }
+  }, []);
   const [search, setSearch] = useState('');
   const [layoutMode, setLayoutMode] = useState<'table' | 'grid'>('table');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -104,7 +131,15 @@ export function DashboardPage() {
   const [batchBusy, setBatchBusy] = useState(false);
 
   const [rosterRegistry, setRosterRegistry] = useState<RosterRegistry>(() => loadRosterRegistry());
-  const [activeRosterId, setActiveRosterId] = useState<string>('all');
+  const [activeRosterId, setActiveRosterIdState] = useState<string>(loadSavedRosterId);
+  const setActiveRosterId = useCallback((next: string) => {
+    setActiveRosterIdState(next);
+    try {
+      window.sessionStorage.setItem('alula_active_roster_id', next);
+    } catch {
+      // 忽略
+    }
+  }, []);
   const [showArchivedRosters, setShowArchivedRosters] = useState(false);
   const [isAddingRoster, setIsAddingRoster] = useState(false);
   const [newRosterYear, setNewRosterYear] = useState('26-27');
@@ -112,7 +147,6 @@ export function DashboardPage() {
   const [editingRosterId, setEditingRosterId] = useState<string | null>(null);
   const [editRosterYear, setEditRosterYear] = useState('');
   const [editRosterClass, setEditRosterClass] = useState('');
-  const [dummyBusyLabel, setDummyBusyLabel] = useState<string | null>(null);
 
   const cloudEnabled = isSupabaseConfigured();
 
@@ -386,45 +420,6 @@ export function DashboardPage() {
     showToast(`已建立班別資料夾「${formatRosterLabel(created)}」`, 'success');
   };
 
-  const handleSeedDummyData = async () => {
-    if (dummyBusyLabel) return;
-    setDummyBusyLabel('正在建立模擬跨學年資料…');
-    try {
-      const { registry, createdLessonCount } = await seedCrossYearDummyData((msg) =>
-        setDummyBusyLabel(msg),
-      );
-      setRosterRegistry(registry);
-      await refreshSummaries();
-      setShowArchivedRosters(true);
-      showToast(
-        `已載入 ${createdLessonCount} 份跨學年模擬功課（25-26 4A 已封存 ＋ 26-27 5B 本學年，含 5 位假 Google 帳號學生）`,
-        'success',
-      );
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '建立模擬資料失敗', 'error');
-    } finally {
-      setDummyBusyLabel(null);
-    }
-  };
-
-  const handleClearDummyData = async () => {
-    if (dummyBusyLabel) return;
-    const ok = window.confirm('確定要一鍵清除所有【模擬】跨學年功課與模擬班別資料夾嗎？（不會影響你自己的真實功課）');
-    if (!ok) return;
-    setDummyBusyLabel('正在清除模擬資料…');
-    try {
-      const { registry, deletedCount } = await clearCrossYearDummyData();
-      setRosterRegistry(registry);
-      setActiveRosterId('all');
-      await refreshSummaries();
-      showToast(`已清除 ${deletedCount} 份模擬功課與模擬班別資料夾`, 'info');
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '清除模擬資料失敗', 'error');
-    } finally {
-      setDummyBusyLabel(null);
-    }
-  };
-
   const handleDuplicate = async (lessonId: string) => {
     try {
       const copy = await lessonRepo.duplicateLesson(lessonId);
@@ -574,35 +569,188 @@ export function DashboardPage() {
     [rosterFilteredSummaries],
   );
 
+  // Portal 頁面數據（顯示所有現用未封存功課）
+  const portalActiveAll = useMemo(
+    () =>
+      summaries.filter((s) => {
+        const rid = rosterRegistry.lessonRosterMap[s.lesson.id];
+        return !rid || !archivedRosterIdSet.has(rid);
+      }),
+    [summaries, rosterRegistry.lessonRosterMap, archivedRosterIdSet],
+  );
+
+  const portalLiveList = useMemo(
+    () => portalActiveAll.filter((s) => s.lesson.mode !== 'batch'),
+    [portalActiveAll],
+  );
+  const portalBatchList = useMemo(
+    () => portalActiveAll.filter((s) => s.lesson.mode === 'batch'),
+    [portalActiveAll],
+  );
+
+  const sharedModals = (
+    <>
+      {isCreateOpen && (
+        <LessonFormModal
+          mode="create"
+          initialRosterId={
+            activeRosterId !== 'all' && activeRosterId !== 'unassigned' ? activeRosterId : null
+          }
+          rosters={rosterRegistry.rosters}
+          onRequestCode={() => lessonRepo.suggestUniqueWorkCode('CHI')}
+          onSubmit={handleCreate}
+          onClose={() => setIsCreateOpen(false)}
+        />
+      )}
+
+      {editingSummary && (
+        <LessonFormModal
+          mode="edit"
+          initialTitle={editingSummary.lesson.title}
+          initialWorkCode={editingSummary.lesson.workCode}
+          initialRosterId={rosterRegistry.lessonRosterMap[editingSummary.lesson.id] ?? null}
+          rosters={rosterRegistry.rosters}
+          onRequestCode={() => lessonRepo.suggestUniqueWorkCode('CHI')}
+          onSubmit={(vals) => handleEdit(editingSummary.lesson.id, vals)}
+          onClose={() => setEditingSummary(null)}
+        />
+      )}
+
+      {isBatchImportOpen && (
+        <BatchImportModal
+          rosters={rosterRegistry.rosters}
+          initialRosterId={
+            activeRosterId !== 'all' && activeRosterId !== 'unassigned' ? activeRosterId : null
+          }
+          onRequestCode={() => lessonRepo.suggestUniqueWorkCode('BAT')}
+          onSuccess={async (res) => {
+            if (res.newRoster) {
+              setRosterRegistry((prev) => {
+                const { registry, created } = addRosterFolder(
+                  prev,
+                  res.newRoster!.academicYear,
+                  res.newRoster!.className,
+                );
+                return assignLessonRoster(registry, res.lessonId, created.id);
+              });
+            } else if (res.rosterId) {
+              setRosterRegistry((prev) => assignLessonRoster(prev, res.lessonId, res.rosterId));
+            }
+            await refreshSummaries();
+            showToast(
+              `已匯入 ${res.studentCount} 份已做答卷（每份最多 ${res.maxPages} 頁）！現在可於基準卷拉題框套用全班。`,
+              'success',
+            );
+            await openLesson(res.lessonId, 'prep');
+          }}
+          onClose={() => setIsBatchImportOpen(false)}
+        />
+      )}
+
+      {qrSummary && (
+        <StudentJoinQrModal
+          lessonTitle={qrSummary.lesson.title}
+          workCode={qrSummary.lesson.workCode}
+          onClose={() => setQrSummary(null)}
+        />
+      )}
+    </>
+  );
+
+  if (activeTab === 'portal') {
+    return (
+      <>
+        <HomePortalView
+          liveCount={portalLiveList.length}
+          liveNeedHelpCount={portalLiveList.reduce((acc, s) => acc + s.needHelpCount, 0)}
+          batchCount={portalBatchList.length}
+          batchStudentTotal={portalBatchList.reduce((acc, s) => acc + s.studentCount, 0)}
+          recentSummaries={portalActiveAll}
+          openingKey={openingKey}
+          cloudEnabled={cloudEnabled}
+          teacherEmail={teacherEmail}
+          onEnterLive={() => {
+            setSelectedLessonIds([]);
+            setActiveTab('assignments');
+          }}
+          onEnterBatch={() => {
+            setSelectedLessonIds([]);
+            setActiveTab('batch');
+          }}
+          onCreateLive={() => setIsCreateOpen(true)}
+          onCreateBatch={() => setIsBatchImportOpen(true)}
+          onOpenRecent={(summary) => void openLesson(summary.lesson.id, 'grading', 'matrix')}
+          onPrefetchLesson={prefetchLesson}
+          onSignOut={() => void handleSignOut()}
+        />
+        {sharedModals}
+      </>
+    );
+  }
+
   return (
-    <div className="flex min-h-screen flex-col bg-[#F6F2EA] lg:flex-row">
-      {/* 左側常駐導覽側欄（Classkick 風格 + Alula 溫潤宣紙風） */}
-      <aside className="safe-top shrink-0 border-b border-[#E7DFD1] bg-[#FAF6EE] lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:flex-col lg:border-r lg:border-b-0">
-        <div className="flex items-center justify-between gap-3 px-4 py-3.5 lg:border-b lg:border-[#EFE8DB] lg:px-5 lg:py-4">
-          <div className="flex items-center gap-2.5">
+    <div className="alula-paper-bg flex min-h-screen flex-col lg:flex-row">
+      {/* 左側常駐純白導覽側欄 */}
+      <aside className="safe-top shrink-0 border-b border-[#EAE4DA] bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:flex-col lg:border-r lg:border-b-0">
+        <div className="flex items-center justify-between gap-3 px-4 py-3 lg:border-b lg:border-[#F0ECE4] lg:px-5 lg:py-4">
+          <button
+            type="button"
+            onClick={() => setActiveTab('portal')}
+            title="返回雙工作區分流首頁"
+            className="flex min-w-0 items-center gap-2.5 text-left transition hover:opacity-85"
+          >
             <img
               src="/alula-logo.jpg"
               alt="Alula"
-              className="h-10 w-10 rounded-xl border border-[#E7DFD1] bg-white object-cover shadow-2xs"
+              className="h-11 w-11 shrink-0 rounded-xl border border-[#EAE4DA] bg-white object-cover shadow-xs"
             />
             <div className="min-w-0">
-              <div className="text-base font-black tracking-tight text-[#1C1917]">Alula</div>
-              <div className="truncate text-[11px] font-semibold text-[#8C7A6B]">
-                {cloudEnabled ? '雲端同步工作中' : '本機試用模式'}
+              <div className="font-editorial text-base font-bold tracking-[0.12em] text-[#2F3330]">
+                Alula
+              </div>
+              <div className="truncate text-[10px] font-medium text-[#7C7E79]">
+                中文科互動批改
               </div>
             </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              activeTab === 'batch' ? setIsBatchImportOpen(true) : setIsCreateOpen(true)
-            }
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-3 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-[#292524] lg:hidden"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            {activeTab === 'batch' ? '批次匯入' : '新增功課'}
           </button>
+
+          <div className="flex items-center gap-1.5 lg:hidden">
+            {/* 手機／iPad 直屏：共用學年／班別 Roster 下拉選單，零堆疊 */}
+            <select
+              aria-label="切換學年與班別"
+              value={activeRosterId}
+              onChange={(e) => setActiveRosterId(e.target.value)}
+              className="max-w-32 truncate rounded-xl border border-[#E7DFD1] bg-white px-2.5 py-2 text-[11px] font-extrabold text-[#1C1917] shadow-2xs outline-none"
+            >
+              <option value="all">全部班別</option>
+              {activeRosters.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {formatRosterLabel(r)}
+                </option>
+              ))}
+              <option value="unassigned">未分類</option>
+              {archivedRosters.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {formatRosterLabel(r)}（封存）
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              onClick={() =>
+                activeTab === 'batch' ? setIsBatchImportOpen(true) : setIsCreateOpen(true)
+              }
+              className={`inline-flex shrink-0 items-center gap-1 rounded-[6px] px-3 py-2 text-xs font-bold text-white shadow-2xs transition ${
+                activeTab === 'batch'
+                  ? 'bg-[#383B38] hover:bg-[#242624]'
+                  : 'bg-[#6E8F7B] hover:bg-[#587865]'
+              }`}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {activeTab === 'batch' ? '匯入' : '新增'}
+            </button>
+          </div>
         </div>
 
         {/* 導覽選單 */}
@@ -610,15 +758,26 @@ export function DashboardPage() {
           <button
             type="button"
             onClick={() => {
-              setActiveTab('assignments');
               setSelectedLessonIds([]);
+              setActiveTab('portal');
             }}
-            className={`inline-flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-extrabold transition lg:w-full ${
-              activeTab === 'assignments'
-                ? 'bg-[#1C1917] text-white shadow-2xs'
-                : 'text-[#57534E] hover:bg-[#EFE8DB] hover:text-[#1C1917]'
-            }`}
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs font-extrabold text-[#6E6259] transition hover:bg-[#EFE8DB] hover:text-[#1C1917] lg:mb-1 lg:w-full"
           >
+            <Home className="h-4 w-4 text-[#CE8461]" />
+            分流首頁
+          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('assignments');
+                setSelectedLessonIds([]);
+              }}
+              className={`inline-flex shrink-0 items-center justify-between gap-2 rounded-[6px] px-3 py-2 text-xs font-bold transition lg:w-full ${
+                activeTab === 'assignments'
+                  ? 'bg-[#6E8F7B] text-white shadow-2xs'
+                  : 'text-[#4E524E] hover:bg-[#F3F2EE] hover:text-[#383B38]'
+              }`}
+            >
             <span className="inline-flex items-center gap-2">
               <FolderOpen className="h-4 w-4" />
               互動課堂（Live）
@@ -640,10 +799,10 @@ export function DashboardPage() {
               setActiveTab('batch');
               setSelectedLessonIds([]);
             }}
-            className={`inline-flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-extrabold transition lg:w-full ${
+            className={`inline-flex shrink-0 items-center justify-between gap-2 rounded-[6px] px-3 py-2 text-xs font-bold transition lg:w-full ${
               activeTab === 'batch'
-                ? 'bg-[#1E3A5F] text-white shadow-2xs'
-                : 'text-[#57534E] hover:bg-[#EFE8DB] hover:text-[#1C1917]'
+                ? 'bg-[#383B38] text-white shadow-2xs'
+                : 'text-[#4E524E] hover:bg-[#F3F2EE] hover:text-[#383B38]'
             }`}
           >
             <span className="inline-flex items-center gap-2">
@@ -956,48 +1115,10 @@ export function DashboardPage() {
           </div>
         </nav>
 
-        {/* 左側底部：跨學年模擬資料試用掣 ＋ 老師帳號資訊 */}
-        <div className="hidden border-t border-[#EFE8DB] p-3 lg:block">
-          <div className="mb-2">
-            {rosterRegistry.dummyLessonIds.length === 0 ? (
-              <button
-                type="button"
-                disabled={Boolean(dummyBusyLabel)}
-                onClick={() => void handleSeedDummyData()}
-                title="一鍵產生 25-26 4A（已封存）與 26-27 5B 跨學年模擬功課及 5 位假 Google 帳號學生，方便測試"
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#CE8461]/60 bg-[#FAF6EE] px-2.5 py-2 text-[11px] font-bold text-[#9A5B3E] transition hover:bg-[#FEF6E7] disabled:opacity-50"
-              >
-                {dummyBusyLabel ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span className="truncate">{dummyBusyLabel}</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-3.5 w-3.5" />
-                    <span>載入跨學年模擬資料</span>
-                  </>
-                )}
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled={Boolean(dummyBusyLabel)}
-                onClick={() => void handleClearDummyData()}
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
-              >
-                {dummyBusyLabel ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Trash2 className="h-3.5 w-3.5" />
-                )}
-                <span>清除模擬資料（{rosterRegistry.dummyLessonIds.length} 份）</span>
-              </button>
-            )}
-          </div>
-
-          {cloudEnabled && teacherEmail && (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E7DFD1] bg-white px-3 py-2 text-xs">
+        {/* 左側底部：老師帳號資訊 */}
+        {cloudEnabled && teacherEmail && (
+          <div className="hidden border-t border-[#F0ECE4] p-3 lg:block">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#EAE4DA] bg-[#FAF8F4] px-3 py-2 text-xs">
               <div className="flex min-w-0 items-center gap-1.5 font-bold text-[#44403C]">
                 <Cloud className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                 <span className="truncate">{teacherEmail}</span>
@@ -1006,22 +1127,22 @@ export function DashboardPage() {
                 type="button"
                 onClick={() => void handleSignOut()}
                 title="登出老師帳號"
-                className="rounded-lg p-1 text-[#8C7A6B] transition hover:bg-rose-50 hover:text-[#D9381E]"
+                className="rounded-lg p-1 text-[#78716C] transition hover:bg-rose-50 hover:text-[#D9381E]"
               >
                 <LogOut className="h-3.5 w-3.5" />
               </button>
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </aside>
 
       {/* 右側主工作區 */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* 頂部精簡工具列 */}
-        <header className="sticky top-0 z-15 border-b border-[#E7DFD1] bg-[#FAF6EE]/92 px-5 py-3.5 backdrop-blur-md">
+        {/* 頂部純淨白精簡工具列 */}
+        <header className="alula-glass sticky top-0 z-15 border-b border-[#EAE4DA] px-5 py-3.5">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
             <div>
-              <h1 className="flex flex-wrap items-center gap-2 text-lg font-black tracking-tight text-[#1C1917]">
+              <h1 className="font-editorial flex flex-wrap items-center gap-2 text-xl font-black tracking-tight text-[#1C1917]">
                 <span>
                   {activeTab === 'assignments'
                     ? '互動課堂功課（Live）'
@@ -1091,7 +1212,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => setIsBatchImportOpen(true)}
-                  className="hidden items-center gap-1.5 rounded-xl bg-[#1E3A5F] px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#162C49] lg:inline-flex"
+                  className="hidden items-center gap-1.5 rounded-[6px] bg-[#383B38] px-4 py-2 text-xs font-bold tracking-wider text-white shadow-2xs transition hover:bg-[#242624] lg:inline-flex"
                 >
                   <FileStack className="h-4 w-4" />
                   批次匯入已做答卷
@@ -1100,7 +1221,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => setIsCreateOpen(true)}
-                  className="hidden items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#23543E] lg:inline-flex"
+                  className="hidden items-center gap-1.5 rounded-[6px] bg-[#6E8F7B] px-4 py-2 text-xs font-bold tracking-wider text-white shadow-2xs transition hover:bg-[#587865] lg:inline-flex"
                 >
                   <Plus className="h-4 w-4" />
                   建立新功課
@@ -1258,10 +1379,10 @@ export function DashboardPage() {
                 </div>
               )}
 
-            <div className="overflow-x-auto rounded-2xl border border-[#E7DFD1] bg-white shadow-2xs">
+            <div className="overflow-x-auto rounded-2xl border border-[#E6E5DF] bg-white shadow-2xs">
               <table className="w-full border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-[#E7DFD1] bg-[#FAF6EE] text-[11px] font-extrabold text-[#8C7A6B]">
+                  <tr className="border-b border-[#E6E5DF] bg-[#F8F9F7] text-[11px] font-extrabold text-[#6B6F6B]">
                     <th className="w-10 px-3 py-3 text-center">
                       <input
                         type="checkbox"
@@ -1480,70 +1601,7 @@ export function DashboardPage() {
         </main>
       </div>
 
-      {isCreateOpen && (
-        <LessonFormModal
-          mode="create"
-          initialRosterId={
-            activeRosterId !== 'all' && activeRosterId !== 'unassigned' ? activeRosterId : null
-          }
-          rosters={rosterRegistry.rosters}
-          onRequestCode={() => lessonRepo.suggestUniqueWorkCode('CHI')}
-          onSubmit={handleCreate}
-          onClose={() => setIsCreateOpen(false)}
-        />
-      )}
-
-      {editingSummary && (
-        <LessonFormModal
-          mode="edit"
-          initialTitle={editingSummary.lesson.title}
-          initialWorkCode={editingSummary.lesson.workCode}
-          initialRosterId={rosterRegistry.lessonRosterMap[editingSummary.lesson.id] ?? null}
-          rosters={rosterRegistry.rosters}
-          onRequestCode={() => lessonRepo.suggestUniqueWorkCode('CHI')}
-          onSubmit={(vals) => handleEdit(editingSummary.lesson.id, vals)}
-          onClose={() => setEditingSummary(null)}
-        />
-      )}
-
-      {isBatchImportOpen && (
-        <BatchImportModal
-          rosters={rosterRegistry.rosters}
-          initialRosterId={
-            activeRosterId !== 'all' && activeRosterId !== 'unassigned' ? activeRosterId : null
-          }
-          onRequestCode={() => lessonRepo.suggestUniqueWorkCode('BAT')}
-          onSuccess={async (res) => {
-            if (res.newRoster) {
-              setRosterRegistry((prev) => {
-                const { registry, created } = addRosterFolder(
-                  prev,
-                  res.newRoster!.academicYear,
-                  res.newRoster!.className,
-                );
-                return assignLessonRoster(registry, res.lessonId, created.id);
-              });
-            } else if (res.rosterId) {
-              setRosterRegistry((prev) => assignLessonRoster(prev, res.lessonId, res.rosterId));
-            }
-            await refreshSummaries();
-            showToast(
-              `已匯入 ${res.studentCount} 份已做答卷（每份最多 ${res.maxPages} 頁）！現在可於基準卷拉題框套用全班。`,
-              'success',
-            );
-            await openLesson(res.lessonId, 'prep');
-          }}
-          onClose={() => setIsBatchImportOpen(false)}
-        />
-      )}
-
-      {qrSummary && (
-        <StudentJoinQrModal
-          lessonTitle={qrSummary.lesson.title}
-          workCode={qrSummary.lesson.workCode}
-          onClose={() => setQrSummary(null)}
-        />
-      )}
+      {sharedModals}
     </div>
   );
 }
