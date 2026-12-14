@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react';
-import { Check, Copy, Download, ExternalLink, QrCode, X } from 'lucide-react';
-import { encodeQrMatrix } from '@/core';
+import { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, Check, Copy, Download, ExternalLink, QrCode, X } from 'lucide-react';
+import { encodeQrDataUrl } from '@/core';
+
+const PROD_ORIGIN = 'https://alula-hk.vercel.app';
 
 export interface StudentJoinQrModalProps {
   lessonTitle: string;
@@ -10,8 +12,9 @@ export interface StudentJoinQrModalProps {
 }
 
 /**
- * 學生入座 QR Code 投屏彈窗（純離線即時產生標準 QR Code）：
- * - 放大顯示 Work Code 與高對比度 QR Code，適合課堂 AirPlay / 投影機讓全班即時掃描入座
+ * 學生入座 QR Code 投屏彈窗（純離線即時產生標準高對比 PNG QR Code）：
+ * - 放大顯示 Work Code 與標準 Quiet-Zone QR Code，適合課堂 AirPlay / 投影機讓全班即時掃描入座
+ * - 若偵測到目前於本機 localhost 開啟，會清楚提示並提供一鍵切換至正式網址（alula-hk.vercel.app）
  * - 支援一鍵複製連結與下載高清 PNG 圖檔（方便貼入簡報或工作紙頁首）
  */
 export function StudentJoinQrModal({
@@ -21,27 +24,55 @@ export function StudentJoinQrModal({
   onCopySuccess,
 }: StudentJoinQrModalProps) {
   const [copied, setCopied] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+
+  const isLocalhost = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    const h = window.location.hostname;
+    return h === 'localhost' || h === '127.0.0.1';
+  }, []);
+
+  // iOS 相機對無網域後綴的 localhost 連結往往毫無反應，故於本機 localhost 開啟時預設改用正式網址產生 QR
+  const [useProdOrigin, setUseProdOrigin] = useState(isLocalhost);
 
   const joinUrl = useMemo(() => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const origin =
+      useProdOrigin
+        ? PROD_ORIGIN
+        : typeof window !== 'undefined'
+          ? window.location.origin
+          : PROD_ORIGIN;
     return `${origin}/l/${encodeURIComponent(workCode)}`;
-  }, [workCode]);
+  }, [workCode, useProdOrigin]);
 
-  const qr = useMemo(() => {
-    try {
-      return encodeQrMatrix(joinUrl);
-    } catch {
-      return null;
-    }
+  useEffect(() => {
+    let active = true;
+    void encodeQrDataUrl(joinUrl, 640)
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl(null);
+      });
+    return () => {
+      active = false;
+    };
   }, [joinUrl]);
-
-  const quietZone = 4;
-  const totalDim = qr ? qr.size + quietZone * 2 : 0;
 
   const handleCopy = async () => {
     try {
-      if (navigator.clipboard?.writeText) {
+      if (navigator.clipboard?.writeText && window.isSecureContext) {
         await navigator.clipboard.writeText(joinUrl);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = joinUrl;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
       }
       setCopied(true);
       onCopySuccess?.(workCode);
@@ -52,25 +83,9 @@ export function StudentJoinQrModal({
   };
 
   const handleDownloadPng = () => {
-    if (!qr) return;
-    const scale = 14;
-    const canvas = document.createElement('canvas');
-    canvas.width = totalDim * scale;
-    canvas.height = totalDim * scale;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#000000';
-    for (let r = 0; r < qr.size; r++) {
-      for (let c = 0; c < qr.size; c++) {
-        if (qr.modules[r][c]) {
-          ctx.fillRect((c + quietZone) * scale, (r + quietZone) * scale, scale, scale);
-        }
-      }
-    }
+    if (!qrDataUrl) return;
     const a = document.createElement('a');
-    a.href = canvas.toDataURL('image/png');
+    a.href = qrDataUrl;
     a.download = `入座QR_${workCode}.png`;
     a.click();
   };
@@ -104,38 +119,42 @@ export function StudentJoinQrModal({
             {workCode}
           </div>
 
-          {qr ? (
+          {qrDataUrl ? (
             <div className="mb-4 rounded-3xl border-2 border-[#E8EEF5] bg-white p-3 shadow-inner">
-              <svg
-                viewBox={`0 0 ${totalDim} ${totalDim}`}
+              <img
+                src={qrDataUrl}
+                alt={`功課 ${workCode} 學生入座 QR Code`}
                 className="h-56 w-56 sm:h-64 sm:w-64"
-                role="img"
-                aria-label={`功課 ${workCode} 學生入座 QR Code`}
-              >
-                <rect width={totalDim} height={totalDim} fill="#FFFFFF" />
-                {qr.modules.map((row, r) =>
-                  row.map((dark, c) =>
-                    dark ? (
-                      <rect
-                        key={`${r}_${c}`}
-                        x={c + quietZone}
-                        y={r + quietZone}
-                        width={1.02}
-                        height={1.02}
-                        fill="#000000"
-                      />
-                    ) : null,
-                  ),
-                )}
-              </svg>
+                style={{ imageRendering: 'pixelated' }}
+              />
             </div>
           ) : (
             <p className="mb-4 text-xs text-rose-600">未能產生 QR Code，請直接使用下方連結。</p>
           )}
 
-          <p className="mb-4 w-full truncate rounded-xl border border-[#E7DFD1] bg-[#FAF6EE] px-3 py-2 font-mono text-[11px] text-[#57534E]">
+          <p className="mb-3 w-full truncate rounded-xl border border-[#E7DFD1] bg-[#FAF6EE] px-3 py-2 font-mono text-[11px] text-[#57534E]">
             {joinUrl}
           </p>
+
+          {isLocalhost && (
+            <div className="mb-3.5 flex w-full flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50/90 px-3 py-2.5 text-left text-[11px] text-amber-900">
+              <div className="flex items-start gap-1.5 font-bold">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <span>
+                  {useProdOrigin
+                    ? '已切換為 Vercel 正式網址，手機／iPad 掃碼會直接連上正式版！'
+                    : '目前開喺本機 localhost，手機／iPad 掃碼係連唔到電腦嘅。'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setUseProdOrigin((v) => !v)}
+                className="self-start rounded-lg bg-amber-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-800"
+              >
+                {useProdOrigin ? '切回本機網址' : '一鍵改用正式網址 (alula-hk.vercel.app)'}
+              </button>
+            </div>
+          )}
 
           <div className="flex w-full gap-2">
             <button
@@ -149,7 +168,7 @@ export function StudentJoinQrModal({
             <button
               type="button"
               onClick={handleDownloadPng}
-              disabled={!qr}
+              disabled={!qrDataUrl}
               className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-[#E7DFD1] bg-white px-4 py-2.5 text-xs font-bold text-[#1C1917] transition hover:bg-[#FAF6EE] disabled:opacity-40"
             >
               <Download className="h-4 w-4" />

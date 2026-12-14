@@ -264,11 +264,17 @@ export function StudentSwitcherBar({
               <button
                 type="button"
                 onClick={onOpenExportPdf}
-                title="匯出此學生高清已批改 PDF（多選項）"
+                title={
+                  gradingViewMode === 'matrix'
+                    ? '批次匯出全班高清已批改 PDF（支援合併單檔或 ZIP 每人獨立一份）'
+                    : '匯出此學生高清已批改 PDF（多選項）'
+                }
                 className="inline-flex items-center gap-1 rounded-xl border border-[#1C1917] bg-[#1C1917] px-2.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-[#292524]"
               >
                 <Download className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">匯出 PDF</span>
+                <span className="hidden sm:inline">
+                  {gradingViewMode === 'matrix' ? '全班 PDF' : '匯出 PDF'}
+                </span>
               </button>
             )}
 

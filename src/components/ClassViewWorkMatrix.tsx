@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Download,
   ExternalLink,
+  FileSpreadsheet,
   Hand,
   Link2,
   Search,
@@ -47,8 +48,9 @@ export interface ClassViewWorkMatrixProps {
   ) => void;
   onClearHandForStudent: (studentId: string) => void;
   onExportStudentPdf: (studentId: string) => void;
-  onCopyStudentWorkLink: (student: StudentDoc) => void;
+  onExportLessonExcel?: () => void;
   onCopyStudentPreviewLink: (student: StudentDoc) => void;
+  onCopyStudentWorkLink?: (student: StudentDoc) => void;
 }
 
 /**
@@ -74,8 +76,9 @@ export function ClassViewWorkMatrix({
   onZoneScoreChangeForStudent,
   onClearHandForStudent,
   onExportStudentPdf,
-  onCopyStudentWorkLink,
+  onExportLessonExcel,
   onCopyStudentPreviewLink,
+  onCopyStudentWorkLink,
 }: ClassViewWorkMatrixProps) {
   const [subView, setSubView] = useState<ClassGradingViewMode>(initialSubView);
   const mode = subView;
@@ -269,8 +272,8 @@ export function ClassViewWorkMatrix({
     ? pages.find((p) => p.id === selectedZone.pageId) ?? null
     : null;
 
-  const handleCopy = (stu: StudentDoc, kind: 'work' | 'preview') => {
-    if (kind === 'work') onCopyStudentWorkLink(stu);
+  const handleCopy = (stu: StudentDoc, kind: 'preview' | 'work') => {
+    if (kind === 'work') onCopyStudentWorkLink?.(stu);
     else onCopyStudentPreviewLink(stu);
     const key = `${stu.id}:${kind}`;
     setCopiedKey(key);
@@ -377,6 +380,17 @@ export function ClassViewWorkMatrix({
               <option value="score_desc">總分由高至低</option>
               <option value="updated_desc">最近作答</option>
             </select>
+            {onExportLessonExcel && (
+              <button
+                type="button"
+                onClick={onExportLessonExcel}
+                title="匯出此功課多工作表 Excel 成績表（含每題分數、總分與唯讀查簿連結）"
+                className="inline-flex items-center gap-1 rounded-xl bg-[#2D6A4F] px-2.5 py-1 text-xs font-bold text-white shadow-2xs transition hover:bg-[#23543E]"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+                <span>匯出 Excel</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -561,27 +575,9 @@ export function ClassViewWorkMatrix({
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleCopy(stu, 'work')}
-                              title="複製學生個人作答連結（/l/…，發給學生續寫用）"
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#E7DFD1] bg-[#FAF6EE] px-2 py-0.5 text-[10px] font-bold text-[#1E3A5F] transition hover:bg-[#E8EEF5]"
-                            >
-                              {copiedKey === `${stu.id}:work` ? (
-                                <>
-                                  <Check className="h-3 w-3 text-emerald-600" />
-                                  已複製
-                                </>
-                              ) : (
-                                <>
-                                  <Link2 className="h-3 w-3" />
-                                  學生連結
-                                </>
-                              )}
-                            </button>
-                            <button
-                              type="button"
                               onClick={() => handleCopy(stu, 'preview')}
                               title="複製純預覽唯讀查簿連結（/v/…，鎖死防誤改）"
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#E7DFD1] bg-white px-2 py-0.5 text-[10px] font-bold text-[#6E6259] transition hover:bg-[#EFE7DA]"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#E7DFD1] bg-[#FAF6EE] px-2 py-0.5 text-[10px] font-bold text-[#1E3A5F] transition hover:bg-[#E8EEF5]"
                             >
                               {copiedKey === `${stu.id}:preview` ? (
                                 <>
@@ -591,10 +587,30 @@ export function ClassViewWorkMatrix({
                               ) : (
                                 <>
                                   <Link2 className="h-3 w-3" />
-                                  查簿
+                                  唯讀
                                 </>
                               )}
                             </button>
+                            {onCopyStudentWorkLink && (
+                              <button
+                                type="button"
+                                onClick={() => handleCopy(stu, 'work')}
+                                title="老師後備救援：複製此學生可書寫作答連結（/l/…），萬一學生登入不到可直接發給他續寫"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#E7DFD1] bg-white px-2 py-0.5 text-[10px] font-bold text-[#9A5B13] transition hover:bg-[#FEF6E7]"
+                              >
+                                {copiedKey === `${stu.id}:work` ? (
+                                  <>
+                                    <Check className="h-3 w-3 text-emerald-600" />
+                                    已複製
+                                  </>
+                                ) : (
+                                  <>
+                                    <Link2 className="h-3 w-3" />
+                                    書寫連結
+                                  </>
+                                )}
+                              </button>
+                            )}
                           </div>
                         </div>
                       </td>

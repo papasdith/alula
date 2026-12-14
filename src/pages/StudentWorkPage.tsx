@@ -11,6 +11,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import {
+  buildStudentPreviewPath,
   calculateStudentLessonScore,
   createCommand,
   type Stroke,
@@ -676,15 +677,29 @@ export function StudentWorkPage({
   };
 
   const handleCopyPersonalLink = async () => {
+    if (!student) return;
+    const previewUrl = `${window.location.origin}${buildStudentPreviewPath(
+      bundle?.lesson.workCode ?? workCode,
+      student.studentKey,
+    )}`;
     try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(window.location.href);
+      if (navigator.clipboard?.writeText && window.isSecureContext) {
+        await navigator.clipboard.writeText(previewUrl);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = previewUrl;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
       }
       setCopiedLink(true);
-      showToast('已複製個人作答連結，可儲存方便下次繼續', 'success');
+      showToast('已複製純預覽唯讀連結（交卷／查閱安全防誤改）', 'success');
       window.setTimeout(() => setCopiedLink(false), 1800);
     } catch {
-      showToast('未能自動複製，請直接複製瀏覽器網址列連結', 'info');
+      showToast(`唯讀連結：${previewUrl}`, 'info');
     }
   };
 
@@ -848,7 +863,7 @@ export function StudentWorkPage({
             <button
               type="button"
               onClick={() => void handleCopyPersonalLink()}
-              title="複製個人作答連結"
+              title="複製純預覽唯讀連結（供繳交或查閱，鎖死防誤改）"
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 transition hover:bg-slate-50"
             >
               {copiedLink ? (
@@ -856,7 +871,7 @@ export function StudentWorkPage({
               ) : (
                 <Link2 className="h-3.5 w-3.5 text-[#1E3A5F]" />
               )}
-              <span className="hidden md:inline">{copiedLink ? '已複製' : '個人連結'}</span>
+              <span className="hidden md:inline">{copiedLink ? '已複製' : '唯讀連結'}</span>
             </button>
 
             <button

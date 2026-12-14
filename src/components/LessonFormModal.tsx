@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { normalizeWorkCode } from '@/core';
 
@@ -23,9 +23,14 @@ export function LessonFormModal({
   const [workCode, setWorkCode] = useState(initialWorkCode);
   const [submitting, setSubmitting] = useState(false);
 
+  const hasRequestedInitialCodeRef = useRef(false);
+
   useEffect(() => {
-    if (mode === 'create' && !initialWorkCode) {
-      void onRequestCode().then(setWorkCode);
+    if (mode === 'create' && !initialWorkCode && !hasRequestedInitialCodeRef.current) {
+      hasRequestedInitialCodeRef.current = true;
+      void onRequestCode().then((code) => {
+        setWorkCode((prev) => (prev.trim() ? prev : code));
+      });
     }
   }, [mode, initialWorkCode, onRequestCode]);
 

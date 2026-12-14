@@ -13,6 +13,7 @@ import {
   type TextBox,
   type ZoneScoreResult,
 } from '@/core';
+import { exportLessonExcelReport } from '@/core/exportExcel';
 import {
   broadcastLessonEvent,
   enqueueLatestWrite,
@@ -26,7 +27,8 @@ import {
   type RealtimeConnectionState,
 } from '@/core/storage';
 import { WorksheetBoard } from '@/canvas/WorksheetBoard';
-import { exportGradedPdf } from '@/canvas/exportStudentPdf';
+import { exportClassGradedPdf, exportGradedPdf } from '@/canvas/exportStudentPdf';
+import { ClassExportPdfModal } from '@/components/ClassExportPdfModal';
 import { ClassViewWorkMatrix } from '@/components/ClassViewWorkMatrix';
 import { FloatingToolDock } from '@/components/FloatingToolDock';
 import { MarkingSchemeCard } from '@/components/MarkingSchemeCard';
@@ -74,6 +76,7 @@ export function GradingPage() {
   const setGradingViewMode = useWorkspaceStore((s) => s.setGradingViewMode);
   const [batchZoneId, setBatchZoneId] = useState<string | null>(null);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+  const [isClassExportModalOpen, setIsClassExportModalOpen] = useState(false);
   const [airplaySchemeZoneId, setAirplaySchemeZoneId] = useState<string | null>(null);
   const [schemeDockSide, setSchemeDockSide] = useState<'right' | 'left'>('right');
   const [schemeLayoutMode, setSchemeLayoutMode] = useState<'floating' | 'split'>('floating');
@@ -202,7 +205,7 @@ export function GradingPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing) return;
-      if (airplaySchemeZoneId || isExportModalOpen || isPageGridOpen) return;
+      if (airplaySchemeZoneId || isExportModalOpen || isClassExportModalOpen || isPageGridOpen) return;
       if (gradingViewMode === 'matrix') return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
@@ -308,6 +311,7 @@ export function GradingPage() {
     batchZoneId,
     airplaySchemeZoneId,
     isExportModalOpen,
+    isClassExportModalOpen,
     isPageGridOpen,
     students,
     activeStudent,
@@ -1038,19 +1042,6 @@ export function GradingPage() {
     }
   };
 
-  const handleCopyStudentWorkLink = (stu: StudentDoc) => {
-    const path = buildStudentWorkPath(lesson.workCode, stu.studentKey);
-    const url = `${window.location.origin}${path}`;
-    void copyUrlToClipboard(url).then((ok) => {
-      store.showToast(
-        ok
-          ? `已複製 ${anonymousMode ? '匿名學生' : stu.displayName} 的學生個人作答連結（/l/…）`
-          : `學生作答連結：${url}`,
-        ok ? 'success' : 'info',
-      );
-    });
-  };
-
   const handleCopyStudentPreviewLink = (stu: StudentDoc) => {
     const path = buildStudentPreviewPath(lesson.workCode, stu.studentKey);
     const url = `${window.location.origin}${path}`;
@@ -1062,6 +1053,39 @@ export function GradingPage() {
         ok ? 'success' : 'info',
       );
     });
+  };
+
+  const handleCopyStudentWorkLink = (stu: StudentDoc) => {
+    const path = buildStudentWorkPath(lesson.workCode, stu.studentKey);
+    const url = `${window.location.origin}${path}`;
+    void copyUrlToClipboard(url).then((ok) => {
+      store.showToast(
+        ok
+          ? `已複製 ${anonymousMode ? '匿名學生' : stu.displayName} 的學生書寫連結（/l/…，供直接發給學生續寫）`
+          : `學生書寫連結：${url}`,
+        ok ? 'success' : 'info',
+      );
+    });
+  };
+
+  const handleExportCurrentLessonExcel = async () => {
+    try {
+      await exportLessonExcelReport(
+        {
+          lesson,
+          documents,
+          pages,
+          zones,
+          students,
+          studentPageData,
+          scoreRecords,
+        },
+        window.location.origin,
+      );
+      store.showToast(`已匯出「${lesson.title}」Excel 成績分析表（含唯讀查簿連結）`, 'success');
+    } catch (err) {
+      store.showToast(err instanceof Error ? err.message : '匯出 Excel 失敗', 'error');
+    }
   };
 
   const handleManualTotalScoreChange = (score: number | null) => {
@@ -1556,7 +1580,13 @@ export function GradingPage() {
         onSelectDoc={store.setActiveDocId}
         onStepPage={stepPage}
         onOpenPageGrid={() => store.setPageGridOpen(true)}
-        onOpenExportPdf={() => setIsExportModalOpen(true)}
+        onOpenExportPdf={() => {
+          if (gradingViewMode === 'matrix') {
+            setIsClassExportModalOpen(true);
+          } else {
+            setIsExportModalOpen(true);
+          }
+        }}
         onToggleFullscreen={() => void toggleFullscreen()}
       />
 
@@ -1588,8 +1618,9 @@ export function GradingPage() {
             store.setActiveStudentId(stuId);
             setIsExportModalOpen(true);
           }}
-          onCopyStudentWorkLink={handleCopyStudentWorkLink}
+          onExportLessonExcel={() => void handleExportCurrentLessonExcel()}
           onCopyStudentPreviewLink={handleCopyStudentPreviewLink}
+          onCopyStudentWorkLink={handleCopyStudentWorkLink}
         />
       ) : (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -1818,6 +1849,87 @@ export function GradingPage() {
             }
           }}
           onClose={() => setIsExportModalOpen(false)}
+        />
+      )}
+
+      {isClassExportModalOpen && (
+        <ClassExportPdfModal
+          lessonTitle={lesson.title}
+          totalPageCount={pages.length}
+          students={students.map((stu) => {
+            const sum = calculateStudentLessonScore({
+              student: stu,
+              documents,
+              pages,
+              zones,
+              scoreRecords,
+              pageDataList: studentPageData,
+            });
+            const scoreLabel =
+              sum.totalScore !== null
+                ? sum.maxScore > 0
+                  ? `${sum.totalScore}/${sum.maxScore}`
+                  : `${sum.totalScore}分`
+                : '';
+            return {
+              studentKey: stu.studentKey,
+              label: stu.displayName || stu.studentKey,
+              scoreLabel,
+            };
+          })}
+          defaultAnonymous={anonymousMode}
+          onConfirmExport={async (selectedKeys, outputMode, options, onProgress) => {
+            const selectedSet = new Set(selectedKeys);
+            const entries = students
+              .filter((stu) => selectedSet.has(stu.studentKey))
+              .map((stu) => {
+                const sum = calculateStudentLessonScore({
+                  student: stu,
+                  documents,
+                  pages,
+                  zones,
+                  scoreRecords,
+                  pageDataList: studentPageData,
+                });
+                const stuZoneMap = new Map<string, number | null>();
+                for (const docSum of sum.documentSummaries) {
+                  for (const zs of docSum.zoneScores) {
+                    stuZoneMap.set(zs.zone.id, zs.score);
+                  }
+                }
+                return {
+                  studentKey: stu.studentKey,
+                  displayName: stu.displayName || stu.studentKey,
+                  studentPageData: studentPageData.filter((pd) => pd.studentDocId === stu.id),
+                  zoneScoreMap: stuZoneMap,
+                  totalEarned: sum.totalScore,
+                  totalMax: sum.maxScore,
+                };
+              });
+
+            try {
+              await exportClassGradedPdf({
+                lessonTitle: lesson.title,
+                documents,
+                pages,
+                zones,
+                students: entries,
+                outputMode,
+                options,
+                onProgress,
+              });
+              store.showToast(
+                outputMode === 'merged'
+                  ? `已匯出全班合併 PDF（共 ${entries.length} 位學生）`
+                  : `已匯出全班 ZIP 壓縮檔（共 ${entries.length} 份獨立 PDF）`,
+                'success',
+              );
+            } catch (err) {
+              store.showToast(err instanceof Error ? err.message : '匯出全班 PDF 失敗', 'error');
+              throw err;
+            }
+          }}
+          onClose={() => setIsClassExportModalOpen(false)}
         />
       )}
 

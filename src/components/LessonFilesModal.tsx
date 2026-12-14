@@ -1,5 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   Copy,
   Download,
@@ -13,13 +14,16 @@ import {
   X,
 } from 'lucide-react';
 import {
-  encodeQrMatrix,
+  encodeQrDataUrl,
   normalizeWorkCode,
   type Lesson,
   type LessonDocument,
   type Page,
 } from '@/core';
 import type { PdfLoadProgress } from '@/core/storage';
+import { StudentJoinQrModal } from './StudentJoinQrModal';
+
+const PROD_ORIGIN = 'https://alula-hk.vercel.app';
 
 export interface LessonFilesModalProps {
   lesson: Lesson;
@@ -59,28 +63,52 @@ export function LessonFilesModal({
   const [editingDocId, setEditingDocId] = useState<string | null>(null);
   const [editingDocTitle, setEditingDocTitle] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
+  const [showBigQr, setShowBigQr] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const isLocalhost = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    const h = window.location.hostname;
+    return h === 'localhost' || h === '127.0.0.1';
+  }, []);
+  const [useProdOrigin, setUseProdOrigin] = useState(isLocalhost);
 
   const activeWorkCode = normalizeWorkCode(workCode) || lesson.workCode;
   const joinUrl = useMemo(() => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const origin = useProdOrigin
+      ? PROD_ORIGIN
+      : typeof window !== 'undefined'
+        ? window.location.origin
+        : PROD_ORIGIN;
     return `${origin}/l/${encodeURIComponent(activeWorkCode)}`;
-  }, [activeWorkCode]);
+  }, [activeWorkCode, useProdOrigin]);
 
-  const qr = useMemo(() => {
-    try {
-      return encodeQrMatrix(joinUrl);
-    } catch {
-      return null;
-    }
+  useEffect(() => {
+    let active = true;
+    void encodeQrDataUrl(joinUrl, 512)
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl(null);
+      });
+    return () => {
+      active = false;
+    };
   }, [joinUrl]);
-
-  const qrQuietZone = 3;
-  const qrDim = qr ? qr.size + qrQuietZone * 2 : 0;
 
   const handleCopyJoinUrl = async () => {
     try {
-      if (navigator.clipboard?.writeText) {
+      if (navigator.clipboard?.writeText && window.isSecureContext) {
         await navigator.clipboard.writeText(joinUrl);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = joinUrl;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
       }
       setCopiedLink(true);
       window.setTimeout(() => setCopiedLink(false), 1800);
@@ -90,25 +118,9 @@ export function LessonFilesModal({
   };
 
   const handleDownloadQrPng = () => {
-    if (!qr) return;
-    const scale = 12;
-    const canvas = document.createElement('canvas');
-    canvas.width = qrDim * scale;
-    canvas.height = qrDim * scale;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#1C1917';
-    for (let r = 0; r < qr.size; r++) {
-      for (let c = 0; c < qr.size; c++) {
-        if (qr.modules[r][c]) {
-          ctx.fillRect((c + qrQuietZone) * scale, (r + qrQuietZone) * scale, scale, scale);
-        }
-      }
-    }
+    if (!qrDataUrl) return;
     const a = document.createElement('a');
-    a.href = canvas.toDataURL('image/png');
+    a.href = qrDataUrl;
     a.download = `Alula入座QR_${activeWorkCode}.png`;
     a.click();
   };
@@ -132,7 +144,6 @@ export function LessonFilesModal({
       const ok = await onUploadNewDocument(files, newDocTitle, setProgress);
       if (ok) {
         setNewDocTitle('');
-        onClose();
       }
     } finally {
       setProgress(null);
@@ -145,8 +156,7 @@ export function LessonFilesModal({
     const targetId = appendTargetDocIdRef.current;
     if (!files || files.length === 0 || !targetId) return;
     try {
-      const ok = await onAppendFiles(targetId, files, setProgress);
-      if (ok) onClose();
+      await onAppendFiles(targetId, files, setProgress);
     } finally {
       setProgress(null);
       appendTargetDocIdRef.current = null;
@@ -211,31 +221,23 @@ export function LessonFilesModal({
 
           {/* 學生入座連結與 QR Code（直接於設定管理內取用，免退回總覽頁） */}
           <div className="flex flex-col items-center gap-4 rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE]/55 p-4 sm:flex-row">
-            {qr && (
-              <div className="shrink-0 rounded-2xl border border-[#E7DFD1] bg-white p-2 shadow-2xs">
-                <svg
-                  viewBox={`0 0 ${qrDim} ${qrDim}`}
+            {qrDataUrl && (
+              <button
+                type="button"
+                onClick={() => setShowBigQr(true)}
+                title="點擊放大顯示特大 QR Code 與 Work Code（適合課堂投屏）"
+                className="group relative shrink-0 rounded-2xl border border-[#E7DFD1] bg-white p-2 shadow-2xs transition hover:scale-105 hover:border-[#CE8461] hover:shadow-md"
+              >
+                <img
+                  src={qrDataUrl}
+                  alt={`功課 ${activeWorkCode} 學生入座 QR Code`}
                   className="h-28 w-28"
-                  role="img"
-                  aria-label={`功課 ${activeWorkCode} 學生入座 QR Code`}
-                >
-                  <rect width={qrDim} height={qrDim} fill="#FFFFFF" />
-                  {qr.modules.map((row, r) =>
-                    row.map((dark, c) =>
-                      dark ? (
-                        <rect
-                          key={`${r}_${c}`}
-                          x={c + qrQuietZone}
-                          y={r + qrQuietZone}
-                          width={1.02}
-                          height={1.02}
-                          fill="#1C1917"
-                        />
-                      ) : null,
-                    ),
-                  )}
-                </svg>
-              </div>
+                  style={{ imageRendering: 'pixelated' }}
+                />
+                <span className="mt-1 block text-center text-[10px] font-bold text-[#8C7A6B] group-hover:text-[#CE8461]">
+                  點擊放大投屏
+                </span>
+              </button>
             )}
             <div className="min-w-0 flex-1 space-y-2.5 text-center sm:text-left">
               <div className="flex items-center justify-center gap-1.5 sm:justify-start">
@@ -245,6 +247,23 @@ export function LessonFilesModal({
               <p className="truncate rounded-xl border border-[#E7DFD1] bg-white px-3 py-1.5 font-mono text-[11px] text-[#57534E]">
                 {joinUrl}
               </p>
+              {isLocalhost && (
+                <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-2.5 py-1.5 text-[11px] text-amber-900 sm:justify-start">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                  <span className="font-semibold">
+                    {useProdOrigin
+                      ? '已改用正式網址，手機／iPad 可即掃'
+                      : 'localhost 手機掃唔到，建議切正式網址'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setUseProdOrigin((v) => !v)}
+                    className="rounded-lg bg-amber-900 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-amber-800"
+                  >
+                    {useProdOrigin ? '切回本機' : '改用正式網址'}
+                  </button>
+                </div>
+              )}
               <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
                 <button
                   type="button"
@@ -257,7 +276,7 @@ export function LessonFilesModal({
                 <button
                   type="button"
                   onClick={handleDownloadQrPng}
-                  disabled={!qr}
+                  disabled={!qrDataUrl}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7DFD1] bg-white px-3 py-1.5 text-xs font-bold text-[#1C1917] transition hover:bg-[#FAF6EE] disabled:opacity-40"
                 >
                   <Download className="h-3.5 w-3.5" />
@@ -410,7 +429,33 @@ export function LessonFilesModal({
             )}
           </div>
         </div>
+
+        {/* 底部確認列：上載／追加／刪除完文件後，由老師主動點擊「確定並進入工作紙」 */}
+        <div className="flex items-center justify-between border-t border-[#EFE8DB] bg-[#FAF6EE]/80 px-6 py-3.5">
+          <p className="text-xs font-semibold text-[#6E6259]">
+            已上載 <span className="font-extrabold text-[#1C1917]">{documents.length}</span> 份文件 · 共{' '}
+            <span className="font-extrabold text-[#1C1917]">{pages.length}</span> 頁
+            {progress ? '（正在上載解析中…）' : '（可繼續上載或刪改）'}
+          </p>
+          <button
+            type="button"
+            disabled={progress !== null}
+            onClick={onClose}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#292524] disabled:opacity-50"
+          >
+            <Check className="h-3.5 w-3.5" />
+            確定並進入工作紙
+          </button>
+        </div>
       </div>
+
+      {showBigQr && (
+        <StudentJoinQrModal
+          lessonTitle={lessonTitle.trim() || lesson.title}
+          workCode={activeWorkCode}
+          onClose={() => setShowBigQr(false)}
+        />
+      )}
     </div>
   );
 }

@@ -21,6 +21,7 @@ import type { LessonSummary } from '@/core';
 import {
   exportCrossLessonGradebookExcel,
   exportLessonExcelReport,
+  exportLessonsExcelZip,
 } from '@/core/exportExcel';
 import {
   getSupabaseClient,
@@ -172,7 +173,7 @@ export function DashboardPage() {
     }
   };
 
-  const handleBatchExportSelectedExcel = async () => {
+  const handleBatchExportSelectedExcel = async (format: 'merged' | 'zip') => {
     if (selectedLessonIds.length === 0 || batchBusy) return;
     setBatchBusy(true);
     try {
@@ -184,7 +185,10 @@ export function DashboardPage() {
         showToast('找不到可匯出的功課資料', 'error');
         return;
       }
-      if (valid.length === 1) {
+      if (format === 'zip') {
+        await exportLessonsExcelZip(valid, window.location.origin);
+        showToast(`已打包下載 ${valid.length} 份功課獨立 Excel（ZIP）`, 'success');
+      } else if (valid.length === 1) {
         await exportLessonExcelReport(valid[0], window.location.origin);
         showToast(`已匯出「${valid[0].lesson.title}」Excel 成績表`, 'success');
       } else {
@@ -522,12 +526,23 @@ export function DashboardPage() {
                     <button
                       type="button"
                       disabled={batchBusy}
-                      onClick={() => void handleBatchExportSelectedExcel()}
+                      onClick={() => void handleBatchExportSelectedExcel('merged')}
                       className="inline-flex items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-[#23543E] disabled:opacity-50"
                     >
                       <FileSpreadsheet className="h-3.5 w-3.5" />
-                      匯出所選 Excel 總表
+                      {selectedLessonIds.length > 1 ? '合併單一 Excel' : '匯出 Excel'}
                     </button>
+                    {selectedLessonIds.length > 1 && (
+                      <button
+                        type="button"
+                        disabled={batchBusy}
+                        onClick={() => void handleBatchExportSelectedExcel('zip')}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#2D6A4F]/40 bg-white px-3 py-1.5 text-xs font-bold text-[#2D6A4F] shadow-2xs transition hover:bg-emerald-50 disabled:opacity-50"
+                      >
+                        <FileSpreadsheet className="h-3.5 w-3.5" />
+                        打包 ZIP（每份獨立）
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={batchBusy}

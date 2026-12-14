@@ -13,10 +13,10 @@ function safeSheetName(raw: string, fallback: string): string {
  * - 工作表 1「全班成績總覽」：總分、得分率、各文件小計、書籤統計 ＋ 每位學生可點擊之「純預覽唯讀查簿連結（/v/...）」
  * - 工作表 2+「各文件題目明細」：每題（Q1、Q2…）逐題得分
  */
-export async function exportLessonExcelReport(
+async function buildLessonWorkbook(
   bundle: LessonWorkspaceBundle,
   origin: string,
-): Promise<void> {
+) {
   const XLSX = await import('xlsx');
   const report = buildClassScoreReport({
     students: bundle.students,
@@ -143,8 +143,42 @@ export async function exportLessonExcelReport(
     XLSX.utils.book_append_sheet(wb, wsDoc, safeSheetName(doc.title, `文件${di + 1}`));
   }
 
+  return { XLSX, wb };
+}
+
+export async function exportLessonExcelReport(
+  bundle: LessonWorkspaceBundle,
+  origin: string,
+): Promise<void> {
+  const { XLSX, wb } = await buildLessonWorkbook(bundle, origin);
   const fileName = `${bundle.lesson.title}_${bundle.lesson.workCode}_成績分析表.xlsx`;
   XLSX.writeFile(wb, fileName);
+}
+
+/**
+ * 將多份已勾選功課各自產出獨立多工作表 Excel（含每題分數與唯讀連結），打包成單一 ZIP 下載
+ */
+export async function exportLessonsExcelZip(
+  bundles: readonly LessonWorkspaceBundle[],
+  origin: string,
+): Promise<void> {
+  const [{ default: JSZip }] = await Promise.all([import('jszip')]);
+  const zip = new JSZip();
+
+  for (const bundle of bundles) {
+    const { XLSX, wb } = await buildLessonWorkbook(bundle, origin);
+    const arrayBuf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer;
+    const safeTitle = bundle.lesson.title.replace(/[\\/:*?"<>|]/g, '_');
+    zip.file(`${safeTitle}_${bundle.lesson.workCode}_成績表.xlsx`, arrayBuf);
+  }
+
+  const blob = await zip.generateAsync({ type: 'blob' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Alula_功課成績表打包_${bundles.length}份.zip`;
+  a.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
 /**

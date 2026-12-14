@@ -266,57 +266,95 @@ export interface ExportGradedPdfParams {
   onProgress?: (done: number, total: number) => void;
 }
 
-/**
- * 老師／學生通用高清 PDF 匯出引擎（支援多選項：範圍、圖層、貼紙、每題分色得分框、頁首摘要、右側評分邊欄與匿名範文）
- */
-export async function exportGradedPdf(params: ExportGradedPdfParams): Promise<void> {
+function sanitizeFileName(raw: string, fallback: string): string {
+  return raw.replace(/[\\/:*?"<>|]/g, '_').trim() || fallback;
+}
+
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+async function loadCachedImage(
+  url: string,
+  cache: Map<string, HTMLImageElement>,
+): Promise<HTMLImageElement> {
+  const existing = cache.get(url);
+  if (existing) return existing;
+  const loaded = await loadHtmlImage(url);
+  cache.set(url, loaded);
+  return loaded;
+}
+
+function resolveOrderedPages(
+  documents: readonly LessonDocument[],
+  pages: readonly Page[],
+  scope: GradedPdfScope,
+  activeDocId?: string | null,
+  activePageId?: string | null,
+): Page[] {
+  const sortedDocs = [...documents].sort((a, b) => a.sortOrder - b.sortOrder);
+  if (scope === 'current_page' && activePageId) {
+    const found = pages.find((p) => p.id === activePageId);
+    return found ? [found] : [];
+  }
+  if (scope === 'current_doc' && activeDocId) {
+    return pages
+      .filter((p) => p.documentId === activeDocId)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+  const ordered: Page[] = [];
+  for (const doc of sortedDocs) {
+    ordered.push(
+      ...pages.filter((p) => p.documentId === doc.id).sort((a, b) => a.sortOrder - b.sortOrder),
+    );
+  }
+  return ordered;
+}
+
+interface AppendStudentPagesParams {
+  pdfDoc: import('pdf-lib').PDFDocument;
+  orderedPages: readonly Page[];
+  lessonTitle: string;
+  labelName: string;
+  zones: readonly AnswerZone[];
+  zoneScoreMap: ReadonlyMap<string, number | null>;
+  totalEarned: number | null;
+  totalMax: number;
+  studentPageData: readonly StudentPageData[];
+  options: ExportGradedPdfOptions;
+  imageCache: Map<string, HTMLImageElement>;
+  targetWidth?: number;
+  onPageProgress?: (done: number, total: number) => void;
+}
+
+async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Promise<void> {
   const {
+    pdfDoc,
+    orderedPages,
     lessonTitle,
-    studentDisplayName,
-    documents,
-    pages,
+    labelName,
     zones,
     zoneScoreMap,
     totalEarned,
     totalMax,
     studentPageData,
-    activeDocId,
-    activePageId,
     options,
-    onProgress,
+    imageCache,
+    targetWidth = Math.min(EXPORT_MIN_WIDTH_PX, 1800),
+    onPageProgress,
   } = params;
-
-  const sortedDocs = [...documents].sort((a, b) => a.sortOrder - b.sortOrder);
-  let orderedPages: Page[] = [];
-
-  if (options.scope === 'current_page' && activePageId) {
-    const found = pages.find((p) => p.id === activePageId);
-    if (found) orderedPages = [found];
-  } else if (options.scope === 'current_doc' && activeDocId) {
-    orderedPages = pages
-      .filter((p) => p.documentId === activeDocId)
-      .sort((a, b) => a.sortOrder - b.sortOrder);
-  } else {
-    for (const doc of sortedDocs) {
-      orderedPages.push(
-        ...pages.filter((p) => p.documentId === doc.id).sort((a, b) => a.sortOrder - b.sortOrder),
-      );
-    }
-  }
-
-  if (orderedPages.length === 0) {
-    throw new Error('目前沒有可匯出的工作紙頁面。');
-  }
 
   const pageDataMap = new Map<string, StudentPageData>();
   for (const pd of studentPageData) {
     pageDataMap.set(pd.pageId, pd);
   }
-
-  const { PDFDocument } = await import('pdf-lib');
-  const pdfDoc = await PDFDocument.create();
-  const targetWidth = Math.min(EXPORT_MIN_WIDTH_PX, 1800);
-  const labelName = options.anonymousMode ? '匿名範文' : studentDisplayName;
 
   for (let i = 0; i < orderedPages.length; i++) {
     const page = orderedPages[i];
@@ -326,7 +364,7 @@ export async function exportGradedPdf(params: ExportGradedPdfParams): Promise<vo
       .sort((a, b) => a.sortOrder - b.sortOrder);
 
     const imgUrl = pd?.customBaseImageUrl || page.baseImageUrl;
-    const img = await loadHtmlImage(imgUrl);
+    const img = await loadCachedImage(imgUrl, imageCache);
 
     const naturalW = Math.max(1, img.naturalWidth || page.width);
     const naturalH = Math.max(1, img.naturalHeight || page.height);
@@ -349,246 +387,478 @@ export async function exportGradedPdf(params: ExportGradedPdfParams): Promise<vo
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('瀏覽器無法建立匯出畫布。');
 
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, totalW, totalH);
+    try {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, totalW, totalH);
 
-    // 1. 頁首摘要列（總分 ｜ 學生姓名 ｜ 本頁得分）
-    if (options.includeHeaderSummary) {
-      ctx.save();
-      ctx.fillStyle = '#FAF6EE';
-      ctx.fillRect(0, 0, totalW, headerH);
-      ctx.strokeStyle = '#E7DFD1';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, headerH - 1);
-      ctx.lineTo(totalW, headerH - 1);
-      ctx.stroke();
+      // 1. 頁首摘要列（總分 ｜ 學生姓名 ｜ 本頁得分）
+      if (options.includeHeaderSummary) {
+        ctx.save();
+        ctx.fillStyle = '#FAF6EE';
+        ctx.fillRect(0, 0, totalW, headerH);
+        ctx.strokeStyle = '#E7DFD1';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, headerH - 1);
+        ctx.lineTo(totalW, headerH - 1);
+        ctx.stroke();
 
-      const pageMax = pageZones.reduce((acc, z) => acc + z.maxScore, 0);
-      const pageEarnedList = pageZones
-        .map((z) => zoneScoreMap.get(z.id) ?? null)
-        .filter((v): v is number => v !== null);
-      const pageEarned =
-        pageEarnedList.length > 0 ? pageEarnedList.reduce((a, b) => a + b, 0) : null;
+        const pageMax = pageZones.reduce((acc, z) => acc + z.maxScore, 0);
+        const pageEarnedList = pageZones
+          .map((z) => zoneScoreMap.get(z.id) ?? null)
+          .filter((v): v is number => v !== null);
+        const pageEarned =
+          pageEarnedList.length > 0 ? pageEarnedList.reduce((a, b) => a + b, 0) : null;
 
-      const fontSize = Math.max(24, Math.round(paperW * 0.02));
-      ctx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#1C1917';
+        const fontSize = Math.max(24, Math.round(paperW * 0.02));
+        ctx.font = `800 ${fontSize}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#1C1917';
 
-      const midY = headerH / 2;
-      const pad = Math.round(paperW * 0.025);
+        const midY = headerH / 2;
+        const pad = Math.round(paperW * 0.025);
 
-      ctx.textAlign = 'left';
-      const totalStr =
-        totalEarned !== null
-          ? `總分 ${totalEarned}${totalMax > 0 ? ` / ${totalMax}` : ' 分'}`
-          : lessonTitle;
-      ctx.fillText(totalStr, pad, midY);
+        ctx.textAlign = 'left';
+        const totalStr =
+          totalEarned !== null
+            ? `總分 ${totalEarned}${totalMax > 0 ? ` / ${totalMax}` : ' 分'}`
+            : lessonTitle;
+        ctx.fillText(totalStr, pad, midY);
 
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#57534E';
-      ctx.fillText(labelName, totalW / 2, midY);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#57534E';
+        ctx.fillText(labelName, totalW / 2, midY);
 
-      ctx.textAlign = 'right';
-      ctx.fillStyle = '#1C1917';
-      const pageRightStr =
-        pageEarned !== null && pageMax > 0
-          ? `本頁 ${pageEarned}/${pageMax}  ·  第 ${i + 1}/${orderedPages.length} 頁`
-          : `第 ${i + 1} / ${orderedPages.length} 頁`;
-      ctx.fillText(pageRightStr, totalW - pad, midY);
-      ctx.restore();
-    }
-
-    // 2. 紙張底圖與各圖層
-    ctx.drawImage(img, 0, headerH, paperW, paperH);
-
-    const drawLayerWithOffset = (strokes: readonly import('@/core').Stroke[]) => {
-      ctx.save();
-      ctx.translate(0, headerH);
-      for (const s of strokes) {
-        renderStroke(ctx, s, { width: paperW, height: paperH });
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#1C1917';
+        const pageRightStr =
+          pageEarned !== null && pageMax > 0
+            ? `本頁 ${pageEarned}/${pageMax}  ·  第 ${i + 1}/${orderedPages.length} 頁`
+            : `第 ${i + 1} / ${orderedPages.length} 頁`;
+        ctx.fillText(pageRightStr, totalW - pad, midY);
+        ctx.restore();
       }
-      ctx.restore();
-    };
 
-    if (options.includeMasterLayer) {
-      drawLayerWithOffset(page.masterStrokes);
-      drawTextBoxesOnCanvas(ctx, page.masterTexts, 0, headerH, paperW, paperH);
-    }
+      // 2. 紙張底圖與各圖層
+      ctx.drawImage(img, 0, headerH, paperW, paperH);
 
-    if (pd && options.includeStudentLayer) {
-      drawLayerWithOffset(pd.studentStrokes);
-      drawTextBoxesOnCanvas(ctx, pd.studentTexts, 0, headerH, paperW, paperH);
-    }
-
-    if (pd && options.includeFeedbackLayer) {
-      drawLayerWithOffset(pd.feedbackStrokes);
-      drawTextBoxesOnCanvas(ctx, pd.feedbackTexts, 0, headerH, paperW, paperH);
-    }
-
-    if (pd && options.includeStickers) {
-      drawStickersOnCanvas(ctx, pd.stickers, 0, headerH, paperW, paperH);
-    }
-
-    if (options.includeScoreBoxes && pageZones.length > 0) {
-      drawScoreZonesOnCanvas(ctx, pageZones, zoneScoreMap, 0, headerH, paperW, paperH);
-    }
-
-    // 3. 右側評分與氣泡評語邊欄（不遮原卷）
-    if (showSidePanel && sideW > 0) {
-      ctx.save();
-      ctx.fillStyle = '#FAF8F4';
-      ctx.fillRect(paperW, headerH, sideW, paperH);
-      ctx.strokeStyle = '#E7DFD1';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(paperW, headerH);
-      ctx.lineTo(paperW, totalH);
-      ctx.stroke();
-
-      const sidePad = Math.round(sideW * 0.08);
-      const titleSize = Math.max(20, Math.round(paperW * 0.015));
-      ctx.font = `800 ${titleSize}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
-      ctx.fillStyle = '#8C7A6B';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillText(
-        options.includeSidePanel ? '本頁得分與評語' : '老師氣泡評語',
-        paperW + sidePad,
-        headerH + sidePad,
-      );
-
-      let cursorY = headerH + sidePad + titleSize * 2;
-      if (options.includeSidePanel) {
-        for (const z of pageZones) {
-          const earned = zoneScoreMap.get(z.id) ?? null;
-          const tone = earned !== null ? getScoreToneColor(earned, z.maxScore) : '#94A3B8';
-          const cardY = Math.max(cursorY, headerH + z.y * paperH);
-          const cardH = Math.max(76, Math.round(titleSize * 3.4));
-          const cardW = sideW - sidePad * 2;
-
-          // 虛線連接題框右緣與右側分數卡
-          ctx.save();
-          ctx.setLineDash([6, 6]);
-          ctx.strokeStyle = tone;
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.moveTo((z.x + z.w) * paperW, headerH + z.y * paperH + 16);
-          ctx.lineTo(paperW + sidePad, cardY + 18);
-          ctx.stroke();
-          ctx.restore();
-
-          drawRoundedRect(ctx, paperW + sidePad, cardY, cardW, cardH, 10);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fill();
-          ctx.strokeStyle = '#E7DFD1';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-
-          // 左邊色條
-          ctx.fillStyle = tone;
-          ctx.fillRect(paperW + sidePad, cardY + 4, 6, cardH - 8);
-
-          ctx.fillStyle = '#1C1917';
-          ctx.font = `800 ${Math.round(titleSize * 1.05)}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
-          const scoreText =
-            earned !== null ? `${z.label}   ${earned} / ${z.maxScore} 分` : `${z.label}   未評分`;
-          ctx.fillText(scoreText, paperW + sidePad + 18, cardY + 18);
-
-          cursorY = cardY + cardH + 18;
+      const drawLayerWithOffset = (strokes: readonly import('@/core').Stroke[]) => {
+        ctx.save();
+        ctx.translate(0, headerH);
+        for (const s of strokes) {
+          renderStroke(ctx, s, { width: paperW, height: paperH });
         }
+        ctx.restore();
+      };
+
+      if (options.includeMasterLayer) {
+        drawLayerWithOffset(page.masterStrokes);
+        drawTextBoxesOnCanvas(ctx, page.masterTexts, 0, headerH, paperW, paperH);
       }
 
-      // 氣泡註解（Pin Comment ① ② ③）完整文字自動換行排入右側備註欄
-      if (pagePins.length > 0) {
-        const cardW = sideW - sidePad * 2;
-        const bodySize = Math.max(18, Math.round(paperW * 0.0135));
-        const lineH = Math.round(bodySize * 1.48);
+      if (pd && options.includeStudentLayer) {
+        drawLayerWithOffset(pd.studentStrokes);
+        drawTextBoxesOnCanvas(ctx, pd.studentTexts, 0, headerH, paperW, paperH);
+      }
 
-        for (let pIdx = 0; pIdx < pagePins.length; pIdx++) {
-          const pin = pagePins[pIdx];
-          ctx.font = `600 ${bodySize}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
-          const wrapped: string[] = [];
-          const maxTextW = cardW - 34;
-          for (const para of pin.label.split('\n')) {
-            let line = '';
-            for (const ch of para) {
-              const test = line + ch;
-              if (ctx.measureText(test).width > maxTextW && line) {
-                wrapped.push(line);
-                line = ch;
-              } else {
-                line = test;
-              }
-            }
-            if (line) wrapped.push(line);
+      if (pd && options.includeFeedbackLayer) {
+        drawLayerWithOffset(pd.feedbackStrokes);
+        drawTextBoxesOnCanvas(ctx, pd.feedbackTexts, 0, headerH, paperW, paperH);
+      }
+
+      if (pd && options.includeStickers) {
+        drawStickersOnCanvas(ctx, pd.stickers, 0, headerH, paperW, paperH);
+      }
+
+      if (options.includeScoreBoxes && pageZones.length > 0) {
+        drawScoreZonesOnCanvas(ctx, pageZones, zoneScoreMap, 0, headerH, paperW, paperH);
+      }
+
+      // 3. 右側評分與氣泡評語邊欄（不遮原卷）
+      if (showSidePanel && sideW > 0) {
+        ctx.save();
+        ctx.fillStyle = '#FAF8F4';
+        ctx.fillRect(paperW, headerH, sideW, paperH);
+        ctx.strokeStyle = '#E7DFD1';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(paperW, headerH);
+        ctx.lineTo(paperW, totalH);
+        ctx.stroke();
+
+        const sidePad = Math.round(sideW * 0.08);
+        const titleSize = Math.max(20, Math.round(paperW * 0.015));
+        ctx.font = `800 ${titleSize}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
+        ctx.fillStyle = '#8C7A6B';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(
+          options.includeSidePanel ? '本頁得分與評語' : '老師氣泡評語',
+          paperW + sidePad,
+          headerH + sidePad,
+        );
+
+        let cursorY = headerH + sidePad + titleSize * 2;
+        if (options.includeSidePanel) {
+          for (const z of pageZones) {
+            const earned = zoneScoreMap.get(z.id) ?? null;
+            const tone = earned !== null ? getScoreToneColor(earned, z.maxScore) : '#94A3B8';
+            const cardY = Math.max(cursorY, headerH + z.y * paperH);
+            const cardH = Math.max(76, Math.round(titleSize * 3.4));
+            const cardW = sideW - sidePad * 2;
+
+            // 虛線連接題框右緣與右側分數卡
+            ctx.save();
+            ctx.setLineDash([6, 6]);
+            ctx.strokeStyle = tone;
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo((z.x + z.w) * paperW, headerH + z.y * paperH + 16);
+            ctx.lineTo(paperW + sidePad, cardY + 18);
+            ctx.stroke();
+            ctx.restore();
+
+            drawRoundedRect(ctx, paperW + sidePad, cardY, cardW, cardH, 10);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fill();
+            ctx.strokeStyle = '#E7DFD1';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // 左邊色條
+            ctx.fillStyle = tone;
+            ctx.fillRect(paperW + sidePad, cardY + 4, 6, cardH - 8);
+
+            ctx.fillStyle = '#1C1917';
+            ctx.font = `800 ${Math.round(titleSize * 1.05)}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
+            const scoreText =
+              earned !== null ? `${z.label}   ${earned} / ${z.maxScore} 分` : `${z.label}   未評分`;
+            ctx.fillText(scoreText, paperW + sidePad + 18, cardY + 18);
+
+            cursorY = cardY + cardH + 18;
           }
-          const lines = wrapped.length > 0 ? wrapped : [pin.label];
-          const cardH = Math.max(66, 36 + lines.length * lineH + 14);
-          const cardY = cursorY;
-
-          drawRoundedRect(ctx, paperW + sidePad, cardY, cardW, cardH, 10);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fill();
-          ctx.strokeStyle = '#F5B5A9';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-
-          ctx.fillStyle = '#D9381E';
-          ctx.fillRect(paperW + sidePad, cardY + 4, 5, cardH - 8);
-
-          ctx.font = `800 ${Math.round(bodySize * 0.95)}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
-          ctx.fillStyle = '#D9381E';
-          ctx.fillText(`評語 #${pIdx + 1}`, paperW + sidePad + 16, cardY + 12);
-
-          ctx.font = `600 ${bodySize}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
-          ctx.fillStyle = '#1C1917';
-          lines.forEach((ln, li) => {
-            ctx.fillText(ln, paperW + sidePad + 16, cardY + 12 + lineH + li * lineH);
-          });
-
-          cursorY = cardY + cardH + 14;
         }
+
+        // 氣泡註解（Pin Comment ① ② ③）完整文字自動換行排入右側備註欄
+        if (pagePins.length > 0) {
+          const cardW = sideW - sidePad * 2;
+          const bodySize = Math.max(18, Math.round(paperW * 0.0135));
+          const lineH = Math.round(bodySize * 1.48);
+
+          for (let pIdx = 0; pIdx < pagePins.length; pIdx++) {
+            const pin = pagePins[pIdx];
+            ctx.font = `600 ${bodySize}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
+            const wrapped: string[] = [];
+            const maxTextW = cardW - 34;
+            for (const para of pin.label.split('\n')) {
+              let line = '';
+              for (const ch of para) {
+                const test = line + ch;
+                if (ctx.measureText(test).width > maxTextW && line) {
+                  wrapped.push(line);
+                  line = ch;
+                } else {
+                  line = test;
+                }
+              }
+              if (line) wrapped.push(line);
+            }
+            const lines = wrapped.length > 0 ? wrapped : [pin.label];
+            const cardH = Math.max(66, 36 + lines.length * lineH + 14);
+            const cardY = cursorY;
+
+            drawRoundedRect(ctx, paperW + sidePad, cardY, cardW, cardH, 10);
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fill();
+            ctx.strokeStyle = '#F5B5A9';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = '#D9381E';
+            ctx.fillRect(paperW + sidePad, cardY + 4, 5, cardH - 8);
+
+            ctx.font = `800 ${Math.round(bodySize * 0.95)}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
+            ctx.fillStyle = '#D9381E';
+            ctx.fillText(`評語 #${pIdx + 1}`, paperW + sidePad + 16, cardY + 12);
+
+            ctx.font = `600 ${bodySize}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
+            ctx.fillStyle = '#1C1917';
+            lines.forEach((ln, li) => {
+              ctx.fillText(ln, paperW + sidePad + 16, cardY + 12 + lineH + li * lineH);
+            });
+
+            cursorY = cardY + cardH + 14;
+          }
+        }
+        ctx.restore();
       }
-      ctx.restore();
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+      const base64 = dataUrl.split(',')[1] ?? '';
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let b = 0; b < binary.length; b++) {
+        bytes[b] = binary.charCodeAt(b);
+      }
+
+      const embedded = await pdfDoc.embedJpg(bytes);
+      const pdfWidth = showSidePanel ? 740 : 595.28;
+      const pdfHeight = (totalH / totalW) * pdfWidth;
+      const pdfPage = pdfDoc.addPage([pdfWidth, pdfHeight]);
+      pdfPage.drawImage(embedded, {
+        x: 0,
+        y: 0,
+        width: pdfWidth,
+        height: pdfHeight,
+      });
+    } finally {
+      // 立即釋放畫布記憶體，防止全班多頁批次匯出於 iPad Safari 爆 RAM
+      canvas.width = 0;
+      canvas.height = 0;
     }
 
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
-    const base64 = dataUrl.split(',')[1] ?? '';
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let b = 0; b < binary.length; b++) {
-      bytes[b] = binary.charCodeAt(b);
-    }
-
-    const embedded = await pdfDoc.embedJpg(bytes);
-    const pdfWidth = showSidePanel ? 740 : 595.28;
-    const pdfHeight = (totalH / totalW) * pdfWidth;
-    const pdfPage = pdfDoc.addPage([pdfWidth, pdfHeight]);
-    pdfPage.drawImage(embedded, {
-      x: 0,
-      y: 0,
-      width: pdfWidth,
-      height: pdfHeight,
-    });
-
-    onProgress?.(i + 1, orderedPages.length);
+    onPageProgress?.(i + 1, orderedPages.length);
+    // 讓出事件迴圈更新進度條 UI
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
   }
+}
+
+/**
+ * 老師／學生通用高清 PDF 匯出引擎（支援多選項：範圍、圖層、貼紙、每題分色得分框、頁首摘要、右側評分邊欄與匿名範文）
+ */
+export async function exportGradedPdf(params: ExportGradedPdfParams): Promise<void> {
+  const {
+    lessonTitle,
+    studentDisplayName,
+    documents,
+    pages,
+    zones,
+    zoneScoreMap,
+    totalEarned,
+    totalMax,
+    studentPageData,
+    activeDocId,
+    activePageId,
+    options,
+    onProgress,
+  } = params;
+
+  const orderedPages = resolveOrderedPages(documents, pages, options.scope, activeDocId, activePageId);
+  if (orderedPages.length === 0) {
+    throw new Error('目前沒有可匯出的工作紙頁面。');
+  }
+
+  const { PDFDocument } = await import('pdf-lib');
+  const pdfDoc = await PDFDocument.create();
+  const labelName = options.anonymousMode ? '匿名範文' : studentDisplayName;
+  const imageCache = new Map<string, HTMLImageElement>();
+
+  await appendStudentPagesToPdfDoc({
+    pdfDoc,
+    orderedPages,
+    lessonTitle,
+    labelName,
+    zones,
+    zoneScoreMap,
+    totalEarned,
+    totalMax,
+    studentPageData,
+    options,
+    imageCache,
+    onPageProgress: onProgress,
+  });
 
   const pdfBytes = await pdfDoc.save();
   const blob = new Blob([pdfBytes as unknown as BlobPart], { type: 'application/pdf' });
-  const url = URL.createObjectURL(blob);
-  const safeLesson = lessonTitle.replace(/[\\/:*?"<>|]/g, '_').trim() || '工作紙';
-  const safeStudent = labelName.replace(/[\\/:*?"<>|]/g, '_').trim() || '學生';
+  const safeLesson = sanitizeFileName(lessonTitle, '工作紙');
+  const safeStudent = sanitizeFileName(labelName, '學生');
+  triggerBlobDownload(blob, `${safeLesson}_${safeStudent}.pdf`);
+}
 
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${safeLesson}_${safeStudent}.pdf`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+export type ClassPdfOutputMode = 'merged' | 'zip';
+
+export interface ClassExportStudentEntry {
+  studentKey: string;
+  displayName: string;
+  studentPageData: readonly StudentPageData[];
+  zoneScoreMap: ReadonlyMap<string, number | null>;
+  totalEarned: number | null;
+  totalMax: number;
+}
+
+export interface ClassPdfExportProgress {
+  studentIndex: number;
+  studentTotal: number;
+  studentLabel: string;
+  pageDone: number;
+  pageTotal: number;
+  phase: 'rendering' | 'packaging';
+}
+
+export interface ExportClassGradedPdfParams {
+  lessonTitle: string;
+  documents: readonly LessonDocument[];
+  pages: readonly Page[];
+  zones: readonly AnswerZone[];
+  students: readonly ClassExportStudentEntry[];
+  outputMode: ClassPdfOutputMode;
+  options: ExportGradedPdfOptions;
+  onProgress?: (progress: ClassPdfExportProgress) => void;
+}
+
+/**
+ * 全班批次高清 PDF 匯出引擎：
+ * - `merged`：將所有已勾選學生的已批改工作紙順序合併為單一全班 `.pdf`（方便查簿或一次過列印）
+ * - `zip`：每位學生各生成獨立 `.pdf` 並打包成單一 `.zip` 壓縮檔（方便逐位發回／存檔）
+ * 共用底圖快取（imageCache）並逐頁釋放 canvas 記憶體，確保 iPad 與桌面流暢執行。
+ */
+export async function exportClassGradedPdf(params: ExportClassGradedPdfParams): Promise<void> {
+  const { lessonTitle, documents, pages, zones, students, outputMode, options, onProgress } = params;
+  if (students.length === 0) {
+    throw new Error('請先勾選至少一位學生。');
+  }
+
+  const orderedPages = resolveOrderedPages(documents, pages, options.scope);
+  if (orderedPages.length === 0) {
+    throw new Error('目前沒有可匯出的工作紙頁面。');
+  }
+
+  const { PDFDocument } = await import('pdf-lib');
+  const imageCache = new Map<string, HTMLImageElement>();
+  const safeLesson = sanitizeFileName(lessonTitle, '全班工作紙');
+  // 批次匯出多學生時採用 1500px 兼顧高清筆跡與檔案體積
+  const batchTargetWidth = students.length >= 12 ? 1400 : 1600;
+
+  if (outputMode === 'merged') {
+    const mergedDoc = await PDFDocument.create();
+
+    for (let sIdx = 0; sIdx < students.length; sIdx++) {
+      const stu = students[sIdx];
+      const labelName = options.anonymousMode
+        ? `匿名同學 #${String(sIdx + 1).padStart(2, '0')}`
+        : stu.displayName;
+
+      onProgress?.({
+        studentIndex: sIdx + 1,
+        studentTotal: students.length,
+        studentLabel: labelName,
+        pageDone: 0,
+        pageTotal: orderedPages.length,
+        phase: 'rendering',
+      });
+
+      await appendStudentPagesToPdfDoc({
+        pdfDoc: mergedDoc,
+        orderedPages,
+        lessonTitle,
+        labelName,
+        zones,
+        zoneScoreMap: stu.zoneScoreMap,
+        totalEarned: stu.totalEarned,
+        totalMax: stu.totalMax,
+        studentPageData: stu.studentPageData,
+        options,
+        imageCache,
+        targetWidth: batchTargetWidth,
+        onPageProgress: (done, total) => {
+          onProgress?.({
+            studentIndex: sIdx + 1,
+            studentTotal: students.length,
+            studentLabel: labelName,
+            pageDone: done,
+            pageTotal: total,
+            phase: 'rendering',
+          });
+        },
+      });
+    }
+
+    onProgress?.({
+      studentIndex: students.length,
+      studentTotal: students.length,
+      studentLabel: '正在封裝全班 PDF…',
+      pageDone: orderedPages.length,
+      pageTotal: orderedPages.length,
+      phase: 'packaging',
+    });
+    await new Promise((resolve) => window.setTimeout(resolve, 0));
+
+    const mergedBytes = await mergedDoc.save();
+    const blob = new Blob([mergedBytes as unknown as BlobPart], { type: 'application/pdf' });
+    triggerBlobDownload(blob, `${safeLesson}_全班合併_${students.length}人.pdf`);
+    return;
+  }
+
+  // outputMode === 'zip'
+  const { default: JSZip } = await import('jszip');
+  const zip = new JSZip();
+  const usedNames = new Set<string>();
+
+  for (let sIdx = 0; sIdx < students.length; sIdx++) {
+    const stu = students[sIdx];
+    const labelName = options.anonymousMode
+      ? `匿名同學 #${String(sIdx + 1).padStart(2, '0')}`
+      : stu.displayName;
+
+    onProgress?.({
+      studentIndex: sIdx + 1,
+      studentTotal: students.length,
+      studentLabel: labelName,
+      pageDone: 0,
+      pageTotal: orderedPages.length,
+      phase: 'rendering',
+    });
+
+    const singleDoc = await PDFDocument.create();
+    await appendStudentPagesToPdfDoc({
+      pdfDoc: singleDoc,
+      orderedPages,
+      lessonTitle,
+      labelName,
+      zones,
+      zoneScoreMap: stu.zoneScoreMap,
+      totalEarned: stu.totalEarned,
+      totalMax: stu.totalMax,
+      studentPageData: stu.studentPageData,
+      options,
+      imageCache,
+      targetWidth: batchTargetWidth,
+      onPageProgress: (done, total) => {
+        onProgress?.({
+          studentIndex: sIdx + 1,
+          studentTotal: students.length,
+          studentLabel: labelName,
+          pageDone: done,
+          pageTotal: total,
+          phase: 'rendering',
+        });
+      },
+    });
+
+    const singleBytes = await singleDoc.save();
+    const prefix = String(sIdx + 1).padStart(2, '0');
+    let baseName = `${prefix}_${sanitizeFileName(labelName, '學生')}`;
+    let fileName = `${baseName}.pdf`;
+    let dup = 2;
+    while (usedNames.has(fileName)) {
+      fileName = `${baseName}_${dup++}.pdf`;
+    }
+    usedNames.add(fileName);
+    zip.file(fileName, singleBytes);
+  }
+
+  onProgress?.({
+    studentIndex: students.length,
+    studentTotal: students.length,
+    studentLabel: '正在壓縮 ZIP 檔案…',
+    pageDone: orderedPages.length,
+    pageTotal: orderedPages.length,
+    phase: 'packaging',
+  });
+  await new Promise((resolve) => window.setTimeout(resolve, 0));
+
+  const zipBlob = await zip.generateAsync({ type: 'blob' });
+  triggerBlobDownload(zipBlob, `${safeLesson}_全班獨立PDF_${students.length}人.zip`);
 }
 
 export interface ExportStudentPdfParams {
