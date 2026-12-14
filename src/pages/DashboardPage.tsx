@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   ArchiveRestore,
@@ -48,7 +48,9 @@ import {
 } from '@/core/exportInspectionList';
 import {
   clearCrossYearDummyData,
+  getCachedLessonWorkspace,
   getSupabaseClient,
+  invalidateLessonWorkspaceCache,
   isSupabaseConfigured,
   lessonRepo,
   seedCrossYearDummyData,
@@ -79,8 +81,13 @@ export function DashboardPage() {
   const setLoading = useWorkspaceStore((s) => s.setLoading);
   const setLessonSummaries = useWorkspaceStore((s) => s.setLessonSummaries);
   const openWorkspaceBundle = useWorkspaceStore((s) => s.openWorkspaceBundle);
+  const refreshWorkspaceBundle = useWorkspaceStore((s) => s.refreshWorkspaceBundle);
   const setFilesModalOpen = useWorkspaceStore((s) => s.setFilesModalOpen);
   const showToast = useWorkspaceStore((s) => s.showToast);
+
+  const [openingKey, setOpeningKey] = useState<string | null>(null);
+  const lastRefreshAtRef = useRef<number>(0);
+  const prefetchedIdsRef = useRef<Set<string>>(new Set());
 
   const [activeTab, setActiveTab] = useState<DashboardTab>('assignments');
   const [search, setSearch] = useState('');
@@ -128,47 +135,45 @@ export function DashboardPage() {
     showToast('已登出老師帳號', 'info');
   };
 
-  const refreshSummaries = useCallback(async () => {
-    setLoading(true);
-    try {
-      const list = await lessonRepo.listLessonSummaries();
-      setLessonSummaries(list);
-    } finally {
-      setLoading(false);
-    }
-  }, [setLoading, setLessonSummaries]);
+  const refreshSummaries = useCallback(
+    async (opts?: { silent?: boolean }) => {
+      const silent = opts?.silent ?? false;
+      if (!silent) setLoading(true);
+      try {
+        const list = await lessonRepo.listLessonSummaries();
+        setLessonSummaries(list);
+        lastRefreshAtRef.current = Date.now();
+      } finally {
+        if (!silent) setLoading(false);
+      }
+    },
+    [setLoading, setLessonSummaries],
+  );
 
   useEffect(() => {
-    void refreshSummaries();
-  }, [refreshSummaries]);
+    void refreshSummaries({ silent: summaries.length > 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
-    const onFocus = () => void refreshSummaries();
+    const onFocus = () => {
+      // 20 秒內剛刷新過就唔再重複打雲端，避免切分頁返嚟卡頓閃跳
+      if (Date.now() - lastRefreshAtRef.current < 20_000) return;
+      void refreshSummaries({ silent: true });
+    };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [refreshSummaries]);
 
-  const loadAllGradebookBundles = useCallback(async () => {
-    if (summaries.length === 0) {
-      setGradebookBundles([]);
-      return;
-    }
-    setGradebookLoading(true);
-    try {
-      const results = await Promise.all(
-        summaries.map((s) => lessonRepo.getLessonWorkspace(s.lesson.id)),
-      );
-      setGradebookBundles(results.filter((b): b is LessonWorkspaceBundle => b !== null));
-    } finally {
-      setGradebookLoading(false);
-    }
-  }, [summaries]);
-
-  useEffect(() => {
-    if (activeTab === 'gradebook') {
-      void loadAllGradebookBundles();
-    }
-  }, [activeTab, loadAllGradebookBundles]);
+  /** 滑鼠移至功課列時靜默預載，點擊全班總覽／備課即可近乎 0ms 秒開 */
+  const prefetchLesson = useCallback((lessonId: string) => {
+    if (getCachedLessonWorkspace(lessonId)) return;
+    if (prefetchedIdsRef.current.has(lessonId)) return;
+    prefetchedIdsRef.current.add(lessonId);
+    void lessonRepo.getLessonWorkspace(lessonId).catch(() => {
+      prefetchedIdsRef.current.delete(lessonId);
+    });
+  }, []);
 
   const openLesson = async (
     lessonId: string,
@@ -176,7 +181,25 @@ export function DashboardPage() {
     initialGradingMode?: 'matrix' | 'single',
     openFilesModal = false,
   ) => {
-    setLoading(true);
+    const key = `${lessonId}:${openFilesModal ? 'files' : target}`;
+    if (openingKey === key) return;
+
+    // 若記憶體已有 45 秒內快取，即刻 0ms 秒開，再於背景靜默拉最新資料
+    const cached = getCachedLessonWorkspace(lessonId);
+    if (cached) {
+      openWorkspaceBundle(cached, target, {
+        ...(initialGradingMode ? { gradingViewMode: initialGradingMode } : {}),
+      });
+      if (openFilesModal) {
+        setFilesModalOpen(true);
+      }
+      void lessonRepo.getLessonWorkspace(lessonId).then((fresh) => {
+        if (fresh) refreshWorkspaceBundle(fresh);
+      });
+      return;
+    }
+
+    setOpeningKey(key);
     try {
       const bundle = await lessonRepo.getLessonWorkspace(lessonId);
       if (!bundle) {
@@ -190,7 +213,7 @@ export function DashboardPage() {
         setFilesModalOpen(true);
       }
     } finally {
-      setLoading(false);
+      setOpeningKey(null);
     }
   };
 
@@ -210,6 +233,7 @@ export function DashboardPage() {
     try {
       for (const id of selectedLessonIds) {
         await lessonRepo.deleteLesson(id);
+        invalidateLessonWorkspaceCache(id);
       }
       setSelectedLessonIds([]);
       await refreshSummaries();
@@ -336,6 +360,7 @@ export function DashboardPage() {
         title: values.title,
         workCode: values.workCode,
       });
+      invalidateLessonWorkspaceCache(lessonId);
       applyRosterChoice(lessonId, values);
       await refreshSummaries();
       showToast('已更新功課資料', 'success');
@@ -416,6 +441,7 @@ export function DashboardPage() {
     );
     if (!ok) return;
     await lessonRepo.deleteLesson(summary.lesson.id);
+    invalidateLessonWorkspaceCache(summary.lesson.id);
     await refreshSummaries();
     showToast('已刪除功課', 'info');
   };
@@ -500,6 +526,38 @@ export function DashboardPage() {
         s.lesson.workCode.toLowerCase().includes(q),
     );
   }, [rosterFilteredSummaries, search]);
+
+  const loadAllGradebookBundles = useCallback(
+    async (forceRefresh = false) => {
+      if (rosterFilteredSummaries.length === 0) {
+        setGradebookBundles([]);
+        return;
+      }
+      setGradebookLoading(true);
+      try {
+        // 僅載入目前選取學年／班別下的功課，優先重用 45 秒快取，避免重複拉取全帳號舊功課
+        const results = await Promise.all(
+          rosterFilteredSummaries.map((s) => {
+            if (!forceRefresh) {
+              const cached = getCachedLessonWorkspace(s.lesson.id);
+              if (cached) return Promise.resolve(cached);
+            }
+            return lessonRepo.getLessonWorkspace(s.lesson.id);
+          }),
+        );
+        setGradebookBundles(results.filter((b): b is LessonWorkspaceBundle => b !== null));
+      } finally {
+        setGradebookLoading(false);
+      }
+    },
+    [rosterFilteredSummaries],
+  );
+
+  useEffect(() => {
+    if (activeTab === 'gradebook') {
+      void loadAllGradebookBundles(false);
+    }
+  }, [activeTab, loadAllGradebookBundles]);
 
   const filteredGradebookBundles = useMemo(() => {
     const allowedIds = new Set(rosterFilteredSummaries.map((s) => s.lesson.id));
@@ -1058,7 +1116,7 @@ export function DashboardPage() {
             <CourseworkGradebookView
               bundles={filteredGradebookBundles}
               loading={gradebookLoading}
-              onRefresh={() => void loadAllGradebookBundles()}
+              onRefresh={() => void loadAllGradebookBundles(true)}
               onExportExcel={(selected) => void handleExportFullGradebookExcel(selected)}
               onExportInspectionPdf={(selected) => void handleExportGradebookInspection('pdf', selected)}
               onExportInspectionDocx={(selected) => void handleExportGradebookInspection('docx', selected)}
@@ -1232,9 +1290,13 @@ export function DashboardPage() {
                 <tbody className="divide-y divide-[#F0E9DC]">
                   {filtered.map((summary) => {
                     const isChecked = selectedLessonIds.includes(summary.lesson.id);
+                    const isOpeningMatrix = openingKey === `${summary.lesson.id}:grading`;
+                    const isOpeningPrep = openingKey === `${summary.lesson.id}:prep`;
+                    const isOpeningFiles = openingKey === `${summary.lesson.id}:files`;
                     return (
                     <tr
                       key={summary.lesson.id}
+                      onMouseEnter={() => prefetchLesson(summary.lesson.id)}
                       className={`group transition hover:bg-[#FCF9F2] ${
                         isChecked ? 'bg-[#FEF6E7]/50' : ''
                       }`}
@@ -1309,23 +1371,37 @@ export function DashboardPage() {
                         <div className="flex items-center justify-end gap-1.5">
                           <button
                             type="button"
+                            disabled={Boolean(openingKey)}
                             onClick={() =>
                               void openLesson(summary.lesson.id, 'grading', 'matrix')
                             }
                             title="開啟 Classkick 風格全班總覽矩陣（VIEW WORK）"
-                            className="inline-flex items-center gap-1 rounded-xl bg-[#1E3A5F] px-2.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#162C49]"
+                            className="inline-flex items-center gap-1 rounded-xl bg-[#1E3A5F] px-2.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#162C49] disabled:opacity-60"
                           >
-                            <Eye className="h-3.5 w-3.5" />
-                            <span className="hidden sm:inline">全班總覽</span>
+                            {isOpeningMatrix ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Eye className="h-3.5 w-3.5" />
+                            )}
+                            <span className="hidden sm:inline">
+                              {isOpeningMatrix ? '載入中…' : '全班總覽'}
+                            </span>
                           </button>
                           <button
                             type="button"
+                            disabled={Boolean(openingKey)}
                             onClick={() => void openLesson(summary.lesson.id, 'prep')}
                             title="備課與框選答題區（EDIT）"
-                            className="inline-flex items-center gap-1 rounded-xl border border-[#E7DFD1] bg-white px-2.5 py-1.5 text-xs font-bold text-[#44403C] transition hover:bg-[#FAF6EE]"
+                            className="inline-flex items-center gap-1 rounded-xl border border-[#E7DFD1] bg-white px-2.5 py-1.5 text-xs font-bold text-[#44403C] transition hover:bg-[#FAF6EE] disabled:opacity-60"
                           >
-                            <Pencil className="h-3.5 w-3.5" />
-                            <span className="hidden sm:inline">備課</span>
+                            {isOpeningPrep ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Pencil className="h-3.5 w-3.5" />
+                            )}
+                            <span className="hidden sm:inline">
+                              {isOpeningPrep ? '載入中…' : '備課'}
+                            </span>
                           </button>
                           <button
                             type="button"
@@ -1345,13 +1421,18 @@ export function DashboardPage() {
                           </button>
                           <button
                             type="button"
+                            disabled={Boolean(openingKey)}
                             onClick={() =>
                               void openLesson(summary.lesson.id, 'prep', undefined, true)
                             }
                             title="文件與功課設定管理（上載／刪改文件、管理學生答卷與 QR Code）"
-                            className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#9A5B3E] transition hover:bg-[#FAF6EE] hover:text-[#1C1917]"
+                            className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#9A5B3E] transition hover:bg-[#FAF6EE] hover:text-[#1C1917] disabled:opacity-60"
                           >
-                            <FolderOpen className="h-3.5 w-3.5" />
+                            {isOpeningFiles ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <FolderOpen className="h-3.5 w-3.5" />
+                            )}
                           </button>
                           <button
                             type="button"

@@ -3,7 +3,10 @@ import { Upload } from 'lucide-react';
 import {
   createCommand,
   getSchemeBankPairingStatus,
+  loadLessonScoringConfig,
   normalizeZoneLabelKey,
+  saveLessonScoringConfig,
+  type LessonScoringConfig,
   type NormalizedRect,
   type ParsedSchemeEntry,
   type SchemeBankItem,
@@ -37,6 +40,7 @@ import { PageGridModal } from '@/components/PageGridModal';
 import { PageOrganizerView } from '@/components/PageOrganizerView';
 import { PrepTopBar, type PrepSubMode } from '@/components/PrepTopBar';
 import { SchemeBankModal } from '@/components/SchemeBankModal';
+import { ScoringFormulaModal } from '@/components/ScoringFormulaModal';
 import { StudentJoinQrModal } from '@/components/StudentJoinQrModal';
 import { ZoneSchemePanel } from '@/components/ZoneSchemePanel';
 import { useToolStore } from '@/store/useToolStore';
@@ -73,6 +77,27 @@ export function PrepPage() {
   const [airplaySchemeZoneId, setAirplaySchemeZoneId] = useState<string | null>(null);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isSchemeBankOpen, setIsSchemeBankOpen] = useState(false);
+  const [isScoringModalOpen, setIsScoringModalOpen] = useState(false);
+  const [scoringConfig, setScoringConfig] = useState<LessonScoringConfig>(() =>
+    loadLessonScoringConfig(lesson?.id ?? ''),
+  );
+  useEffect(() => {
+    if (lesson?.id) {
+      setScoringConfig(loadLessonScoringConfig(lesson.id));
+    }
+  }, [lesson?.id]);
+
+  const scoringBadgeText = useMemo(() => {
+    if (scoringConfig.mode === 'sections') return '分部比重';
+    if (scoringConfig.mode === 'formula') return '折算公式';
+    return null;
+  }, [scoringConfig.mode]);
+
+  const totalRawMaxScore = useMemo(
+    () => zones.reduce((acc, z) => acc + Math.max(0, z.maxScore), 0),
+    [zones],
+  );
+  const emptyZoneScoreMap = useMemo(() => new Map<string, number | null>(), []);
   const [focusZoneState, setFocusZoneState] = useState<{ zoneId: string; nonce: number } | null>(
     () => (selectedZoneId ? { zoneId: selectedZoneId, nonce: Date.now() } : null),
   );
@@ -854,6 +879,8 @@ export function PrepPage() {
         onSelectDoc={store.setActiveDocId}
         onChangeSubMode={handleChangeSubMode}
         onOpenFilesModal={() => store.setFilesModalOpen(true)}
+        onOpenScoringModal={() => setIsScoringModalOpen(true)}
+        scoringBadgeText={scoringBadgeText}
         onStepPage={(delta) => {
           if (docPages.length === 0) return;
           const next = Math.max(0, Math.min(docPages.length - 1, activePageIndex + delta));
@@ -1184,6 +1211,31 @@ export function PrepPage() {
           workCode={lesson.workCode}
           onCopySuccess={(code) => store.showToast(`已複製學生入座連結：${code}`, 'success')}
           onClose={() => setIsQrModalOpen(false)}
+        />
+      )}
+
+      {isScoringModalOpen && (
+        <ScoringFormulaModal
+          contextMode="prep"
+          defaultTab="paper"
+          lessonTitle={lesson.title}
+          zones={orderedAllZones}
+          zoneScoreMap={emptyZoneScoreMap}
+          rawEarned={null}
+          rawMax={totalRawMaxScore}
+          initialConfig={scoringConfig}
+          onSaveConfig={(next) => {
+            saveLessonScoringConfig(lesson.id, next);
+            setScoringConfig(next);
+            const modeLabel =
+              next.mode === 'sections'
+                ? '分部比重折算'
+                : next.mode === 'formula'
+                  ? '自由折算算式'
+                  : '純加總';
+            store.showToast(`已儲存全卷計分規則（${modeLabel}）與分項模板`, 'success');
+          }}
+          onClose={() => setIsScoringModalOpen(false)}
         />
       )}
     </div>

@@ -1,5 +1,6 @@
 import {
   ArrowLeft,
+  Calculator,
   ChevronLeft,
   ChevronRight,
   FolderOpen,
@@ -29,6 +30,8 @@ export interface PrepTopBarProps {
   onSelectDoc: (docId: string) => void;
   onChangeSubMode: (mode: PrepSubMode) => void;
   onOpenFilesModal: () => void;
+  onOpenScoringModal?: () => void;
+  scoringBadgeText?: string | null;
   onStepPage: (delta: -1 | 1) => void;
   onOpenPageGrid: () => void;
   onToggleFullscreen: () => void;
@@ -53,6 +56,8 @@ export function PrepTopBar({
   onSelectDoc,
   onChangeSubMode,
   onOpenFilesModal,
+  onOpenScoringModal,
+  scoringBadgeText,
   onStepPage,
   onOpenPageGrid,
   onToggleFullscreen,
@@ -155,6 +160,26 @@ export function PrepTopBar({
         </div>
 
         <div className="flex items-center gap-1.5">
+          {onOpenScoringModal && (
+            <button
+              type="button"
+              onClick={onOpenScoringModal}
+              title="設定全卷計分規則（純加總／DSE 甲乙部比重／折算公式）與分項給分模板"
+              className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                scoringBadgeText
+                  ? 'border-[#CE8461] bg-[#FEF6E7] text-[#9A5B13] hover:bg-[#FDECC8]'
+                  : 'border-[#E7DFD1] bg-white text-[#1C1917] hover:bg-[#EFE8DB]'
+              }`}
+            >
+              <Calculator className="h-3.5 w-3.5 text-[#CE8461]" />
+              <span>計分規則</span>
+              {scoringBadgeText && (
+                <span className="hidden rounded-md bg-[#CE8461]/20 px-1.5 py-0.5 text-[10px] font-extrabold sm:inline">
+                  {scoringBadgeText}
+                </span>
+              )}
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenFilesModal}

@@ -9,3 +9,4 @@ export * from './markingScheme';
 export * from './qrEncoder';
 export * from './studentRoute';
 export * from './rosterStore';
+export * from './scoringFormula';

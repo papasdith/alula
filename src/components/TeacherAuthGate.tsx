@@ -93,6 +93,12 @@ export function TeacherAuthGate({
 
       if (!cleanEmail || !password) return;
 
+      // 嚴格白名單攔截：防止白撞人士註冊或登入老師後台（將來可直接對接付費老師名單）
+      if (!isTeacherEmailAllowed(cleanEmail)) {
+        setErrorMsg('此電郵尚未開通 Alula 老師權限（受邀／訂閱老師專享），請聯絡管理員開通。');
+        return;
+      }
+
       if (mode === 'login') {
         const { error } = await sb.auth.signInWithPassword({
           email: cleanEmail,

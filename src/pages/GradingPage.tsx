@@ -6,8 +6,13 @@ import {
   calculateStudentLessonScore,
   clamp01,
   createCommand,
+  evaluateScoringFormula,
+  evaluateSectionWeightedScore,
+  loadLessonScoringConfig,
+  saveLessonScoringConfig,
   type AnswerZone,
   type CustomCommentSticker,
+  type LessonScoringConfig,
   type StickerItem,
   type Stroke,
   type StudentDoc,
@@ -40,6 +45,7 @@ import { FloatingToolDock } from '@/components/FloatingToolDock';
 import { MarkingSchemeCard } from '@/components/MarkingSchemeCard';
 import { MarkingSchemeFullscreenModal } from '@/components/MarkingSchemeFullscreenModal';
 import { PageGridModal } from '@/components/PageGridModal';
+import { ScoringFormulaModal } from '@/components/ScoringFormulaModal';
 import { TeacherExportPdfModal } from '@/components/TeacherExportPdfModal';
 import {
   StudentSwitcherBar,
@@ -83,6 +89,16 @@ export function GradingPage() {
   const [batchZoneId, setBatchZoneId] = useState<string | null>(null);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isClassExportModalOpen, setIsClassExportModalOpen] = useState(false);
+  const [isScoringFormulaOpen, setIsScoringFormulaOpen] = useState(false);
+  const [scoringConfig, setScoringConfig] = useState<LessonScoringConfig>(() =>
+    loadLessonScoringConfig(lesson?.id ?? ''),
+  );
+
+  useEffect(() => {
+    if (lesson?.id) {
+      setScoringConfig(loadLessonScoringConfig(lesson.id));
+    }
+  }, [lesson?.id]);
   const [airplaySchemeZoneId, setAirplaySchemeZoneId] = useState<string | null>(null);
   const [schemeDockSide, setSchemeDockSide] = useState<'right' | 'left'>('right');
   const [schemeLayoutMode, setSchemeLayoutMode] = useState<'floating' | 'split'>('floating');
@@ -204,6 +220,41 @@ export function GradingPage() {
     return map;
   }, [zoneResultMap]);
 
+  const effectiveScoreDisplay = useMemo(() => {
+    const rawEarned = studentScoreSummary?.totalScore ?? null;
+    const rawMax = studentScoreSummary?.maxScore ?? 0;
+    if (scoringConfig.mode === 'standard') {
+      return { earned: rawEarned, max: rawMax };
+    }
+    const displayMax = scoringConfig.customMaxScore ?? (rawMax > 0 ? rawMax : 100);
+    // 若老師手動輸入總分（例如靈活分項給分器套用），直接沿用手動總分
+    if (activeStudent?.manualTotalScore !== null && activeStudent?.manualTotalScore !== undefined) {
+      return { earned: activeStudent.manualTotalScore, max: displayMax };
+    }
+    if (scoringConfig.mode === 'sections') {
+      const sec = evaluateSectionWeightedScore({
+        sections: scoringConfig.sections,
+        zones,
+        zoneScoreMap,
+        targetMaxScore: displayMax,
+        rounding: scoringConfig.rounding,
+      });
+      return { earned: sec.total, max: displayMax };
+    }
+    if (rawEarned === null) {
+      return { earned: null, max: displayMax };
+    }
+    const evaluated = evaluateScoringFormula(
+      scoringConfig.formula,
+      { raw: rawEarned, max: rawMax },
+      scoringConfig.rounding,
+    );
+    return {
+      earned: evaluated.ok ? evaluated.value : rawEarned,
+      max: displayMax,
+    };
+  }, [studentScoreSummary, scoringConfig, activeStudent?.manualTotalScore, zones, zoneScoreMap]);
+
   const viewingSchemeZone = useMemo(
     () => zones.find((z) => z.id === viewingSchemeZoneId) ?? null,
     [zones, viewingSchemeZoneId],
@@ -293,11 +344,16 @@ export function GradingPage() {
       const doStepQuestion = (delta: -1 | 1) => {
         if (orderedZones.length <= 1) return false;
         const currentId =
-          viewingSchemeZoneId ??
-          batchZoneId ??
-          focusZoneState?.zoneId ??
-          pageZones[0]?.id ??
-          orderedZones[0].id;
+          gradingViewMode === 'by_question'
+            ? (viewingSchemeZoneId ??
+              batchZoneId ??
+              focusZoneState?.zoneId ??
+              pageZones[0]?.id ??
+              orderedZones[0].id)
+            : (viewingSchemeZoneId ??
+              focusZoneState?.zoneId ??
+              pageZones[0]?.id ??
+              orderedZones[0].id);
         const idx = orderedZones.findIndex((z) => z.id === currentId);
         const nextIdx = idx < 0 ? 0 : (idx + delta + orderedZones.length) % orderedZones.length;
         const nextZone = orderedZones[nextIdx];
@@ -308,14 +364,13 @@ export function GradingPage() {
           }
           store.setActivePageId(nextZone.pageId);
         }
-        setBatchZoneId(nextZone.id);
         if (viewingSchemeZoneId !== null) {
           store.setViewingSchemeZoneId(nextZone.id);
         }
         setFocusZoneState({ zoneId: nextZone.id, nonce: Date.now() });
-    if (gradingViewMode === 'by_question') {
-      setBatchZoneId(nextZone.id);
-    }
+        if (gradingViewMode === 'by_question') {
+          setBatchZoneId(nextZone.id);
+        }
         return true;
       };
 
@@ -1436,6 +1491,7 @@ export function GradingPage() {
       store.setActivePageId(targetZone.pageId);
     }
     store.setViewingSchemeZoneId(zoneId);
+    setBatchZoneId(zoneId);
     setSchemeMinimized(false);
     if (shouldScrollToZone) {
       setFocusZoneState({ zoneId, nonce: Date.now() });
@@ -1651,8 +1707,8 @@ export function GradingPage() {
         }}
         students={students}
         activeStudent={activeStudent}
-        earnedScore={studentScoreSummary?.totalScore ?? null}
-        maxScore={studentScoreSummary?.maxScore ?? 0}
+        earnedScore={effectiveScoreDisplay.earned}
+        maxScore={effectiveScoreDisplay.max}
         anonymousMode={anonymousMode}
         documents={lesson.mode === 'batch' ? documents.slice(0, 1) : documents}
         activeDocId={activeDoc?.id ?? null}
@@ -1670,6 +1726,8 @@ export function GradingPage() {
         onSelectDoc={store.setActiveDocId}
         onStepPage={stepPage}
         onOpenPageGrid={() => store.setPageGridOpen(true)}
+        onOpenScoringFormula={() => setIsScoringFormulaOpen(true)}
+        hasCustomScoringFormula={scoringConfig.enabled}
         onOpenExportPdf={() => {
           if (gradingViewMode === 'matrix') {
             setIsClassExportModalOpen(true);
@@ -1839,9 +1897,7 @@ export function GradingPage() {
               if (viewingSchemeZoneId !== null) {
                 store.setViewingSchemeZoneId(zoneId);
               }
-              if (gradingViewMode === 'by_question') {
-                setBatchZoneId(zoneId);
-              }
+              setBatchZoneId(zoneId);
               setFocusZoneState({ zoneId, nonce: Date.now() });
             }}
             onSelectPageIndex={(idx) => {
@@ -2100,6 +2156,44 @@ export function GradingPage() {
             }
           }}
           onClose={() => setIsClassExportModalOpen(false)}
+        />
+      )}
+
+      {isScoringFormulaOpen && activeStudent && (
+        <ScoringFormulaModal
+          contextMode="grading"
+          defaultTab="rubric"
+          lessonTitle={lesson.title}
+          studentLabel={anonymousMode ? '匿名學生' : activeStudent.displayName || activeStudent.studentKey}
+          zones={orderedZones}
+          zoneScoreMap={zoneScoreMap}
+          rawEarned={studentScoreSummary?.totalScore ?? null}
+          rawMax={studentScoreSummary?.maxScore ?? 0}
+          initialConfig={scoringConfig}
+          onSaveConfig={(next) => {
+            setScoringConfig(saveLessonScoringConfig(lesson.id, next));
+            store.showToast(
+              next.mode === 'sections'
+                ? '已套用「分部比重折算」計分規則'
+                : next.mode === 'formula'
+                  ? `已套用計分公式「${next.formula}」`
+                  : '已切回標準題框純加總',
+              'success',
+            );
+          }}
+          onApplyRubricScore={(totalScore, targetMax, breakdownText, updatedConfig) => {
+            handleManualTotalScoreChange(totalScore);
+            const savedCfg = saveLessonScoringConfig(lesson.id, {
+              ...updatedConfig,
+              mode: updatedConfig.mode === 'standard' ? 'formula' : updatedConfig.mode,
+              enabled: true,
+              formula: updatedConfig.mode === 'standard' ? 'raw' : updatedConfig.formula,
+              customMaxScore: targetMax,
+            });
+            setScoringConfig(savedCfg);
+            store.showToast(`已套用分項總分：${breakdownText}`, 'success');
+          }}
+          onClose={() => setIsScoringFormulaOpen(false)}
         />
       )}
 

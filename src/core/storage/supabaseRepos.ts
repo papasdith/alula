@@ -232,11 +232,42 @@ function mapScoreRecord(row: ScoreRow): ScoreRecord {
 
 async function getSignedInTeacherId(): Promise<string> {
   const sb = requireSupabase();
+  // 優先讀本地記憶體 session（0ms，免除每次查詢前多打一次遠端 Auth RTT）
+  const { data: sessionData } = await sb.auth.getSession();
+  if (sessionData.session?.user?.id) {
+    return sessionData.session.user.id;
+  }
   const { data } = await sb.auth.getUser();
   if (!data.user?.id) {
     throw new Error('請先登入老師帳號。');
   }
   return data.user.id;
+}
+
+// ---------------------------------------------------------------------------
+// Workspace 記憶體短時快取（Stale-While-Revalidate，加速首頁進入與分頁切換）
+// ---------------------------------------------------------------------------
+
+const WORKSPACE_CACHE_TTL_MS = 45_000;
+const workspaceBundleCache = new Map<
+  string,
+  { bundle: LessonWorkspaceBundle; fetchedAt: number }
+>();
+const inflightWorkspaceRequests = new Map<string, Promise<LessonWorkspaceBundle | null>>();
+
+export function getCachedLessonWorkspace(lessonId: string): LessonWorkspaceBundle | null {
+  const entry = workspaceBundleCache.get(lessonId);
+  if (!entry) return null;
+  if (Date.now() - entry.fetchedAt > WORKSPACE_CACHE_TTL_MS) return null;
+  return entry.bundle;
+}
+
+export function invalidateLessonWorkspaceCache(lessonId?: string): void {
+  if (lessonId) {
+    workspaceBundleCache.delete(lessonId);
+  } else {
+    workspaceBundleCache.clear();
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -400,9 +431,10 @@ export const cloudLessonRepo = {
     const sb = requireSupabase();
     const teacherId = await getSignedInTeacherId();
 
+    // 僅選取首頁清單所需輕量欄位，避開 scheme_bank / custom_comments 等大型 JSONB
     const { data: lessonsData, error } = await sb
       .from('lessons')
-      .select('*')
+      .select('id, teacher_id, work_code, title, mode, archived, created_at, updated_at')
       .eq('teacher_id', teacherId)
       .eq('archived', false)
       .order('updated_at', { ascending: false });
@@ -418,72 +450,93 @@ export const cloudLessonRepo = {
       sb.from('student_docs').select('id, lesson_id, need_help').in('lesson_id', lessonIds),
     ]);
 
-    const docs = (docsRes.data ?? []) as Array<{ id: string; lesson_id: string }>;
-    const pages = (pagesRes.data ?? []) as Array<{ id: string; lesson_id: string }>;
-    const students = (studentsRes.data ?? []) as Array<{
+    const docCounts = new Map<string, number>();
+    for (const d of (docsRes.data ?? []) as Array<{ id: string; lesson_id: string }>) {
+      docCounts.set(d.lesson_id, (docCounts.get(d.lesson_id) ?? 0) + 1);
+    }
+    const pageCounts = new Map<string, number>();
+    for (const p of (pagesRes.data ?? []) as Array<{ id: string; lesson_id: string }>) {
+      pageCounts.set(p.lesson_id, (pageCounts.get(p.lesson_id) ?? 0) + 1);
+    }
+    const studentCounts = new Map<string, number>();
+    const helpCounts = new Map<string, number>();
+    for (const s of (studentsRes.data ?? []) as Array<{
       id: string;
       lesson_id: string;
       need_help: boolean;
-    }>;
+    }>) {
+      studentCounts.set(s.lesson_id, (studentCounts.get(s.lesson_id) ?? 0) + 1);
+      if (s.need_help) {
+        helpCounts.set(s.lesson_id, (helpCounts.get(s.lesson_id) ?? 0) + 1);
+      }
+    }
 
-    return lessons.map((lesson) => {
-      const lessonStudents = students.filter((s) => s.lesson_id === lesson.id);
-      return {
-        lesson,
-        documentCount: docs.filter((d) => d.lesson_id === lesson.id).length,
-        pageCount: pages.filter((p) => p.lesson_id === lesson.id).length,
-        studentCount: lessonStudents.length,
-        needHelpCount: lessonStudents.filter((s) => s.need_help).length,
-        lastUpdatedAt: lesson.updatedAt,
-      };
-    });
+    return lessons.map((lesson) => ({
+      lesson,
+      documentCount: docCounts.get(lesson.id) ?? 0,
+      pageCount: pageCounts.get(lesson.id) ?? 0,
+      studentCount: studentCounts.get(lesson.id) ?? 0,
+      needHelpCount: helpCounts.get(lesson.id) ?? 0,
+      lastUpdatedAt: lesson.updatedAt,
+    }));
   },
 
   async getLessonWorkspace(lessonId: string): Promise<LessonWorkspaceBundle | null> {
-    const sb = requireSupabase();
-    const { data: lessonRow, error } = await sb
-      .from('lessons')
-      .select('*')
-      .eq('id', lessonId)
-      .single();
-    if (error || !lessonRow) return null;
+    const existingInflight = inflightWorkspaceRequests.get(lessonId);
+    if (existingInflight) return existingInflight;
 
-    const [docsRes, pagesRes, studentsRes, spdRes, scoresRes] = await Promise.all([
-      sb.from('documents').select('*').eq('lesson_id', lessonId).order('sort_order'),
-      sb.from('pages').select('*').eq('lesson_id', lessonId).order('sort_order'),
-      sb.from('student_docs').select('*').eq('lesson_id', lessonId).order('student_key'),
-      sb.from('student_page_data').select('*').eq('lesson_id', lessonId),
-      sb.from('student_zone_scores').select('*').eq('lesson_id', lessonId),
-    ]);
+    const req = (async (): Promise<LessonWorkspaceBundle | null> => {
+      const sb = requireSupabase();
+      // 一次過平行拉取 6 張表（節省一整輪 Round-Trip 延遲）
+      const [lessonRes, docsRes, pagesRes, studentsRes, spdRes, scoresRes] = await Promise.all([
+        sb.from('lessons').select('*').eq('id', lessonId).single(),
+        sb.from('documents').select('*').eq('lesson_id', lessonId).order('sort_order'),
+        sb.from('pages').select('*').eq('lesson_id', lessonId).order('sort_order'),
+        sb.from('student_docs').select('*').eq('lesson_id', lessonId).order('student_key'),
+        sb.from('student_page_data').select('*').eq('lesson_id', lessonId),
+        sb.from('student_zone_scores').select('*').eq('lesson_id', lessonId),
+      ]);
 
-    const documents = ((docsRes.data ?? []) as DocumentRow[]).map(mapDocument);
-    const pages = ((pagesRes.data ?? []) as PageRow[]).map(mapPage);
-    const pageIds = pages.map((p) => p.id);
-    const pageDocMap = new Map(pages.map((p) => [p.id, p.documentId]));
+      if (lessonRes.error || !lessonRes.data) return null;
 
-    let zones: AnswerZone[] = [];
-    if (pageIds.length > 0) {
-      const { data: zonesData } = await sb
-        .from('answer_zones')
-        .select('*')
-        .in('page_id', pageIds)
-        .order('sort_order');
-      zones = ((zonesData ?? []) as ZoneRow[]).map((z) => mapZone(z, pageDocMap));
+      const documents = ((docsRes.data ?? []) as DocumentRow[]).map(mapDocument);
+      const pages = ((pagesRes.data ?? []) as PageRow[]).map(mapPage);
+      const pageIds = pages.map((p) => p.id);
+      const pageDocMap = new Map(pages.map((p) => [p.id, p.documentId]));
+
+      let zones: AnswerZone[] = [];
+      if (pageIds.length > 0) {
+        const { data: zonesData } = await sb
+          .from('answer_zones')
+          .select('*')
+          .in('page_id', pageIds)
+          .order('sort_order');
+        zones = ((zonesData ?? []) as ZoneRow[]).map((z) => mapZone(z, pageDocMap));
+      }
+
+      const students = ((studentsRes.data ?? []) as StudentDocRow[]).map(mapStudentDoc);
+      const studentPageData = ((spdRes.data ?? []) as StudentPageDataRow[]).map(mapStudentPageData);
+      const scoreRecords = ((scoresRes.data ?? []) as ScoreRow[]).map(mapScoreRecord);
+
+      const bundle: LessonWorkspaceBundle = {
+        lesson: mapLesson(lessonRes.data as LessonRow),
+        documents,
+        pages,
+        zones,
+        students,
+        studentPageData,
+        scoreRecords,
+      };
+      workspaceBundleCache.set(lessonId, { bundle, fetchedAt: Date.now() });
+      return bundle;
+    })();
+
+    inflightWorkspaceRequests.set(lessonId, req);
+    try {
+      return await req;
+    } finally {
+      inflightWorkspaceRequests.delete(lessonId);
     }
-
-    const students = ((studentsRes.data ?? []) as StudentDocRow[]).map(mapStudentDoc);
-    const studentPageData = ((spdRes.data ?? []) as StudentPageDataRow[]).map(mapStudentPageData);
-    const scoreRecords = ((scoresRes.data ?? []) as ScoreRow[]).map(mapScoreRecord);
-
-    return {
-      lesson: mapLesson(lessonRow as LessonRow),
-      documents,
-      pages,
-      zones,
-      students,
-      studentPageData,
-      scoreRecords,
-    };
   },
 
   /** 全班一條連結唯讀查簿專頁查詢（優先走安全 RPC 供未登入科主任檢視，若未安裝 RPC 則退回已登入老師查詢） */

@@ -84,7 +84,7 @@ export function StudentJoinPage({
           (u.user_metadata?.name as string | undefined) ||
           u.email.split('@')[0];
         setGoogleStudent({ name: metaName.trim(), email: u.email });
-        setDisplayName((prev) => (prev.trim() ? prev : `${metaName.trim()} (${u.email})`));
+        setDisplayName((prev) => (prev.trim() ? prev : metaName.trim()));
       }
     });
   }, [cloudEnabled]);
@@ -139,6 +139,15 @@ export function StudentJoinPage({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!lessonInfo) return;
+    const cleanNo = studentNo.trim();
+    if (googleStudent && !/^\d{4}$/.test(cleanNo)) {
+      setErrorMsg('請輸入 4 位數字學號（例如：5219）。');
+      return;
+    }
+    if (cleanNo && !/^\d{4}$/.test(cleanNo)) {
+      setErrorMsg('學號須為 4 位數字（例如：5219）。');
+      return;
+    }
     const cleanName = displayName.trim();
     if (!cleanName) {
       setErrorMsg('請先輸入你的姓名。');
@@ -150,12 +159,12 @@ export function StudentJoinPage({
     try {
       const joined = await studentRepo.joinLessonByCode({
         workCode: lessonInfo.workCode,
-        studentNo: studentNo.trim() || undefined,
+        studentNo: cleanNo || undefined,
         displayName: cleanName,
       });
       saveLastStudentHint(joined.workCode, {
         studentKey: joined.studentKey,
-        studentNo: studentNo.trim() || undefined,
+        studentNo: cleanNo || undefined,
         displayName: cleanName,
       });
       onEnterWorkspace(joined.workCode, joined.studentKey);
@@ -326,16 +335,22 @@ export function StudentJoinPage({
                     className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-slate-600"
                   >
                     <Hash className="h-3.5 w-3.5 text-slate-400" />
-                    班號／學號（選填）
+                    {googleStudent
+                      ? '4 位數班號／學號（必填）'
+                      : '4 位數班號／學號（選填，如 5219）'}
                   </label>
                   <input
                     id="student-no-input"
                     type="text"
                     inputMode="numeric"
+                    maxLength={4}
+                    pattern="\d{4}"
+                    required={Boolean(googleStudent)}
+                    autoFocus={Boolean(googleStudent)}
                     value={studentNo}
-                    onChange={(e) => setStudentNo(e.target.value)}
-                    placeholder="例如：05"
-                    className="w-full rounded-2xl border border-slate-200 bg-[#F2F2F7]/50 px-4 py-3 text-sm font-semibold text-[#1C2430] outline-none transition focus:border-[#1E3A5F] focus:bg-white"
+                    onChange={(e) => setStudentNo(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    placeholder="請輸入 4 位數字，例如：5219"
+                    className="w-full rounded-2xl border border-slate-200 bg-[#F2F2F7]/50 px-4 py-3 font-mono text-sm font-bold tracking-widest text-[#1C2430] outline-none transition focus:border-[#1E3A5F] focus:bg-white"
                   />
                 </div>
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Calculator,
   ChevronLeft,
   ChevronRight,
   Columns2,
@@ -50,6 +51,8 @@ export interface StudentSwitcherBarProps {
   onStepPage: (delta: -1 | 1) => void;
   onOpenPageGrid: () => void;
   onOpenExportPdf?: () => void;
+  onOpenScoringFormula?: () => void;
+  hasCustomScoringFormula?: boolean;
   onToggleFullscreen: () => void;
 }
 
@@ -81,6 +84,8 @@ export function StudentSwitcherBar({
   onStepPage,
   onOpenPageGrid,
   onOpenExportPdf,
+  onOpenScoringFormula,
+  hasCustomScoringFormula = false,
   onToggleFullscreen,
 }: StudentSwitcherBarProps) {
   if (isFullscreen) {
@@ -152,6 +157,20 @@ export function StudentSwitcherBar({
                     className="w-12 rounded-md border border-[#95D5B2] bg-white py-0.5 text-center text-xs font-extrabold text-[#2D6A4F] outline-none"
                   />
                   {maxScore > 0 && <span className="text-[11px] font-bold text-[#2D6A4F]">/ {maxScore}</span>}
+                  {onOpenScoringFormula && (
+                    <button
+                      type="button"
+                      onClick={onOpenScoringFormula}
+                      title="開啟分項給分器為目前學生計分（全卷計分規則請於備課頁設定）"
+                      className={`ml-0.5 rounded-md p-1 transition ${
+                        hasCustomScoringFormula
+                          ? 'bg-[#2D6A4F] text-white'
+                          : 'text-[#2D6A4F] hover:bg-white'
+                      }`}
+                    >
+                      <Calculator className="h-3 w-3" />
+                    </button>
+                  )}
                 </div>
               </>
             )}
@@ -257,6 +276,22 @@ export function StudentSwitcherBar({
                 <span className="hidden sm:inline">
                   {isSplitMarkingOpen ? '左右欄中' : '左右欄'}
                 </span>
+              </button>
+            )}
+
+            {onOpenScoringFormula && (
+              <button
+                type="button"
+                onClick={onOpenScoringFormula}
+                title="彈性計分：純加總／DSE 甲乙部分部比重／自由公式／靈活分項給分器"
+                className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
+                  hasCustomScoringFormula
+                    ? 'border-[#2D6A4F] bg-[#2D6A4F] text-white shadow-2xs'
+                    : 'border-[#E7DFD1] bg-white text-[#2D6A4F] hover:bg-emerald-50'
+                }`}
+              >
+                <Calculator className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">計分</span>
               </button>
             )}
 
