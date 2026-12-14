@@ -205,10 +205,12 @@ export function TextBoxLayer({
     <div className={`pointer-events-none absolute inset-0 ${zIndexClass}`}>
       {texts.map((raw) => {
         const tb = draftBox && draftBox.id === raw.id ? draftBox : raw;
+        const isEditing = editable && editingTextId === tb.id;
+        // 唯讀檢視端（例如學生看老師批改文字）絕不顯示未輸入完成的空白文字框
+        if (!editable && !isEditing && tb.text.trim() === '') return null;
         const isSingleSelected = editable && selectedTextId === tb.id;
         const isMultiSelected = editable && selectedTextIds.includes(tb.id);
         const isSelected = isSingleSelected || isMultiSelected;
-        const isEditing = editable && editingTextId === tb.id;
         const fontSizePx = Math.max(13, Math.round(tb.fontSizeRatio * paperWidthPx));
 
         return (

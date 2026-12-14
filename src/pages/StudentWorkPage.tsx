@@ -24,6 +24,8 @@ import {
   enqueueLatestWrite,
   getSyncClientId,
   isLocalWriteFresh,
+  isRemoteBroadcastFresh,
+  markRemoteBroadcastReceived,
   studentRepo,
   subscribeLessonRealtime,
   type LessonWorkspaceBundle,
@@ -144,61 +146,92 @@ export function StudentWorkPage({
       const mergedPageData = fresh.studentPageData.map((remotePd) => {
         if (remotePd.studentDocId !== freshStudent.id) return remotePd;
         const localPd = prevByPage.get(remotePd.pageId);
-        const key = `student-layer:${freshStudent.id}:${remotePd.pageId}`;
-        if (localPd && isLocalWriteFresh(key)) {
-          return {
-            ...remotePd,
-            studentStrokes: localPd.studentStrokes,
-            studentTexts: localPd.studentTexts,
-          };
-        }
-        return remotePd;
+        if (!localPd) return remotePd;
+        const keepStudent =
+          isLocalWriteFresh(`student-layer:${freshStudent.id}:${remotePd.pageId}`) ||
+          isRemoteBroadcastFresh(`student-layer:${freshStudent.id}:${remotePd.pageId}`);
+        const keepFeedback = isRemoteBroadcastFresh(
+          `feedback-layer:${freshStudent.id}:${remotePd.pageId}`,
+        );
+        const candidate =
+          !keepStudent && !keepFeedback
+            ? remotePd
+            : {
+                ...remotePd,
+                ...(keepStudent
+                  ? {
+                      studentStrokes: localPd.studentStrokes,
+                      studentTexts: localPd.studentTexts,
+                    }
+                  : {}),
+                ...(keepFeedback
+                  ? {
+                      feedbackStrokes: localPd.feedbackStrokes,
+                      feedbackTexts: localPd.feedbackTexts,
+                      stickers: localPd.stickers,
+                    }
+                  : {}),
+              };
+        return JSON.stringify(localPd) === JSON.stringify(candidate) ? localPd : candidate;
       });
       // 若本地剛在新頁落筆但雲端尚未有該頁紀錄，保留本地紀錄
       for (const localPd of prev.studentPageData) {
         if (
           localPd.studentDocId === freshStudent.id &&
           !mergedPageData.some((pd) => pd.pageId === localPd.pageId) &&
-          isLocalWriteFresh(`student-layer:${freshStudent.id}:${localPd.pageId}`)
+          (isLocalWriteFresh(`student-layer:${freshStudent.id}:${localPd.pageId}`) ||
+            isRemoteBroadcastFresh(`feedback-layer:${freshStudent.id}:${localPd.pageId}`))
         ) {
           mergedPageData.push(localPd);
         }
       }
+      const prevPagesById = new Map(prev.pages.map((p) => [p.id, p]));
+      const mergedPages = fresh.pages.map((rp) => {
+        const lp = prevPagesById.get(rp.id);
+        if (lp && isRemoteBroadcastFresh(`master-layer:${rp.id}`)) {
+          return lp;
+        }
+        return lp && JSON.stringify(lp) === JSON.stringify(rp) ? lp : rp;
+      });
       return {
         ...fresh,
+        pages: mergedPages,
         studentPageData: mergedPageData,
       };
     });
   }, [workCode, studentKey]);
 
-  // 切回分頁／iPad 喚醒／恢復網路時立刻補拉一次，免手動 F5
+  // 切回分頁／iPad 喚醒／恢復網路時補拉一次（節流 12 秒防切換視窗頻繁重拉造成閃爍）
   useEffect(() => {
     if (!bundle?.lesson.id || !student?.id) return;
-    const onResume = () => {
-      if (document.visibilityState === 'visible') {
+    let lastSyncAt = Date.now();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastSyncAt >= 12000) {
+        lastSyncAt = Date.now();
         void syncLatestStudentWorkspace();
       }
     };
-    const onOnline = () => void syncLatestStudentWorkspace();
-    window.addEventListener('focus', onResume);
+    const onOnline = () => {
+      lastSyncAt = Date.now();
+      void syncLatestStudentWorkspace();
+    };
     window.addEventListener('online', onOnline);
-    document.addEventListener('visibilitychange', onResume);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      window.removeEventListener('focus', onResume);
       window.removeEventListener('online', onOnline);
-      document.removeEventListener('visibilitychange', onResume);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [bundle?.lesson.id, student?.id, syncLatestStudentWorkspace]);
 
-  // 保底輪詢：Realtime 連線正常時每 12 秒靜默核對一次；斷線重連期間每 4 秒補拉一次
+  // 僅於 Realtime 斷線重連期間啟動 5 秒保底補拉（連線穩定時交由雙軌 Realtime，避免無謂閃爍）
   useEffect(() => {
     if (!bundle?.lesson.id || !student?.id) return;
-    const intervalMs = realtimeState === 'connected' ? 12000 : 4000;
+    if (realtimeState === 'connected') return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void syncLatestStudentWorkspace();
       }
-    }, intervalMs);
+    }, 5000);
     return () => window.clearInterval(timer);
   }, [bundle?.lesson.id, student?.id, realtimeState, syncLatestStudentWorkspace]);
 
@@ -214,6 +247,7 @@ export function StudentWorkPage({
         void syncLatestStudentWorkspace();
       },
       onPageChange: (updatedPage) => {
+        if (isRemoteBroadcastFresh(`master-layer:${updatedPage.id}`)) return;
         setBundle((prev) => {
           if (!prev) return prev;
           const exists = prev.pages.some((p) => p.id === updatedPage.id);
@@ -226,6 +260,7 @@ export function StudentWorkPage({
         });
       },
       onMasterLayerBroadcast: ({ pageId, masterStrokes, masterTexts }) => {
+        markRemoteBroadcastReceived(`master-layer:${pageId}`);
         setBundle((prev) => {
           if (!prev) return prev;
           return {
@@ -240,13 +275,14 @@ export function StudentWorkPage({
         if (updatedStu.id !== studentId) return;
         const helpKey = `student-doc:${studentId}`;
         setStudent((prev) =>
-          prev && isLocalWriteFresh(helpKey)
+          prev && (isLocalWriteFresh(helpKey) || isRemoteBroadcastFresh(helpKey))
             ? { ...updatedStu, needHelp: prev.needHelp }
             : updatedStu,
         );
       },
       onStudentDocPatchBroadcast: ({ studentDocId, patch }) => {
         if (studentDocId !== studentId) return;
+        markRemoteBroadcastReceived(`student-doc:${studentDocId}`);
         setStudent((prev) => (prev ? { ...prev, ...patch } : prev));
       },
       onFeedbackLayerBroadcast: ({
@@ -257,6 +293,7 @@ export function StudentWorkPage({
         stickers,
       }) => {
         if (studentDocId !== studentId) return;
+        markRemoteBroadcastReceived(`feedback-layer:${studentDocId}:${pageId}`);
         setBundle((prev) => {
           if (!prev) return prev;
           const idx = prev.studentPageData.findIndex(
@@ -294,6 +331,7 @@ export function StudentWorkPage({
         if (studentDocId !== studentId) return;
         // 支援學生同時開兩部機續寫，但絕不覆蓋正在本機書寫中的筆跡
         if (isLocalWriteFresh(`student-layer:${studentDocId}:${pageId}`)) return;
+        markRemoteBroadcastReceived(`student-layer:${studentDocId}:${pageId}`);
         setBundle((prev) => {
           if (!prev) return prev;
           const idx = prev.studentPageData.findIndex(
@@ -329,7 +367,11 @@ export function StudentWorkPage({
       },
       onStudentPageDataChange: (updatedPd) => {
         if (updatedPd.studentDocId !== studentId) return;
-        const isLocalDirty = isLocalWriteFresh(`student-layer:${studentId}:${updatedPd.pageId}`);
+        const studentKey = `student-layer:${studentId}:${updatedPd.pageId}`;
+        const feedbackKey = `feedback-layer:${studentId}:${updatedPd.pageId}`;
+        const keepStudent = isLocalWriteFresh(studentKey) || isRemoteBroadcastFresh(studentKey);
+        const keepFeedback = isRemoteBroadcastFresh(feedbackKey);
+        if (keepStudent && keepFeedback) return;
         setBundle((prev) => {
           if (!prev) return prev;
           const idx = prev.studentPageData.findIndex(
@@ -342,15 +384,19 @@ export function StudentWorkPage({
                 i === idx
                   ? {
                       ...pd,
-                      ...(isLocalDirty
+                      ...(keepStudent
                         ? {}
                         : {
                             studentStrokes: updatedPd.studentStrokes,
                             studentTexts: updatedPd.studentTexts,
                           }),
-                      feedbackStrokes: updatedPd.feedbackStrokes,
-                      feedbackTexts: updatedPd.feedbackTexts,
-                      stickers: updatedPd.stickers,
+                      ...(keepFeedback
+                        ? {}
+                        : {
+                            feedbackStrokes: updatedPd.feedbackStrokes,
+                            feedbackTexts: updatedPd.feedbackTexts,
+                            stickers: updatedPd.stickers,
+                          }),
                       customBaseImageUrl: updatedPd.customBaseImageUrl,
                     }
                   : pd,
@@ -568,6 +614,25 @@ export function StudentWorkPage({
     },
     [activePage, activeStudentPageData, historyScopeKey, applyStudentPagePatch],
   );
+
+  const handleClearStudentPage = useCallback(() => {
+    if (!activePage) return;
+    const prevStrokes = activeStudentPageData?.studentStrokes ?? [];
+    const prevTexts = activeStudentPageData?.studentTexts ?? [];
+    if (prevStrokes.length === 0 && prevTexts.length === 0) return;
+
+    const pageId = activePage.id;
+    const cmd = createCommand({
+      kind: 'batch',
+      label: '清空本頁作答',
+      scopeKey: historyScopeKey,
+      execute: () => applyStudentPagePatch(pageId, [], []),
+      undo: () => applyStudentPagePatch(pageId, prevStrokes, prevTexts),
+    });
+    workspaceHistory.getStack(historyScopeKey).push(cmd);
+    syncHistoryUi(historyScopeKey);
+    showToast('已清空本頁作答（可按復原還原）', 'info');
+  }, [activePage, activeStudentPageData, historyScopeKey, applyStudentPagePatch, showToast]);
 
   const handleSelectTool = (tool: ToolType) => {
     setActiveTool((curr) => (curr === tool && tool !== 'hand' ? 'hand' : tool));
@@ -891,12 +956,17 @@ export function StudentWorkPage({
         applePencilOnly={applePencilOnly}
         canUndo={canUndo}
         canRedo={canRedo}
+        canClearPage={
+          (activeStudentPageData?.studentStrokes.length ?? 0) > 0 ||
+          (activeStudentPageData?.studentTexts.length ?? 0) > 0
+        }
         onSelectTool={handleSelectTool}
         onChangeColor={setInkColor}
         onChangeHighlighterColor={setHighlighterColor}
         onChangePenWidth={setPenWidthRatio}
         onChangeHighlighterWidth={setHighlighterWidthRatio}
         onToggleApplePencilOnly={toggleApplePencilOnly}
+        onClearPage={handleClearStudentPage}
         onUndo={() => runScopedUndo(historyScopeKey)}
         onRedo={() => runScopedRedo(historyScopeKey)}
       />

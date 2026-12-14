@@ -87,16 +87,30 @@ async function drainQueueSlot(key: string, slot: QueueSlot): Promise<void> {
  * 檢查指定 key 是否正在寫入或剛於 graceMs 內寫入過。
  * 用於保護本地剛畫的新筆跡不被延遲到達的 DB `postgres_changes` 舊快照覆蓋。
  */
-export function isLocalWriteFresh(key: string, graceMs = 2600): boolean {
+export function isLocalWriteFresh(key: string, graceMs = 4500): boolean {
   const slot = writeQueues.get(key);
   if (!slot) return false;
   if (slot.inFlight || slot.pendingTask !== null) return true;
   return Date.now() - slot.lastWriteAt < graceMs;
 }
 
+// 記錄最近透過即時 Broadcast 收到他機更新的時間，防止「對方剛寫的筆跡被延遲到達的 DB 舊快照洗走」
+const remoteBroadcastAt = new Map<string, number>();
+
+export function markRemoteBroadcastReceived(key: string): void {
+  remoteBroadcastAt.set(key, Date.now());
+}
+
+export function isRemoteBroadcastFresh(key: string, graceMs = 4500): boolean {
+  const ts = remoteBroadcastAt.get(key);
+  if (!ts) return false;
+  return Date.now() - ts < graceMs;
+}
+
 /** 供單元測試重置佇列狀態 */
 export function resetWriteQueueForTest(): void {
   writeQueues.clear();
+  remoteBroadcastAt.clear();
 }
 
 // ---------------------------------------------------------------------------
@@ -376,9 +390,25 @@ export function createDualTrackLessonSubscription(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'pages', filter: `lesson_id=eq.${lessonId}` },
         (payload) => {
-          if (payload.new && typeof payload.new === 'object' && 'id' in payload.new) {
-            handlers.onPageChange?.(mappers.mapPage(payload.new as Record<string, unknown>));
+          if (!payload.new || typeof payload.new !== 'object' || !('id' in payload.new)) return;
+          const row = payload.new as Record<string, unknown>;
+          // PostgreSQL 對超過 ~2KB 的未修改 JSONB 欄位會以 TOAST 省略（非陣列），絕不可誤當 [] 洗走筆跡
+          const hasToasted =
+            !Array.isArray(row.master_strokes) || !Array.isArray(row.master_texts);
+          if (hasToasted && typeof row.id === 'string') {
+            void sb
+              .from('pages')
+              .select('*')
+              .eq('id', row.id)
+              .single()
+              .then(({ data }) => {
+                if (!disposed && data) {
+                  handlers.onPageChange?.(mappers.mapPage(data as Record<string, unknown>));
+                }
+              });
+            return;
           }
+          handlers.onPageChange?.(mappers.mapPage(row));
         },
       )
       .on(
@@ -401,11 +431,32 @@ export function createDualTrackLessonSubscription(
           filter: `lesson_id=eq.${lessonId}`,
         },
         (payload) => {
-          if (payload.new && typeof payload.new === 'object' && 'id' in payload.new) {
-            handlers.onStudentPageDataChange?.(
-              mappers.mapStudentPageData(payload.new as Record<string, unknown>),
-            );
+          if (!payload.new || typeof payload.new !== 'object' || !('id' in payload.new)) return;
+          const row = payload.new as Record<string, unknown>;
+          // 關鍵修復：PostgreSQL WAL 對未修改的 TOAST JSONB 欄位會省略成非陣列；
+          // 若任一陣列欄位缺漏，立即向 DB 單列補讀完整資料，徹底杜絕「貼貼紙／改分時洗走整頁筆跡」
+          const hasToasted =
+            !Array.isArray(row.student_strokes) ||
+            !Array.isArray(row.student_texts) ||
+            !Array.isArray(row.feedback_strokes) ||
+            !Array.isArray(row.feedback_texts) ||
+            !Array.isArray(row.stickers);
+          if (hasToasted && typeof row.id === 'string') {
+            void sb
+              .from('student_page_data')
+              .select('*')
+              .eq('id', row.id)
+              .single()
+              .then(({ data }) => {
+                if (!disposed && data) {
+                  handlers.onStudentPageDataChange?.(
+                    mappers.mapStudentPageData(data as Record<string, unknown>),
+                  );
+                }
+              });
+            return;
           }
+          handlers.onStudentPageDataChange?.(mappers.mapStudentPageData(row));
         },
       )
       .on(

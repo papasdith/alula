@@ -56,10 +56,10 @@ export class LiveStrokeSmoother {
     }
 
     // 速度自適應平滑係數 alpha：
-    // 慢速（dist 小）→ alpha 較低（約 0.42）更平滑穩重
-    // 快速（dist 大）→ alpha 較高（最高 0.85）零拖尾延遲
-    const speedFactor = Math.min(1, dist / 0.014);
-    const alpha = 0.42 + speedFactor * 0.43;
+    // 慢速（dist 小）→ 適度平滑防微抖（0.58）
+    // 快速（dist 大）→ 緊貼筆尖零拖尾（最高 0.92）
+    const speedFactor = Math.min(1, dist / 0.012);
+    const alpha = 0.58 + speedFactor * 0.34;
 
     const smoothedX = this.lastSmoothed.x + (rawPoint.x - this.lastSmoothed.x) * alpha;
     const smoothedY = this.lastSmoothed.y + (rawPoint.y - this.lastSmoothed.y) * alpha;

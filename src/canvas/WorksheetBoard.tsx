@@ -21,7 +21,7 @@ import {
 } from '@/core';
 import { AnswerZoneOverlay } from './AnswerZoneOverlay';
 import { renderLayerStrokes, renderLiveStrokeOnly } from './LayerRenderer';
-import { LiveStrokeSmoother, simplifyStrokePoints } from './strokeSmoothing';
+import { LiveStrokeSmoother } from './strokeSmoothing';
 import { StickerLayer } from './StickerLayer';
 import { StrokeEraser } from './StrokeEraser';
 import { TextBoxLayer } from './TextBoxLayer';
@@ -174,6 +174,7 @@ export function WorksheetBoard({
   const [marqueeRect, setMarqueeRect] = useState<NormalizedRect | null>(null);
   const [selectedTextId, setSelectedTextId] = useState<string | null>(null);
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
+  const [pendingTextBox, setPendingTextBox] = useState<TextBox | null>(null);
   const [selectedStickerId, setSelectedStickerId] = useState<string | null>(null);
   const [selectedStrokeIds, setSelectedStrokeIds] = useState<string[]>([]);
   const [multiSelectedTextIds, setMultiSelectedTextIds] = useState<string[]>([]);
@@ -265,6 +266,7 @@ export function WorksheetBoard({
     }
     setSelectedTextId(null);
     setEditingTextId(null);
+    setPendingTextBox(null);
     setSelectedStickerId(null);
     setSelectedStrokeIds([]);
     setMultiSelectedTextIds([]);
@@ -272,10 +274,13 @@ export function WorksheetBoard({
     setMarqueeRect(null);
   }, [page.id, focusZoneId]);
 
-  // 切換題目（如點「下一題 →」）時，自動平滑捲動對準目標答題框
+  const zonesRef = useRef(zones);
+  zonesRef.current = zones;
+
+  // 切換題目（如點「下一題 →」）時，自動平滑捲動對準目標答題框（絕不因背景同步更新 zones 而誤觸捲動跳位）
   useEffect(() => {
     if (!focusZoneId) return;
-    const targetZone = zones.find((z) => z.id === focusZoneId);
+    const targetZone = zonesRef.current.find((z) => z.id === focusZoneId);
     if (!targetZone) return;
     const scroller = scrollerRef.current;
     const paper = paperRef.current;
@@ -302,7 +307,7 @@ export function WorksheetBoard({
       });
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [focusZoneId, focusZoneNonce, page.id, zones]);
+  }, [focusZoneId, focusZoneNonce, page.id]);
 
   // 離開選取模式時清除框選狀態
   useEffect(() => {
@@ -836,7 +841,8 @@ export function WorksheetBoard({
         createdAt: now,
         updatedAt: now,
       };
-      onCommitTexts(activeTexts, [...activeTexts, box], 'text:add', '新增文字框');
+      // 先暫存於本機草稿，待老師／學生按「完成」確認內容後才正式寫入並同步給對方
+      setPendingTextBox(box);
       setSelectedTextId(box.id);
       setEditingTextId(box.id);
       return;
@@ -1037,21 +1043,12 @@ export function WorksheetBoard({
       return;
     }
     if (activeStrokeRef.current) {
-      const rawFinished = activeStrokeRef.current;
+      const finished = activeStrokeRef.current;
       activeStrokeRef.current = null;
-      if (!isCancel) {
-        const tailPt = liveSmootherRef.current.finish({
-          ...toNormalized(e.clientX, e.clientY),
-          pressure: e.pressure,
-        });
-        if (tailPt) {
-          rawFinished.points.push(tailPt);
-        }
-      }
       clearLiveStrokeCanvas();
 
       // 畫筆／螢光筆模式下：若僅係極短輕點並精準命中現有貼紙，改為選取顯示「×」或雙擊即時刪除（不留紅點）
-      const pts = rawFinished.points;
+      const pts = finished.points;
       let maxSpan = 0;
       if (pts.length > 0) {
         const p0 = pts[0];
@@ -1065,11 +1062,7 @@ export function WorksheetBoard({
         return;
       }
 
-      const finished: Stroke = {
-        ...rawFinished,
-        points: simplifyStrokePoints(rawFinished.points),
-      };
-
+      // 100% 所寫即所得（WYSIWYG）：不於收筆後篡改點位，確保落筆前與落筆後像素級完全一致
       onCommitStrokes(
         activeStrokes,
         [...activeStrokes, finished],
@@ -1102,6 +1095,47 @@ export function WorksheetBoard({
     }
     onZoomChange(nextZoom);
   };
+
+  const handleEditableTextCommit = (
+    prevTexts: TextBox[],
+    nextTexts: TextBox[],
+    kind: 'text:add' | 'text:move' | 'text:resize' | 'text:update' | 'text:delete',
+    label: string,
+  ) => {
+    if (pendingTextBox) {
+      const pendingId = pendingTextBox.id;
+      const savedPending = nextTexts.find((t) => t.id === pendingId);
+      setPendingTextBox(null);
+      if (!savedPending || savedPending.text.trim() === '') {
+        // 空白或取消：直接丟棄本機草稿，絕不發送給對方或留空框
+        return;
+      }
+      const cleanPrev = prevTexts.filter((t) => t.id !== pendingId);
+      onCommitTexts(cleanPrev, [...cleanPrev, savedPending], 'text:add', '新增文字框');
+      return;
+    }
+    onCommitTexts(prevTexts, nextTexts, kind, label);
+  };
+
+  const handleEditableTextEndEdit = () => {
+    setEditingTextId(null);
+    if (pendingTextBox) {
+      setPendingTextBox(null);
+    }
+  };
+
+  const masterDisplayTexts =
+    editableLayer === 'master' && pendingTextBox
+      ? [...page.masterTexts, pendingTextBox]
+      : page.masterTexts;
+  const studentDisplayTexts =
+    editableLayer === 'student' && pendingTextBox
+      ? [...studentTexts, pendingTextBox]
+      : studentTexts;
+  const feedbackDisplayTexts =
+    editableLayer === 'feedback' && pendingTextBox
+      ? [...feedbackTexts, pendingTextBox]
+      : feedbackTexts;
 
   const cursorClass =
     activeTool === 'hand'
@@ -1144,7 +1178,7 @@ export function WorksheetBoard({
               }`}
             />
             <TextBoxLayer
-              texts={page.masterTexts}
+              texts={masterDisplayTexts}
               editable={editableLayer === 'master' && (activeTool === 'select' || activeTool === 'text')}
               paperWidthPx={actualPaperWidth}
               selectedTextId={editableLayer === 'master' ? selectedTextId : null}
@@ -1156,8 +1190,8 @@ export function WorksheetBoard({
                 if (id) clearMultiSelection();
               }}
               onStartEdit={setEditingTextId}
-              onEndEdit={() => setEditingTextId(null)}
-              onCommitChange={onCommitTexts}
+              onEndEdit={handleEditableTextEndEdit}
+              onCommitChange={handleEditableTextCommit}
               getPaperRect={getPaperRect}
             />
 
@@ -1176,7 +1210,7 @@ export function WorksheetBoard({
                   }`}
                 />
                 <TextBoxLayer
-                  texts={studentTexts}
+                  texts={studentDisplayTexts}
                   editable={
                     editableLayer === 'student' && (activeTool === 'select' || activeTool === 'text')
                   }
@@ -1194,9 +1228,9 @@ export function WorksheetBoard({
                     if (editableLayer === 'student') setEditingTextId(id);
                   }}
                   onEndEdit={() => {
-                    if (editableLayer === 'student') setEditingTextId(null);
+                    if (editableLayer === 'student') handleEditableTextEndEdit();
                   }}
-                  onCommitChange={editableLayer === 'student' ? onCommitTexts : () => {}}
+                  onCommitChange={editableLayer === 'student' ? handleEditableTextCommit : () => {}}
                   getPaperRect={getPaperRect}
                 />
                 <canvas
@@ -1212,7 +1246,7 @@ export function WorksheetBoard({
                   }`}
                 />
                 <TextBoxLayer
-                  texts={feedbackTexts}
+                  texts={feedbackDisplayTexts}
                   editable={
                     editableLayer === 'feedback' && (activeTool === 'select' || activeTool === 'text')
                   }
@@ -1233,9 +1267,9 @@ export function WorksheetBoard({
                     if (editableLayer === 'feedback') setEditingTextId(id);
                   }}
                   onEndEdit={() => {
-                    if (editableLayer === 'feedback') setEditingTextId(null);
+                    if (editableLayer === 'feedback') handleEditableTextEndEdit();
                   }}
-                  onCommitChange={editableLayer === 'feedback' ? onCommitTexts : () => {}}
+                  onCommitChange={editableLayer === 'feedback' ? handleEditableTextCommit : () => {}}
                   getPaperRect={getPaperRect}
                 />
                 <StickerLayer

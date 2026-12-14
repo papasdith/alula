@@ -6,6 +6,7 @@ import {
   PenTool,
   Redo2,
   Shield,
+  Trash2,
   Type,
   Undo2,
 } from 'lucide-react';
@@ -38,12 +39,14 @@ export interface StudentToolDockProps {
   applePencilOnly: boolean;
   canUndo: boolean;
   canRedo: boolean;
+  canClearPage?: boolean;
   onSelectTool: (tool: ToolType) => void;
   onChangeColor: (hex: string) => void;
   onChangeHighlighterColor: (hex: string) => void;
   onChangePenWidth: (ratio: number) => void;
   onChangeHighlighterWidth: (ratio: number) => void;
   onToggleApplePencilOnly: () => void;
+  onClearPage?: () => void;
   onUndo: () => void;
   onRedo: () => void;
 }
@@ -61,12 +64,14 @@ export function StudentToolDock({
   applePencilOnly,
   canUndo,
   canRedo,
+  canClearPage = false,
   onSelectTool,
   onChangeColor,
   onChangeHighlighterColor,
   onChangePenWidth,
   onChangeHighlighterWidth,
   onToggleApplePencilOnly,
+  onClearPage,
   onUndo,
   onRedo,
 }: StudentToolDockProps) {
@@ -238,6 +243,24 @@ export function StudentToolDock({
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* 橡皮擦上下文條：提供一鍵清空本頁（支援復原救回） */}
+      {activeTool === 'eraser' && onClearPage && (
+        <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE]/95 px-3 py-1.5 shadow-lg backdrop-blur-xl">
+          <span className="text-[11px] font-semibold text-[#6E6259]">點劃即可逐筆擦除</span>
+          <div className="h-4 w-px bg-[#E7DFD1]" />
+          <button
+            type="button"
+            disabled={!canClearPage}
+            onClick={onClearPage}
+            title="一鍵清空本頁所有手寫筆跡與文字（可按復原救回）"
+            className="inline-flex items-center gap-1 rounded-xl bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-[#D9381E] ring-1 ring-rose-200 transition hover:bg-[#D9381E] hover:text-white disabled:opacity-40"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            清空本頁
+          </button>
         </div>
       )}
 

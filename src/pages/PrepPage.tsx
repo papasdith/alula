@@ -228,15 +228,14 @@ export function PrepPage() {
     };
   }, [lesson?.id, syncLatestPrepWorkspace]);
 
-  // 保底輪詢：Realtime 重連期間每 5 秒、穩定後每 15 秒核對一次
+  // 僅於 Realtime 斷線重連期間啟動 5 秒保底補拉
   useEffect(() => {
-    if (!lesson?.id) return;
-    const intervalMs = realtimeState === 'connected' ? 15000 : 5000;
+    if (!lesson?.id || realtimeState === 'connected') return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void syncLatestPrepWorkspace();
       }
-    }, intervalMs);
+    }, 5000);
     return () => window.clearInterval(timer);
   }, [lesson?.id, realtimeState, syncLatestPrepWorkspace]);
 

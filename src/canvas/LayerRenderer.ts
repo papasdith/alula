@@ -1,41 +1,10 @@
 import { normalizedToPixelPoint, type Size2D, type Stroke } from '@/core';
-import { buildSmoothInkOutline } from './strokeSmoothing';
 
 /**
  * 獨立圖層渲染器（src/canvas/LayerRenderer.ts）
- * - 一般畫筆（pen）：使用可變粗幼平滑墨水輪廓 + 二次貝茲閉合曲線，模擬 Apple Notes / GoodNotes 自然筆鋒
- * - 螢光筆（highlighter）：使用單一路徑二次貝茲中點平滑，保持均勻透亮無疊色接縫
+ * - 採用統一二次貝茲中點平滑演算法（Quadratic Midpoint Bezier）＋ 固定筆寬，
+ *   保證即時書寫層（Live Canvas）與落筆後圖層「100% 像素級所寫即所得（WYSIWYG）」，絕不跳動或變細。
  */
-
-function renderUniformBezierStroke(
-  ctx: CanvasRenderingContext2D,
-  stroke: Stroke,
-  surface: Size2D,
-  baseLineWidth: number,
-): void {
-  const pts = stroke.points;
-  ctx.lineWidth = Math.max(1.4, baseLineWidth);
-  const p0 = normalizedToPixelPoint(pts[0], surface);
-  ctx.beginPath();
-  ctx.moveTo(p0.x, p0.y);
-
-  if (pts.length === 2) {
-    const p1 = normalizedToPixelPoint(pts[1], surface);
-    ctx.lineTo(p1.x, p1.y);
-  } else {
-    for (let i = 1; i < pts.length - 1; i++) {
-      const curr = normalizedToPixelPoint(pts[i], surface);
-      const next = normalizedToPixelPoint(pts[i + 1], surface);
-      const midX = (curr.x + next.x) * 0.5;
-      const midY = (curr.y + next.y) * 0.5;
-      ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
-    }
-    const last = normalizedToPixelPoint(pts[pts.length - 1], surface);
-    ctx.lineTo(last.x, last.y);
-  }
-
-  ctx.stroke();
-}
 
 export function renderStroke(
   ctx: CanvasRenderingContext2D,
@@ -63,36 +32,28 @@ export function renderStroke(
     return;
   }
 
-  // 螢光筆或極短 2 點筆畫：使用均勻中點貝茲路徑（確保半透明無重疊深色接縫）
-  if (stroke.kind === 'highlighter' || pts.length === 2) {
-    renderUniformBezierStroke(ctx, stroke, surface, baseLineWidth);
-    ctx.restore();
-    return;
-  }
+  ctx.lineWidth = baseLineWidth;
 
-  // 一般書寫筆（pen）：繪製自然壓感／速度粗幼變化之平滑輪廓
-  const outline = buildSmoothInkOutline(stroke, surface);
-  if (!outline || outline.length < 4) {
-    renderUniformBezierStroke(ctx, stroke, surface, baseLineWidth);
-    ctx.restore();
-    return;
-  }
-
-  const len = outline.length;
-  const firstMidX = (outline[len - 1].x + outline[0].x) * 0.5;
-  const firstMidY = (outline[len - 1].y + outline[0].y) * 0.5;
-
+  const p0 = normalizedToPixelPoint(pts[0], surface);
   ctx.beginPath();
-  ctx.moveTo(firstMidX, firstMidY);
-  for (let i = 0; i < len; i++) {
-    const curr = outline[i];
-    const next = outline[(i + 1) % len];
-    const midX = (curr.x + next.x) * 0.5;
-    const midY = (curr.y + next.y) * 0.5;
-    ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
+  ctx.moveTo(p0.x, p0.y);
+
+  if (pts.length === 2) {
+    const p1 = normalizedToPixelPoint(pts[1], surface);
+    ctx.lineTo(p1.x, p1.y);
+  } else {
+    for (let i = 1; i < pts.length - 1; i++) {
+      const curr = normalizedToPixelPoint(pts[i], surface);
+      const next = normalizedToPixelPoint(pts[i + 1], surface);
+      const midX = (curr.x + next.x) * 0.5;
+      const midY = (curr.y + next.y) * 0.5;
+      ctx.quadraticCurveTo(curr.x, curr.y, midX, midY);
+    }
+    const last = normalizedToPixelPoint(pts[pts.length - 1], surface);
+    ctx.lineTo(last.x, last.y);
   }
-  ctx.closePath();
-  ctx.fill();
+
+  ctx.stroke();
   ctx.restore();
 }
 

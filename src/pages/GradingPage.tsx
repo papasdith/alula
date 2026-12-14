@@ -15,7 +15,9 @@ import {
   enqueueLatestWrite,
   getSyncClientId,
   isLocalWriteFresh,
+  isRemoteBroadcastFresh,
   lessonRepo,
+  markRemoteBroadcastReceived,
   studentRepo,
   subscribeLessonRealtime,
   type RealtimeConnectionState,
@@ -183,10 +185,9 @@ export function GradingPage() {
   const scopeKey = `${lesson?.id ?? 'none'}:${activeStudent?.id ?? 'none'}:${activePage?.id ?? 'none'}:grading`;
   useCanvasKeyboardShortcuts(scopeKey);
 
-  // 電腦鍵盤 ← / → 依批改狀態自動切換：
-  // - 展開評分準則（逐題批改中）→ 上一題／下一題（自動跳頁對準答題框）
-  // - 無框題多頁功課 → 上一頁／下一頁
-  // - 一般瀏覽／收起評分卡 → 上一位／下一位學生（按住 Shift + ←/→ 隨時強制換學生）
+  // 電腦鍵盤快捷鍵（依批改模式自動切換）：
+  // - PageUp / PageDown → 切換上一位／下一位學生
+  // - ← / → → 逐個學生／逐題模式（有框題）：切上一題／下一題（自動跳頁對準答題框）；逐頁模式（或無框題）：切上一頁／下一頁
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing) return;
@@ -196,12 +197,13 @@ export function GradingPage() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
         return;
       }
-      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-      const delta: -1 | 1 = e.key === 'ArrowRight' ? 1 : -1;
+      const isStudentKey = e.key === 'PageUp' || e.key === 'PageDown';
+      const isArrowKey = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
+      if (!isStudentKey && !isArrowKey) return;
 
-      const doStepStudent = () => {
+      const doStepStudent = (delta: -1 | 1) => {
         if (students.length <= 1 || !activeStudent) return false;
         const idx = students.findIndex((s) => s.id === activeStudent.id);
         const nextIdx = (idx + delta + students.length) % students.length;
@@ -209,7 +211,7 @@ export function GradingPage() {
         return true;
       };
 
-      const doStepPage = () => {
+      const doStepPage = (delta: -1 | 1) => {
         if (docPages.length <= 1) return false;
         const nextIdx = Math.max(0, Math.min(docPages.length - 1, activePageIndex + delta));
         if (nextIdx === activePageIndex) return false;
@@ -217,7 +219,7 @@ export function GradingPage() {
         return true;
       };
 
-      const doStepQuestion = () => {
+      const doStepQuestion = (delta: -1 | 1) => {
         if (orderedZones.length <= 1) return false;
         const currentId =
           viewingSchemeZoneId ?? focusZoneState?.zoneId ?? pageZones[0]?.id ?? orderedZones[0].id;
@@ -231,26 +233,28 @@ export function GradingPage() {
           }
           store.setActivePageId(nextZone.pageId);
         }
-        store.setViewingSchemeZoneId(nextZone.id);
-        setSchemeMinimized(false);
+        // 若評分準則卡原本已開，順帶同步切換至該題；若原本收起則保持畫面乾淨只對準答題框
+        if (viewingSchemeZoneId !== null) {
+          store.setViewingSchemeZoneId(nextZone.id);
+        }
         setFocusZoneState({ zoneId: nextZone.id, nonce: Date.now() });
         return true;
       };
 
-      e.preventDefault();
-      if (e.shiftKey) {
-        doStepStudent();
+      if (isStudentKey) {
+        e.preventDefault();
+        doStepStudent(e.key === 'PageDown' ? 1 : -1);
         return;
       }
 
-      if (viewingSchemeZoneId && !schemeMinimized && orderedZones.length > 1) {
-        doStepQuestion();
-      } else if (orderedZones.length === 0 && docPages.length > 1) {
-        doStepPage();
-      } else if (students.length > 1) {
-        doStepStudent();
+      const delta: -1 | 1 = e.key === 'ArrowRight' ? 1 : -1;
+      e.preventDefault();
+
+      // 逐個學生／逐題模式：有框題時 ←/→ 切題目；無框題（或未來切換至逐頁模式）則切頁
+      if (orderedZones.length > 1) {
+        doStepQuestion(delta);
       } else if (docPages.length > 1) {
-        doStepPage();
+        doStepPage(delta);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -265,7 +269,6 @@ export function GradingPage() {
     activePageIndex,
     orderedZones,
     viewingSchemeZoneId,
-    schemeMinimized,
     focusZoneState?.zoneId,
     pageZones,
     activePage?.id,
@@ -287,22 +290,39 @@ export function GradingPage() {
     );
     const mergedPageData = fresh.studentPageData.map((remotePd) => {
       const localPd = localPdMap.get(`${remotePd.studentDocId}:${remotePd.pageId}`);
-      if (localPd && isLocalWriteFresh(`feedback-layer:${remotePd.studentDocId}:${remotePd.pageId}`)) {
-        return {
-          ...remotePd,
-          feedbackStrokes: localPd.feedbackStrokes,
-          feedbackTexts: localPd.feedbackTexts,
-          stickers: localPd.stickers,
-        };
-      }
-      return remotePd;
+      if (!localPd) return remotePd;
+      const keepFeedback =
+        isLocalWriteFresh(`feedback-layer:${remotePd.studentDocId}:${remotePd.pageId}`) ||
+        isRemoteBroadcastFresh(`feedback-layer:${remotePd.studentDocId}:${remotePd.pageId}`);
+      const keepStudent = isRemoteBroadcastFresh(
+        `student-layer:${remotePd.studentDocId}:${remotePd.pageId}`,
+      );
+      if (!keepFeedback && !keepStudent) return remotePd;
+      return {
+        ...remotePd,
+        ...(keepFeedback
+          ? {
+              feedbackStrokes: localPd.feedbackStrokes,
+              feedbackTexts: localPd.feedbackTexts,
+              stickers: localPd.stickers,
+            }
+          : {}),
+        ...(keepStudent
+          ? {
+              studentStrokes: localPd.studentStrokes,
+              studentTexts: localPd.studentTexts,
+            }
+          : {}),
+      };
     });
     for (const localPd of current.studentPageData) {
       if (
         !mergedPageData.some(
           (pd) => pd.studentDocId === localPd.studentDocId && pd.pageId === localPd.pageId,
         ) &&
-        isLocalWriteFresh(`feedback-layer:${localPd.studentDocId}:${localPd.pageId}`)
+        (isLocalWriteFresh(`feedback-layer:${localPd.studentDocId}:${localPd.pageId}`) ||
+          isRemoteBroadcastFresh(`feedback-layer:${localPd.studentDocId}:${localPd.pageId}`) ||
+          isRemoteBroadcastFresh(`student-layer:${localPd.studentDocId}:${localPd.pageId}`))
       ) {
         mergedPageData.push(localPd);
       }
@@ -353,30 +373,37 @@ export function GradingPage() {
   }, [syncLatestWorkspace]);
 
   useEffect(() => {
-    const onFocus = () => void syncLatestWorkspace();
-    const onOnline = () => void syncLatestWorkspace();
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') void syncLatestWorkspace();
+    let lastFocusSyncAt = Date.now();
+    const syncIfStale = () => {
+      const now = Date.now();
+      if (now - lastFocusSyncAt < 12000) return;
+      lastFocusSyncAt = now;
+      void syncLatestWorkspace();
     };
-    window.addEventListener('focus', onFocus);
+    const onOnline = () => {
+      lastFocusSyncAt = Date.now();
+      void syncLatestWorkspace();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncIfStale();
+    };
     window.addEventListener('online', onOnline);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      window.removeEventListener('focus', onFocus);
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [syncLatestWorkspace]);
 
-  // 雙重保險輪詢：無學生或 Realtime 重連期間每 4 秒補拉；連線穩定後每 12 秒靜默核對一次
+  // 僅於尚未有學生或 Realtime 斷線重連時啟動 5 秒保底輪詢（連線穩定時完全交由雙軌 Realtime，避免無謂整頁刷新閃爍）
   useEffect(() => {
     if (!lesson?.id) return;
-    const intervalMs = students.length === 0 || realtimeState !== 'connected' ? 4000 : 12000;
+    if (students.length > 0 && realtimeState === 'connected') return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') {
         void syncLatestWorkspace();
       }
-    }, intervalMs);
+    }, 5000);
     return () => window.clearInterval(timer);
   }, [lesson?.id, students.length, realtimeState, syncLatestWorkspace]);
 
@@ -391,11 +418,13 @@ export function GradingPage() {
         void syncLatestWorkspace();
       },
       onPageChange: (updatedPage) => {
+        if (isRemoteBroadcastFresh(`master-layer:${updatedPage.id}`)) return;
         useWorkspaceStore.setState((s) => ({
           pages: s.pages.map((p) => (p.id === updatedPage.id ? updatedPage : p)),
         }));
       },
       onMasterLayerBroadcast: ({ pageId, masterStrokes, masterTexts }) => {
+        markRemoteBroadcastReceived(`master-layer:${pageId}`);
         useWorkspaceStore.setState((s) => ({
           pages: s.pages.map((p) =>
             p.id === pageId ? { ...p, masterStrokes, masterTexts } : p,
@@ -403,7 +432,9 @@ export function GradingPage() {
         }));
       },
       onStudentDocChange: (updatedStu) => {
-        const isLocalDirty = isLocalWriteFresh(`student-doc:${updatedStu.id}`);
+        const isLocalDirty =
+          isLocalWriteFresh(`student-doc:${updatedStu.id}`) ||
+          isRemoteBroadcastFresh(`student-doc:${updatedStu.id}`);
         useWorkspaceStore.setState((s) => {
           const exists = s.students.some((stu) => stu.id === updatedStu.id);
           const nextStudents = exists
@@ -428,6 +459,7 @@ export function GradingPage() {
         });
       },
       onStudentDocPatchBroadcast: ({ studentDocId, patch }) => {
+        markRemoteBroadcastReceived(`student-doc:${studentDocId}`);
         useWorkspaceStore.setState((s) => ({
           students: s.students.map((stu) =>
             stu.id === studentDocId ? { ...stu, ...patch } : stu,
@@ -435,6 +467,7 @@ export function GradingPage() {
         }));
       },
       onStudentLayerBroadcast: ({ studentDocId, pageId, studentStrokes, studentTexts }) => {
+        markRemoteBroadcastReceived(`student-layer:${studentDocId}:${pageId}`);
         useWorkspaceStore.setState((s) => {
           const idx = s.studentPageData.findIndex(
             (pd) => pd.studentDocId === studentDocId && pd.pageId === pageId,
@@ -473,6 +506,7 @@ export function GradingPage() {
         stickers: remoteStickers,
       }) => {
         if (isLocalWriteFresh(`feedback-layer:${studentDocId}:${pageId}`)) return;
+        markRemoteBroadcastReceived(`feedback-layer:${studentDocId}:${pageId}`);
         useWorkspaceStore.setState((s) => {
           const idx = s.studentPageData.findIndex(
             (pd) => pd.studentDocId === studentDocId && pd.pageId === pageId,
@@ -511,9 +545,12 @@ export function GradingPage() {
         });
       },
       onStudentPageDataChange: (updatedPd) => {
-        const isFeedbackDirty = isLocalWriteFresh(
-          `feedback-layer:${updatedPd.studentDocId}:${updatedPd.pageId}`,
-        );
+        const feedbackKey = `feedback-layer:${updatedPd.studentDocId}:${updatedPd.pageId}`;
+        const studentKey = `student-layer:${updatedPd.studentDocId}:${updatedPd.pageId}`;
+        const keepFeedback =
+          isLocalWriteFresh(feedbackKey) || isRemoteBroadcastFresh(feedbackKey);
+        const keepStudent = isRemoteBroadcastFresh(studentKey);
+        if (keepFeedback && keepStudent) return;
         useWorkspaceStore.setState((s) => {
           const idx = s.studentPageData.findIndex(
             (pd) => pd.studentDocId === updatedPd.studentDocId && pd.pageId === updatedPd.pageId,
@@ -524,9 +561,13 @@ export function GradingPage() {
                 i === idx
                   ? {
                       ...pd,
-                      studentStrokes: updatedPd.studentStrokes,
-                      studentTexts: updatedPd.studentTexts,
-                      ...(isFeedbackDirty
+                      ...(keepStudent
+                        ? {}
+                        : {
+                            studentStrokes: updatedPd.studentStrokes,
+                            studentTexts: updatedPd.studentTexts,
+                          }),
+                      ...(keepFeedback
                         ? {}
                         : {
                             feedbackStrokes: updatedPd.feedbackStrokes,
@@ -664,6 +705,9 @@ export function GradingPage() {
         feedbackTexts: nextTexts,
         stickers: nextStickers,
       });
+    }).catch((err) => {
+      console.error('[Alula] saveFeedbackLayer failed:', err);
+      store.showToast('儲存批改層時發生錯誤，請檢查網路連線', 'error');
     });
   };
 
@@ -1355,7 +1399,20 @@ export function GradingPage() {
               maxScore: z.maxScore,
               earnedScore: zoneScoreMap.get(z.id) ?? null,
             }))}
-            onSelectQuestion={(zoneId) => handleSelectZoneForScheme(zoneId, false, true)}
+            onSelectQuestion={(zoneId) => {
+              const targetZone = zones.find((z) => z.id === zoneId);
+              if (targetZone && targetZone.pageId !== activePage?.id) {
+                const targetPage = pages.find((p) => p.id === targetZone.pageId);
+                if (targetPage && targetPage.documentId !== activeDoc?.id) {
+                  store.setActiveDocId(targetPage.documentId);
+                }
+                store.setActivePageId(targetZone.pageId);
+              }
+              if (viewingSchemeZoneId !== null) {
+                store.setViewingSchemeZoneId(zoneId);
+              }
+              setFocusZoneState({ zoneId, nonce: Date.now() });
+            }}
             onSelectPageIndex={(idx) => {
               const target = docPages[idx];
               if (target) store.setActivePageId(target.id);
