@@ -71,13 +71,19 @@ export function HomePortalView({
       {/* 頂部純淨白書頁導覽列 */}
       <header className="safe-top alula-glass sticky top-0 z-20 border-b border-[#E6E5DF]">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <img
-              src="/alula-logo.jpg"
-              alt="Alula"
-              className="h-12 w-12 rounded-[10px] border border-[#E6E5DF] bg-white object-cover shadow-2xs"
+              src="/alula-mark.png"
+              alt=""
+              aria-hidden="true"
+              className="h-11 w-auto object-contain"
             />
-            <span className="hidden text-xs font-medium tracking-[0.08em] text-[#5C605C] sm:inline">
+            <img
+              src="/alula-wordmark.png"
+              alt="Alula"
+              className="h-6 w-auto object-contain"
+            />
+            <span className="hidden border-l border-[#E6E5DF] pl-2.5 text-xs font-medium tracking-[0.08em] text-[#5C605C] sm:inline">
               中文科互動批改工作台
             </span>
           </div>

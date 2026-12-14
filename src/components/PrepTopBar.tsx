@@ -133,9 +133,9 @@ export function PrepTopBar({
             總表
           </button>
           <img
-            src="/alula-logo.jpg"
+            src="/alula-mark.png"
             alt="Alula"
-            className="hidden h-7 w-7 shrink-0 rounded-lg border border-[#E7DFD1] object-cover sm:block"
+            className="hidden h-8 w-auto shrink-0 object-contain sm:block"
           />
           <h1 className="truncate text-sm font-extrabold text-[#1C1917]">{lesson.title}</h1>
           <button

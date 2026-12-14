@@ -147,9 +147,9 @@ export function TeacherAuthGate({
               aria-hidden="true"
             />
             <img
-              src="/alula-logo.jpg"
+              src="/alula-logo-full.png"
               alt="Alula"
-              className="h-20 w-20 rounded-2xl border border-[#E6E5DF] bg-white object-cover shadow-xs"
+              className="h-24 w-auto object-contain"
             />
             <p className="mt-2 text-xs leading-relaxed font-medium text-[#4A4D4A]">
               {mode === 'login'

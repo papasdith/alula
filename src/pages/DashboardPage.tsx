@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Cloud,
   Copy,
+  Download,
   Eye,
   FileSpreadsheet,
   FileStack,
@@ -24,12 +25,14 @@ import {
   Search,
   TableProperties,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import {
   addRosterFolder,
   assignLessonRoster,
   formatRosterLabel,
   loadRosterRegistry,
+  parseLessonBackup,
   pullRosterRegistryFromCloud,
   removeRosterFolder,
   renameRosterFolder,
@@ -47,11 +50,13 @@ import {
   exportInspectionListPdf,
 } from '@/core/exportInspectionList';
 import {
+  downloadLessonBackupJson,
   getCachedLessonWorkspace,
   getSupabaseClient,
   invalidateLessonWorkspaceCache,
   isSupabaseConfigured,
   lessonRepo,
+  restoreLessonFromBackup,
   type LessonWorkspaceBundle,
 } from '@/core/storage';
 import { BatchImportModal } from '@/components/BatchImportModal';
@@ -106,6 +111,8 @@ export function DashboardPage() {
   const showToast = useWorkspaceStore((s) => s.showToast);
 
   const [openingKey, setOpeningKey] = useState<string | null>(null);
+  const [restoreProgressMsg, setRestoreProgressMsg] = useState<string | null>(null);
+  const restoreInputRef = useRef<HTMLInputElement>(null);
   const lastRefreshAtRef = useRef<number>(0);
   const prefetchedIdsRef = useRef<Set<string>>(new Set());
 
@@ -304,6 +311,43 @@ export function DashboardPage() {
       showToast(err instanceof Error ? err.message : '批次匯出 Excel 失敗', 'error');
     } finally {
       setBatchBusy(false);
+    }
+  };
+
+  const handleExportSingleLessonBackup = async (lessonId: string) => {
+    try {
+      const bundle = await lessonRepo.getLessonWorkspace(lessonId);
+      if (!bundle) {
+        showToast('找不到功課資料', 'error');
+        return;
+      }
+      const filename = downloadLessonBackupJson(bundle);
+      showToast(`已下載完整備份檔：${filename}`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '匯出備份失敗', 'error');
+    }
+  };
+
+  const handleImportLessonBackupFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setRestoreProgressMsg('正在讀取備份檔案…');
+    try {
+      const text = await file.text();
+      const backup = parseLessonBackup(text);
+      const restored = await restoreLessonFromBackup(backup, (msg) =>
+        setRestoreProgressMsg(msg),
+      );
+      await refreshSummaries();
+      showToast(
+        `已成功還原「${restored.title}」（代碼 ${restored.workCode}，共 ${restored.studentCount} 位學生）`,
+        'success',
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '還原備份失敗', 'error');
+    } finally {
+      setRestoreProgressMsg(null);
     }
   };
 
@@ -700,17 +744,22 @@ export function DashboardPage() {
             title="返回雙工作區分流首頁"
             className="flex min-w-0 items-center gap-2.5 text-left transition hover:opacity-85"
           >
-            <img
-              src="/alula-logo.jpg"
-              alt="Alula"
-              className="h-12 w-12 shrink-0 rounded-xl border border-[#EAE4DA] bg-white object-cover shadow-xs"
-            />
-            <div className="min-w-0">
-              <div className="truncate text-xs font-bold tracking-[0.06em] text-[#383B38]">
-                中文科互動批改
-              </div>
-              <div className="truncate text-[10px] text-[#7C7E79]">
-                點擊返回分流首頁
+            <div className="flex items-center gap-2">
+              <img
+                src="/alula-mark.png"
+                alt=""
+                aria-hidden="true"
+                className="h-10 w-auto shrink-0 object-contain"
+              />
+              <div className="min-w-0">
+                <img
+                  src="/alula-wordmark.png"
+                  alt="Alula"
+                  className="h-5 w-auto object-contain"
+                />
+                <div className="mt-0.5 truncate text-[10px] text-[#7C7E79]">
+                  中文科互動批改
+                </div>
               </div>
             </div>
           </button>
@@ -1116,8 +1165,34 @@ export function DashboardPage() {
           </div>
         </nav>
 
-        {/* 左側底部：全頁字體大小 ＋ 老師帳號資訊 */}
+        {/* 左側底部：一鍵還原備份 ＋ 全頁字體大小 ＋ 老師帳號資訊 */}
         <div className="hidden space-y-2 border-t border-[#F0ECE4] p-3 lg:block">
+          <input
+            ref={restoreInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={(e) => void handleImportLessonBackupFile(e)}
+            className="hidden"
+          />
+          <button
+            type="button"
+            disabled={Boolean(restoreProgressMsg)}
+            onClick={() => restoreInputRef.current?.click()}
+            title="匯入之前下載的 Alula 功課備份檔（.json），自動還原成一份完整新功課"
+            className="flex w-full items-center justify-center gap-1.5 rounded-[7px] border border-[#DCDCD5] bg-white px-2.5 py-2 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#537B9C] hover:bg-[#F7F7F4] disabled:opacity-55"
+          >
+            {restoreProgressMsg ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#537B9C]" />
+                <span className="truncate">{restoreProgressMsg}</span>
+              </>
+            ) : (
+              <>
+                <Upload className="h-3.5 w-3.5 text-[#537B9C]" />
+                <span>匯入還原備份（.json）</span>
+              </>
+            )}
+          </button>
           <UiFontScalePicker variant="inline" />
           {cloudEnabled && teacherEmail && (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-[#EAE4DA] bg-[#FAF8F4] px-3 py-2 text-xs">
@@ -1556,6 +1631,14 @@ export function DashboardPage() {
                             ) : (
                               <FolderOpen className="h-3.5 w-3.5" />
                             )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleExportSingleLessonBackup(summary.lesson.id)}
+                            title="下載此功課完整 JSON 備份檔（含試卷、題框、學生筆跡與批改，隨時可一鍵還原）"
+                            className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#537B9C] transition hover:bg-[#EEF3F7]"
+                          >
+                            <Download className="h-3.5 w-3.5" />
                           </button>
                           <button
                             type="button"

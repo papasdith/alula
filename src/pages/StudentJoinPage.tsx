@@ -196,9 +196,9 @@ export function StudentJoinPage({
               aria-hidden="true"
             />
             <img
-              src="/alula-logo.jpg"
+              src="/alula-logo-full.png"
               alt="Alula"
-              className="h-24 w-24 rounded-2xl border border-[#E6E5DF] bg-white object-cover shadow-xs"
+              className="h-24 w-auto object-contain"
             />
             <h1 className="mt-2.5 text-xs font-bold tracking-wider text-[#5C605C]">
               學生入座開始作答
