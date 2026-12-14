@@ -15,6 +15,7 @@ function syncBrowserPath(path: string): void {
   if (typeof window === 'undefined') return;
   if (window.location.pathname !== path) {
     window.history.pushState(null, '', path);
+    window.dispatchEvent(new Event('alula:routechange'));
   }
 }
 import type { LessonWorkspaceBundle } from '@/core/storage';

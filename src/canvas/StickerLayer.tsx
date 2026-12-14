@@ -137,6 +137,7 @@ export function StickerLayer({
         // 2. 文字評語（comment）：85% 柔白紙＋淺灰框＋左硃砂紅細邊＋硃砂紅字（老師紅筆批語）
         // 3. 分數貼紙（score）：淡紅底＋紅框＋粗體印章
         // 4. 符號貼紙（symbol）：對應語意色印章（綠剔、紅叉、琥珀三角等）
+        const isTransparent = item.bgStyle === 'transparent';
         const color = isComment
           ? '#D9381E'
           : isTag
@@ -144,20 +145,24 @@ export function StickerLayer({
             : isScore
               ? (def?.color ?? '#D9381E')
               : (def?.color ?? '#2D6A4F');
-        const bg = isComment
-          ? 'rgba(255, 255, 255, 0.86)'
-          : isTag
-            ? (def?.bg ?? '#E8EEF5')
-            : isScore
-              ? (def?.bg ?? '#FDECE9')
-              : (def?.bg ?? '#E8F5EE');
-        const border = isComment
-          ? '#CBD5E1'
-          : isTag
-            ? (def?.border ?? '#B8C9DF')
-            : isScore
-              ? (def?.border ?? '#F5B5A9')
-              : (def?.border ?? '#95D5B2');
+        const bg = isTransparent
+          ? 'transparent'
+          : isComment
+            ? 'rgba(255, 255, 255, 0.86)'
+            : isTag
+              ? (def?.bg ?? '#E8EEF5')
+              : isScore
+                ? (def?.bg ?? '#FDECE9')
+                : (def?.bg ?? '#E8F5EE');
+        const border = isTransparent
+          ? 'transparent'
+          : isComment
+            ? '#CBD5E1'
+            : isTag
+              ? (def?.border ?? '#B8C9DF')
+              : isScore
+                ? (def?.border ?? '#F5B5A9')
+                : (def?.border ?? '#95D5B2');
         const isLongComment = isComment && item.label.length > 16;
 
         return (
@@ -179,10 +184,21 @@ export function StickerLayer({
               color,
               backgroundColor: bg,
               borderColor: border,
-              ...(isComment ? { borderLeftColor: '#D9381E', borderLeftWidth: '2.5px' } : {}),
+              ...(isComment && !isTransparent
+                ? { borderLeftColor: '#D9381E', borderLeftWidth: '2.5px' }
+                : {}),
+              ...(isTransparent
+                ? { textShadow: '0 0 3px rgba(255,255,255,0.92), 0 0 1px rgba(255,255,255,0.95)' }
+                : {}),
             }}
             className={`no-touch-select absolute border transition-transform ${
-              isComment || isTag ? 'font-semibold shadow-xs' : 'font-bold shadow-md'
+              isTransparent
+                ? isComment || isTag
+                  ? 'font-bold'
+                  : 'font-extrabold'
+                : isComment || isTag
+                  ? 'font-semibold shadow-xs'
+                  : 'font-bold shadow-md'
             } ${
               item.anchor === 'bottom-right'
                 ? '-translate-x-full -translate-y-full'

@@ -132,6 +132,8 @@ export interface StickerItem {
   y: number;
   /** 定位基準點：預設 center（跟隨手指置中），bottom-right（緊貼答題區右下角整齊堆疊） */
   anchor?: 'center' | 'bottom-right';
+  /** 背景樣式：預設 solid（實色柔白底），transparent（透明無底直接印在紙面） */
+  bgStyle?: 'solid' | 'transparent';
   /** 等比例預設縮放倍率（預設 1） */
   scale?: number;
   createdAt: number;

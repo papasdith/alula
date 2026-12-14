@@ -89,6 +89,20 @@ export const zoneRepo = {
     await saveLocalWorkspaceData(data);
   },
 
+  async reorderZones(orderedZoneIds: readonly string[]): Promise<void> {
+    if (orderedZoneIds.length === 0) return;
+    if (isSupabaseConfigured()) return cloudZoneRepo.reorderZones(orderedZoneIds);
+    const data = await loadLocalWorkspaceData();
+    const orderMap = new Map(orderedZoneIds.map((id, idx) => [id, idx]));
+    for (const z of data.zones) {
+      const nextOrder = orderMap.get(z.id);
+      if (nextOrder !== undefined) {
+        z.sortOrder = nextOrder;
+      }
+    }
+    await saveLocalWorkspaceData(data);
+  },
+
   async batchApplyMarkingSchemes(
     lessonId: string,
     entries: readonly ParsedSchemeEntry[],

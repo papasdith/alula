@@ -10,6 +10,8 @@ import {
 interface StickerPalettePopoverProps {
   activeStampId: string;
   isStampToolActive: boolean;
+  stickerBgStyle?: 'solid' | 'transparent';
+  onChangeStickerBgStyle?: (style: 'solid' | 'transparent') => void;
   customComments: CustomCommentSticker[];
   customScoreStamps: CustomScoreSticker[];
   customBookmarkTags: CustomBookmarkTag[];
@@ -31,6 +33,8 @@ interface StickerPalettePopoverProps {
 export function StickerPalettePopover({
   activeStampId,
   isStampToolActive,
+  stickerBgStyle = 'solid',
+  onChangeStickerBgStyle,
   customComments,
   customScoreStamps,
   customBookmarkTags,
@@ -82,10 +86,36 @@ export function StickerPalettePopover({
 
   return (
     <div className="pointer-events-auto max-h-[62vh] w-[min(94vw,490px)] space-y-3 overflow-y-auto rounded-3xl border border-slate-200/90 bg-white/96 p-3.5 shadow-2xl backdrop-blur-xl">
-      <div className="flex items-center justify-between px-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <span className="text-[11px] font-bold text-[#1E3A5F]">
-          點選貼紙後跟隨手指／Apple Pencil 連續蓋印（再點同一粒或按 Esc 變回選取）
+          點選貼紙跟隨連續蓋印（再點取消）
         </span>
+        {onChangeStickerBgStyle && (
+          <div className="inline-flex items-center rounded-xl border border-[#E7DFD1] bg-[#F6F2EA] p-0.5 text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => onChangeStickerBgStyle('solid')}
+              className={`rounded-lg px-2.5 py-0.5 transition ${
+                stickerBgStyle === 'solid'
+                  ? 'bg-white text-[#1C1917] shadow-2xs'
+                  : 'text-[#8C7A6B] hover:text-[#1C1917]'
+              }`}
+            >
+              實色底
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeStickerBgStyle('transparent')}
+              className={`rounded-lg px-2.5 py-0.5 transition ${
+                stickerBgStyle === 'transparent'
+                  ? 'bg-white text-[#1C1917] shadow-2xs'
+                  : 'text-[#8C7A6B] hover:text-[#1C1917]'
+              }`}
+            >
+              透明底
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 1. 批改符號（✓、✓✓極好、△欠詳盡、✗、？、★） */}

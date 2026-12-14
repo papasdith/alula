@@ -1057,6 +1057,16 @@ export const cloudZoneRepo = {
     await sb.from('answer_zones').delete().eq('id', zoneId);
   },
 
+  async reorderZones(orderedZoneIds: readonly string[]): Promise<void> {
+    if (orderedZoneIds.length === 0) return;
+    const sb = requireSupabase();
+    await Promise.all(
+      orderedZoneIds.map((id, idx) =>
+        sb.from('answer_zones').update({ sort_order: idx }).eq('id', id),
+      ),
+    );
+  },
+
   async batchApplyMarkingSchemes(
     lessonId: string,
     entries: readonly ParsedSchemeEntry[],

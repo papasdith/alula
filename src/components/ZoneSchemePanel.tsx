@@ -1,5 +1,17 @@
 import { useMemo, useState } from 'react';
-import { ClipboardList, Link2, Sparkles, SquareDashed, Trash2, Wand2, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpDown,
+  ClipboardList,
+  GripVertical,
+  Link2,
+  Sparkles,
+  SquareDashed,
+  Trash2,
+  Wand2,
+  X,
+} from 'lucide-react';
 import {
   getSchemeBankPairingStatus,
   normalizeZoneLabelKey,
@@ -27,6 +39,8 @@ export interface ZoneSchemePanelProps {
     patch: Partial<Pick<AnswerZone, 'label' | 'maxScore' | 'markingScheme'>>,
   ) => void;
   onDeleteZone: (zoneId: string) => void;
+  onReorderZones?: (orderedZoneIds: string[]) => void;
+  onResetZonesToLayoutOrder?: () => void;
   onClose: () => void;
 }
 
@@ -44,6 +58,8 @@ export function ZoneSchemePanel({
   onAssignBankItemToZone,
   onUpdateZone,
   onDeleteZone,
+  onReorderZones,
+  onResetZonesToLayoutOrder,
   onClose,
 }: ZoneSchemePanelProps) {
   const selectedZone =
@@ -54,6 +70,32 @@ export function ZoneSchemePanel({
 
   const [showMdPatch, setShowMdPatch] = useState(false);
   const [mdPatchDraft, setMdPatchDraft] = useState('');
+  const [draggingZoneId, setDraggingZoneId] = useState<string | null>(null);
+  const [dragOverZoneId, setDragOverZoneId] = useState<string | null>(null);
+
+  const moveZoneOrder = (fromId: string, toId: string) => {
+    if (!onReorderZones || fromId === toId) return;
+    const ids = allLessonZones.map((z) => z.id);
+    const fromIdx = ids.indexOf(fromId);
+    const toIdx = ids.indexOf(toId);
+    if (fromIdx < 0 || toIdx < 0) return;
+    const next = [...ids];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    onReorderZones(next);
+  };
+
+  const nudgeZoneOrder = (zoneId: string, delta: -1 | 1) => {
+    if (!onReorderZones) return;
+    const ids = allLessonZones.map((z) => z.id);
+    const idx = ids.indexOf(zoneId);
+    const targetIdx = idx + delta;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= ids.length) return;
+    const next = [...ids];
+    const [moved] = next.splice(idx, 1);
+    next.splice(targetIdx, 0, moved);
+    onReorderZones(next);
+  };
 
   const handleApplyMdPatch = (zone: AnswerZone) => {
     const trimmed = mdPatchDraft.trim();
@@ -234,44 +276,115 @@ export function ZoneSchemePanel({
           </div>
         ) : (
           <>
-            {/* 全功課所有已框題目一覽：直接點擊任意題目即自動跳去該頁並對準該答題框，不用自己逐頁翻 */}
+            {/* 全功課所有已框題目一覽：預設按排版先後，支援手動拖曳或左右微調改變順序 */}
             <div className="space-y-1.5">
-              <p className="text-[10px] font-bold text-slate-400">
-                全功課已框題目（點擊即自動跳頁並對準該題答題框）：
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-bold text-slate-400">
+                  全功課已框題目（點擊跳頁對準 · 可拖曳排序）：
+                </p>
+                {onResetZonesToLayoutOrder && allLessonZones.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={onResetZonesToLayoutOrder}
+                    title="依文件、頁碼、由上至下排版重新排序"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-[#F6F2EA] px-1.5 py-0.5 text-[10px] font-bold text-[#6E6259] ring-1 ring-[#E7DFD1] transition hover:bg-[#EFE7DA] hover:text-[#1C1917]"
+                  >
+                    <ArrowUpDown className="h-2.5 w-2.5" />
+                    按排版重排
+                  </button>
+                )}
+              </div>
               <div className="flex flex-wrap gap-1.5">
-                {allLessonZones.map((zone) => {
+                {allLessonZones.map((zone, idx) => {
                   const active = selectedZone?.id === zone.id;
                   const hasScheme = Boolean(zone.markingScheme?.text?.trim());
                   const pageTag = zonePageLabelMap?.get(zone.id);
+                  const isDragOver = dragOverZoneId === zone.id && draggingZoneId !== zone.id;
                   return (
-                    <button
+                    <div
                       key={zone.id}
-                      type="button"
-                      onClick={() => onSelectZone(zone.id)}
-                      className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition ${
-                        active
-                          ? 'bg-[#1E3A5F] text-white shadow-xs'
-                          : 'bg-[#F2F2F7] text-slate-700 hover:bg-slate-200'
-                      }`}
+                      draggable={Boolean(onReorderZones)}
+                      onDragStart={(e) => {
+                        setDraggingZoneId(zone.id);
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', zone.id);
+                      }}
+                      onDragOver={(e) => {
+                        if (!onReorderZones) return;
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverZoneId !== zone.id) setDragOverZoneId(zone.id);
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverZoneId === zone.id) setDragOverZoneId(null);
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const fromId = draggingZoneId || e.dataTransfer.getData('text/plain');
+                        setDraggingZoneId(null);
+                        setDragOverZoneId(null);
+                        if (fromId) moveZoneOrder(fromId, zone.id);
+                      }}
+                      onDragEnd={() => {
+                        setDraggingZoneId(null);
+                        setDragOverZoneId(null);
+                      }}
+                      className={`inline-flex items-center rounded-xl transition ${
+                        isDragOver ? 'ring-2 ring-[#CE8461] ring-offset-1' : ''
+                      } ${draggingZoneId === zone.id ? 'opacity-50' : ''}`}
                     >
-                      <span>{zone.label}</span>
-                      <span className="opacity-75">({zone.maxScore}分)</span>
-                      {pageTag && (
-                        <span
-                          className={`rounded px-1 py-0 text-[10px] font-semibold ${
-                            active ? 'bg-white/20 text-white' : 'bg-white text-slate-500'
-                          }`}
-                        >
-                          {pageTag}
+                      <button
+                        type="button"
+                        onClick={() => onSelectZone(zone.id)}
+                        className={`inline-flex items-center gap-1 rounded-xl px-2 py-1.5 text-xs font-bold transition ${
+                          active
+                            ? 'bg-[#1E3A5F] text-white shadow-xs'
+                            : 'bg-[#F2F2F7] text-slate-700 hover:bg-slate-200'
+                        }`}
+                      >
+                        {onReorderZones && (
+                          <GripVertical className="h-3 w-3 shrink-0 cursor-grab opacity-55" />
+                        )}
+                        <span>{zone.label}</span>
+                        <span className="opacity-75">({zone.maxScore}分)</span>
+                        {pageTag && (
+                          <span
+                            className={`rounded px-1 py-0 text-[10px] font-semibold ${
+                              active ? 'bg-white/20 text-white' : 'bg-white text-slate-500'
+                            }`}
+                          >
+                            {pageTag}
+                          </span>
+                        )}
+                        {hasScheme && (
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-[#F3D299]' : 'bg-[#9A5B13]'}`}
+                          />
+                        )}
+                      </button>
+                      {active && onReorderZones && allLessonZones.length > 1 && (
+                        <span className="ml-0.5 inline-flex items-center gap-0.5">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => nudgeZoneOrder(zone.id, -1)}
+                            title="向前移一位"
+                            className="rounded-md bg-slate-100 p-1 text-slate-600 transition hover:bg-slate-200 disabled:opacity-30"
+                          >
+                            <ArrowLeft className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === allLessonZones.length - 1}
+                            onClick={() => nudgeZoneOrder(zone.id, 1)}
+                            title="向後移一位"
+                            className="rounded-md bg-slate-100 p-1 text-slate-600 transition hover:bg-slate-200 disabled:opacity-30"
+                          >
+                            <ArrowRight className="h-3 w-3" />
+                          </button>
                         </span>
                       )}
-                      {hasScheme && (
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-[#F3D299]' : 'bg-[#9A5B13]'}`}
-                        />
-                      )}
-                    </button>
+                    </div>
                   );
                 })}
               </div>

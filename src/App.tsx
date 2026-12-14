@@ -40,9 +40,13 @@ export function App() {
   const [hydratingLesson, setHydratingLesson] = useState(false);
 
   useEffect(() => {
-    const onPopState = () => setRoute(getCurrentRoute());
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    const onRouteChange = () => setRoute(getCurrentRoute());
+    window.addEventListener('popstate', onRouteChange);
+    window.addEventListener('alula:routechange', onRouteChange);
+    return () => {
+      window.removeEventListener('popstate', onRouteChange);
+      window.removeEventListener('alula:routechange', onRouteChange);
+    };
   }, []);
 
   useEffect(() => {
@@ -50,11 +54,21 @@ export function App() {
     const sb = getSupabaseClient();
     if (!sb) return;
 
+    const updateTeacherUserIfChanged = (nextRaw: User | null) => {
+      const next = isTeacherUser(nextRaw) ? nextRaw : null;
+      setTeacherUser((prev) => {
+        if (prev === null && next === null) return prev;
+        if (prev && next && prev.id === next.id && prev.email === next.email) {
+          return prev;
+        }
+        return next;
+      });
+    };
+
     let active = true;
     void sb.auth.getSession().then(({ data }) => {
       if (!active) return;
-      const user = data.session?.user ?? null;
-      setTeacherUser(isTeacherUser(user) ? user : null);
+      updateTeacherUserIfChanged(data.session?.user ?? null);
       setAuthReady(true);
     });
 
@@ -62,8 +76,8 @@ export function App() {
       if (event === 'PASSWORD_RECOVERY') {
         setIsPasswordRecovery(true);
       }
-      const user = session?.user ?? null;
-      setTeacherUser(isTeacherUser(user) ? user : null);
+      // 忽略背景 TOKEN_REFRESHED 若無改變登入者，絕不觸發頁面跳轉
+      updateTeacherUserIfChanged(session?.user ?? null);
       setAuthReady(true);
     });
 

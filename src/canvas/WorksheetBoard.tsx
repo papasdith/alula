@@ -38,6 +38,7 @@ export interface WorksheetBoardProps {
   penWidthRatio: number;
   highlighterWidthRatio: number;
   activeStampId: string;
+  stickerBgStyle?: 'solid' | 'transparent';
   customComments?: CustomCommentSticker[];
   customScoreStamps?: CustomScoreSticker[];
   customBookmarkTags?: CustomBookmarkTag[];
@@ -65,6 +66,8 @@ export interface WorksheetBoardProps {
   onSelectZone: (zoneId: string) => void;
   onToggleScheme: (zoneId: string) => void;
   onCreateZone?: (rect: NormalizedRect) => void;
+  onDeleteZone?: (zoneId: string) => void;
+  onUpdateZoneRect?: (zoneId: string, rect: NormalizedRect) => void;
   onCommitStrokes: (prev: Stroke[], next: Stroke[], kind: 'stroke:add' | 'stroke:erase', label: string) => void;
   onCommitTexts: (prev: TextBox[], next: TextBox[], kind: 'text:add' | 'text:move' | 'text:resize' | 'text:update' | 'text:delete', label: string) => void;
   onCommitStickers?: (prev: StickerItem[], next: StickerItem[], kind: 'sticker:add' | 'sticker:move' | 'sticker:delete', label: string) => void;
@@ -121,6 +124,7 @@ export function WorksheetBoard({
   penWidthRatio,
   highlighterWidthRatio,
   activeStampId,
+  stickerBgStyle = 'solid',
   customComments = [],
   customScoreStamps = [],
   customBookmarkTags = [],
@@ -146,6 +150,8 @@ export function WorksheetBoard({
   onSelectZone,
   onToggleScheme,
   onCreateZone,
+  onDeleteZone,
+  onUpdateZoneRect,
   onCommitStrokes,
   onCommitTexts,
   onCommitStickers,
@@ -759,6 +765,7 @@ export function WorksheetBoard({
           label: customCmt.text,
           x: pt.x,
           y: pt.y,
+          bgStyle: stickerBgStyle,
           createdAt: Date.now(),
         };
         onCommitStickers(stickers, [...stickers, item], 'sticker:add', `蓋印貼紙「${customCmt.text}」`);
@@ -775,6 +782,7 @@ export function WorksheetBoard({
           points: customScore.points,
           x: pt.x,
           y: pt.y,
+          bgStyle: stickerBgStyle,
           createdAt: Date.now(),
         };
         onCommitStickers(stickers, [...stickers, item], 'sticker:add', `蓋印分數 ${customScore.label}`);
@@ -790,6 +798,7 @@ export function WorksheetBoard({
           label: customTag.label,
           x: pt.x,
           y: pt.y,
+          bgStyle: stickerBgStyle,
           createdAt: Date.now(),
         };
         onCommitStickers(stickers, [...stickers, item], 'sticker:add', `蓋印書籤「${customTag.label}」`);
@@ -806,6 +815,7 @@ export function WorksheetBoard({
         ...(def.points !== undefined ? { points: def.points } : {}),
         x: pt.x,
         y: pt.y,
+        bgStyle: stickerBgStyle,
         createdAt: Date.now(),
       };
       onCommitStickers(stickers, [...stickers, item], 'sticker:add', `蓋印貼紙 ${def.label}`);
@@ -1317,6 +1327,9 @@ export function WorksheetBoard({
               draftZoneRect={draftZoneRect}
               onSelectZone={onSelectZone}
               onToggleScheme={onToggleScheme}
+              onDeleteZone={editableLayer === 'master' ? onDeleteZone : undefined}
+              onUpdateZoneRect={editableLayer === 'master' ? onUpdateZoneRect : undefined}
+              getPaperRect={getPaperRect}
             />
           </div>
         </div>

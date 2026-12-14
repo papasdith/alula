@@ -50,6 +50,8 @@ export interface FloatingToolDockProps {
   penWidthRatio: number;
   highlighterWidthRatio?: number;
   activeStampId: string;
+  stickerBgStyle?: 'solid' | 'transparent';
+  onChangeStickerBgStyle?: (style: 'solid' | 'transparent') => void;
   customComments?: CustomCommentSticker[];
   customScoreStamps?: CustomScoreSticker[];
   customBookmarkTags?: CustomBookmarkTag[];
@@ -99,6 +101,8 @@ export function FloatingToolDock({
   penWidthRatio,
   highlighterWidthRatio = 0.02,
   activeStampId,
+  stickerBgStyle = 'solid',
+  onChangeStickerBgStyle,
   customComments = [],
   customScoreStamps = [],
   customBookmarkTags = [],
@@ -289,6 +293,8 @@ export function FloatingToolDock({
         <StickerPalettePopover
           activeStampId={activeStampId}
           isStampToolActive={activeTool === 'stamp'}
+          stickerBgStyle={stickerBgStyle}
+          onChangeStickerBgStyle={onChangeStickerBgStyle}
           customComments={customComments}
           customScoreStamps={customScoreStamps}
           customBookmarkTags={customBookmarkTags}

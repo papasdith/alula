@@ -127,11 +127,13 @@ export function GradingPage() {
     });
 
     return zones.slice().sort((a, b) => {
+      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
       const pa = pageOrder.get(a.pageId) ?? { docIdx: 999, pageSort: 999 };
       const pb = pageOrder.get(b.pageId) ?? { docIdx: 999, pageSort: 999 };
       if (pa.docIdx !== pb.docIdx) return pa.docIdx - pb.docIdx;
       if (pa.pageSort !== pb.pageSort) return pa.pageSort - pb.pageSort;
-      return a.sortOrder - b.sortOrder;
+      if (Math.abs(a.y - b.y) > 0.03) return a.y - b.y;
+      return a.x - b.x;
     });
   }, [documents, pages, zones]);
 
@@ -181,23 +183,96 @@ export function GradingPage() {
   const scopeKey = `${lesson?.id ?? 'none'}:${activeStudent?.id ?? 'none'}:${activePage?.id ?? 'none'}:grading`;
   useCanvasKeyboardShortcuts(scopeKey);
 
-  // 電腦鍵盤 ← / → 快速切換上／下一位學生（避開輸入框與中文組字）
+  // 電腦鍵盤 ← / → 依批改狀態自動切換：
+  // - 展開評分準則（逐題批改中）→ 上一題／下一題（自動跳頁對準答題框）
+  // - 無框題多頁功課 → 上一頁／下一頁
+  // - 一般瀏覽／收起評分卡 → 上一位／下一位學生（按住 Shift + ←/→ 隨時強制換學生）
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (students.length <= 1 || !activeStudent) return;
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      if (airplaySchemeZoneId || isExportModalOpen || isPageGridOpen) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const delta: -1 | 1 = e.key === 'ArrowRight' ? 1 : -1;
+
+      const doStepStudent = () => {
+        if (students.length <= 1 || !activeStudent) return false;
         const idx = students.findIndex((s) => s.id === activeStudent.id);
-        const delta = e.key === 'ArrowRight' ? 1 : -1;
         const nextIdx = (idx + delta + students.length) % students.length;
         store.setActiveStudentId(students[nextIdx].id);
+        return true;
+      };
+
+      const doStepPage = () => {
+        if (docPages.length <= 1) return false;
+        const nextIdx = Math.max(0, Math.min(docPages.length - 1, activePageIndex + delta));
+        if (nextIdx === activePageIndex) return false;
+        store.setActivePageId(docPages[nextIdx].id);
+        return true;
+      };
+
+      const doStepQuestion = () => {
+        if (orderedZones.length <= 1) return false;
+        const currentId =
+          viewingSchemeZoneId ?? focusZoneState?.zoneId ?? pageZones[0]?.id ?? orderedZones[0].id;
+        const idx = orderedZones.findIndex((z) => z.id === currentId);
+        const nextIdx = idx < 0 ? 0 : (idx + delta + orderedZones.length) % orderedZones.length;
+        const nextZone = orderedZones[nextIdx];
+        if (nextZone.pageId !== activePage?.id) {
+          const targetPage = pages.find((p) => p.id === nextZone.pageId);
+          if (targetPage && targetPage.documentId !== activeDoc?.id) {
+            store.setActiveDocId(targetPage.documentId);
+          }
+          store.setActivePageId(nextZone.pageId);
+        }
+        store.setViewingSchemeZoneId(nextZone.id);
+        setSchemeMinimized(false);
+        setFocusZoneState({ zoneId: nextZone.id, nonce: Date.now() });
+        return true;
+      };
+
+      e.preventDefault();
+      if (e.shiftKey) {
+        doStepStudent();
+        return;
+      }
+
+      if (viewingSchemeZoneId && !schemeMinimized && orderedZones.length > 1) {
+        doStepQuestion();
+      } else if (orderedZones.length === 0 && docPages.length > 1) {
+        doStepPage();
+      } else if (students.length > 1) {
+        doStepStudent();
+      } else if (docPages.length > 1) {
+        doStepPage();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [students, activeStudent, store]);
+  }, [
+    airplaySchemeZoneId,
+    isExportModalOpen,
+    isPageGridOpen,
+    students,
+    activeStudent,
+    docPages,
+    activePageIndex,
+    orderedZones,
+    viewingSchemeZoneId,
+    schemeMinimized,
+    focusZoneState?.zoneId,
+    pageZones,
+    activePage?.id,
+    pages,
+    activeDoc?.id,
+    store,
+  ]);
 
   // 進入批改頁、切回分頁、斷線重連或保底輪詢時，向雲端拉取最新資料（同時保護本機剛畫的批改層不被舊快照覆蓋）
   const syncLatestWorkspace = useCallback(async () => {
@@ -976,6 +1051,7 @@ export function GradingPage() {
       x,
       y,
       anchor: 'bottom-right',
+      bgStyle: tool.stickerBgStyle,
       createdAt: Date.now(),
     };
     const nextStickers = [...prevStickers, item];
@@ -1301,6 +1377,7 @@ export function GradingPage() {
               penWidthRatio={tool.penWidthRatio}
               highlighterWidthRatio={tool.highlighterWidthRatio}
               activeStampId={tool.activeStampId}
+              stickerBgStyle={tool.stickerBgStyle}
               customComments={customComments}
               customScoreStamps={customScoreStamps}
               customBookmarkTags={customBookmarkTags}
@@ -1349,6 +1426,8 @@ export function GradingPage() {
               penWidthRatio={tool.penWidthRatio}
               highlighterWidthRatio={tool.highlighterWidthRatio}
               activeStampId={tool.activeStampId}
+              stickerBgStyle={tool.stickerBgStyle}
+              onChangeStickerBgStyle={tool.setStickerBgStyle}
               customComments={customComments}
               customScoreStamps={customScoreStamps}
               customBookmarkTags={customBookmarkTags}

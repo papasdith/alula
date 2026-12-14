@@ -121,20 +121,23 @@ function drawStickersOnCanvas(
     const bx = st.anchor === 'bottom-right' ? cx - boxW : cx - boxW / 2;
     const by = st.anchor === 'bottom-right' ? cy - boxH : cy - boxH / 2;
 
+    const isTransparent = st.bgStyle === 'transparent';
     const bg = def?.bg ?? (isComment ? 'rgba(255,255,255,0.92)' : '#FDECE9');
     const border = def?.border ?? (isComment ? '#CBD5E1' : '#F5B5A9');
     const fg = def?.color ?? '#D9381E';
 
-    drawRoundedRect(ctx, bx, by, boxW, boxH, boxH * 0.32);
-    ctx.fillStyle = bg;
-    ctx.fill();
-    ctx.lineWidth = Math.max(1.5, width * 0.0014);
-    ctx.strokeStyle = border;
-    ctx.stroke();
+    if (!isTransparent) {
+      drawRoundedRect(ctx, bx, by, boxW, boxH, boxH * 0.32);
+      ctx.fillStyle = bg;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1.5, width * 0.0014);
+      ctx.strokeStyle = border;
+      ctx.stroke();
 
-    if (isComment) {
-      ctx.fillStyle = '#D9381E';
-      ctx.fillRect(bx, by + 2, Math.max(3, width * 0.0025), boxH - 4);
+      if (isComment) {
+        ctx.fillStyle = '#D9381E';
+        ctx.fillRect(bx, by + 2, Math.max(3, width * 0.0025), boxH - 4);
+      }
     }
 
     ctx.fillStyle = fg;

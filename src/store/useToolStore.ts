@@ -6,6 +6,18 @@ export type DockPosition = 'left' | 'center' | 'right';
 const DOCK_POS_STORAGE_KEY = 'markingboard_dock_position';
 const PENCIL_ONLY_STORAGE_KEY = 'markingboard_apple_pencil_only';
 const DOUBLE_TAP_SWITCH_STORAGE_KEY = 'markingboard_double_tap_switch';
+const STICKER_BG_STORAGE_KEY = 'alula_sticker_bg_style';
+
+function loadSavedStickerBgStyle(): 'solid' | 'transparent' {
+  if (typeof window === 'undefined') return 'solid';
+  try {
+    const raw = window.localStorage.getItem(STICKER_BG_STORAGE_KEY);
+    if (raw === 'transparent' || raw === 'solid') return raw;
+  } catch {
+    // 忽略
+  }
+  return 'solid';
+}
 
 function detectIPadDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
@@ -59,6 +71,7 @@ export interface ToolState {
   penWidthRatio: number;
   highlighterWidthRatio: number;
   activeStampId: string;
+  stickerBgStyle: 'solid' | 'transparent';
   applePencilOnly: boolean;
   doubleTapSwitchEnabled: boolean;
   dockPosition: DockPosition;
@@ -75,6 +88,7 @@ export interface ToolState {
   setPenWidthRatio: (ratio: number) => void;
   setHighlighterWidthRatio: (ratio: number) => void;
   selectStamp: (stampId: string) => void;
+  setStickerBgStyle: (style: 'solid' | 'transparent') => void;
   toggleApplePencilOnly: () => void;
   toggleDoubleTapSwitch: () => void;
   quickSwitchPenEraser: () => ToolType;
@@ -95,6 +109,7 @@ export const useToolStore = create<ToolState>((set) => ({
   penWidthRatio: 0.0034,
   highlighterWidthRatio: 0.02,
   activeStampId: STICKER_PALETTE[0].id,
+  stickerBgStyle: loadSavedStickerBgStyle(),
   applePencilOnly: loadSavedApplePencilOnly(),
   doubleTapSwitchEnabled: loadSavedDoubleTapSwitch(),
   dockPosition: loadSavedDockPosition(),
@@ -115,6 +130,14 @@ export const useToolStore = create<ToolState>((set) => ({
   setHighlighterColor: (highlighterColor) => set({ highlighterColor }),
   setPenWidthRatio: (penWidthRatio) => set({ penWidthRatio }),
   setHighlighterWidthRatio: (highlighterWidthRatio) => set({ highlighterWidthRatio }),
+  setStickerBgStyle: (stickerBgStyle) => {
+    try {
+      window.localStorage.setItem(STICKER_BG_STORAGE_KEY, stickerBgStyle);
+    } catch {
+      // 忽略
+    }
+    set({ stickerBgStyle });
+  },
   selectStamp: (stampId) =>
     set((state) => {
       // 再點一次已啟用的同一張貼紙 = 取消蓋印，回到「免誤觸瀏覽模式」

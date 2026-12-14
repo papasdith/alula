@@ -122,12 +122,19 @@ export function PrepPage() {
         });
     });
 
-    const sorted = zones.slice().sort((a, b) => {
+    const compareByLayout = (a: (typeof zones)[number], b: (typeof zones)[number]) => {
       const pa = pageInfo.get(a.pageId) ?? { docIdx: 999, pageIdxInDoc: 1, pageSort: 999 };
       const pb = pageInfo.get(b.pageId) ?? { docIdx: 999, pageIdxInDoc: 1, pageSort: 999 };
       if (pa.docIdx !== pb.docIdx) return pa.docIdx - pb.docIdx;
       if (pa.pageSort !== pb.pageSort) return pa.pageSort - pb.pageSort;
-      return a.sortOrder - b.sortOrder;
+      // 同頁內依排版先後：由上至下（約 3% 視為同一橫排），再由左至右
+      if (Math.abs(a.y - b.y) > 0.03) return a.y - b.y;
+      return a.x - b.x;
+    };
+
+    const sorted = zones.slice().sort((a, b) => {
+      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+      return compareByLayout(a, b);
     });
 
     const docTitleMap = new Map(documents.map((d) => [d.id, d.title]));
@@ -490,6 +497,12 @@ export function PrepPage() {
             viewingSchemeZoneId: s.viewingSchemeZoneId === zoneId ? null : s.viewingSchemeZoneId,
           }));
           void zoneRepo.deleteZone(zoneId);
+          broadcastLessonEvent(lesson.id, {
+            type: 'resync_needed',
+            senderId: getSyncClientId(),
+            sentAt: Date.now(),
+            reason: 'zone_deleted',
+          });
         },
         undo: () => {
           useWorkspaceStore.setState((s) => ({
@@ -501,6 +514,81 @@ export function PrepPage() {
       }),
     );
     syncHistoryUi(scopeKey);
+  };
+
+  const handleUpdateZoneRect = (zoneId: string, rect: NormalizedRect) => {
+    const existing = zones.find((z) => z.id === zoneId);
+    if (!existing) return;
+    const prevRect: NormalizedRect = {
+      x: existing.x,
+      y: existing.y,
+      w: existing.w,
+      h: existing.h,
+    };
+    const applyRect = (r: NormalizedRect) => {
+      useWorkspaceStore.setState((s) => ({
+        zones: s.zones.map((z) => (z.id === zoneId ? { ...z, ...r } : z)),
+      }));
+      void zoneRepo.updateZone(zoneId, r);
+      broadcastLessonEvent(lesson.id, {
+        type: 'resync_needed',
+        senderId: getSyncClientId(),
+        sentAt: Date.now(),
+        reason: 'zone_resized',
+      });
+    };
+    workspaceHistory.getStack(scopeKey).push(
+      createCommand({
+        kind: 'batch',
+        label: `調整答題框 ${existing.label} 位置／大細`,
+        scopeKey,
+        execute: () => applyRect(rect),
+        undo: () => applyRect(prevRect),
+      }),
+    );
+    syncHistoryUi(scopeKey);
+  };
+
+  const handleReorderZones = (orderedZoneIds: string[]) => {
+    const orderMap = new Map(orderedZoneIds.map((id, idx) => [id, idx]));
+    useWorkspaceStore.setState((s) => ({
+      zones: s.zones.map((z) => {
+        const nextOrder = orderMap.get(z.id);
+        return nextOrder !== undefined ? { ...z, sortOrder: nextOrder } : z;
+      }),
+    }));
+    void zoneRepo.reorderZones(orderedZoneIds);
+    broadcastLessonEvent(lesson.id, {
+      type: 'resync_needed',
+      senderId: getSyncClientId(),
+      sentAt: Date.now(),
+      reason: 'zones_reordered',
+    });
+  };
+
+  const handleResetZonesToLayoutOrder = () => {
+    const docOrder = new Map<string, number>();
+    documents
+      .slice()
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .forEach((d, idx) => docOrder.set(d.id, idx));
+    const pageOrder = new Map<string, { docIdx: number; pageSort: number }>();
+    pages.forEach((p) => {
+      pageOrder.set(p.id, {
+        docIdx: docOrder.get(p.documentId) ?? 999,
+        pageSort: p.sortOrder,
+      });
+    });
+    const byLayout = zones.slice().sort((a, b) => {
+      const pa = pageOrder.get(a.pageId) ?? { docIdx: 999, pageSort: 999 };
+      const pb = pageOrder.get(b.pageId) ?? { docIdx: 999, pageSort: 999 };
+      if (pa.docIdx !== pb.docIdx) return pa.docIdx - pb.docIdx;
+      if (pa.pageSort !== pb.pageSort) return pa.pageSort - pb.pageSort;
+      if (Math.abs(a.y - b.y) > 0.03) return a.y - b.y;
+      return a.x - b.x;
+    });
+    handleReorderZones(byLayout.map((z) => z.id));
+    store.showToast('已按工作紙排版先後重新排序題目', 'success');
   };
 
   const handleUploadNewDoc = async (
@@ -669,6 +757,8 @@ export function PrepPage() {
                 store.setViewingSchemeZoneId(viewingSchemeZoneId === id ? null : id)
               }
               onCreateZone={(rect) => void handleCreateZone(rect)}
+              onDeleteZone={handleDeleteZone}
+              onUpdateZoneRect={handleUpdateZoneRect}
               onCommitStrokes={handleCommitMasterStrokes}
               onCommitTexts={handleCommitMasterTexts}
               onBatchDeleteItems={handleBatchDeleteMasterItems}
@@ -729,6 +819,8 @@ export function PrepPage() {
                 void zoneRepo.updateZone(zoneId, patch);
               }}
               onDeleteZone={handleDeleteZone}
+              onReorderZones={handleReorderZones}
+              onResetZonesToLayoutOrder={handleResetZonesToLayoutOrder}
               onClose={() => handleChangeSubMode('teach')}
             />
           )}
