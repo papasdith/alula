@@ -250,7 +250,7 @@ export function StudentReadOnlyPreviewPage({
               <Lock className="h-3 w-3" />
               唯讀查簿
             </span>
-            <span className="inline-flex shrink-0 items-center rounded-xl bg-[#1C1917] px-2.5 py-1 text-xs font-extrabold text-white">
+            <span className="inline-flex shrink-0 items-center rounded-xl bg-[#666B70] px-2.5 py-1 text-xs font-extrabold text-white">
               {student.studentKey}
             </span>
             <h1 className="truncate text-sm font-extrabold text-[#1C1917]">
@@ -279,7 +279,7 @@ export function StudentReadOnlyPreviewPage({
                   onClick={item.toggle}
                   className={`rounded-lg px-2 py-1 transition ${
                     item.active
-                      ? 'bg-[#1C1917] text-white'
+                      ? 'bg-[#666B70] text-white'
                       : 'text-[#8C7A6B] hover:bg-[#F6F2EA] hover:text-[#1C1917]'
                   }`}
                 >
@@ -292,8 +292,8 @@ export function StudentReadOnlyPreviewPage({
                   onClick={() => setShowPinSidebar((v) => !v)}
                   className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 transition ${
                     showPinSidebar
-                      ? 'bg-[#D9381E] text-white'
-                      : 'text-[#D9381E] hover:bg-rose-50'
+                      ? 'bg-[#B55647] text-white'
+                      : 'text-[#B55647] hover:bg-rose-50'
                   }`}
                 >
                   <MessageSquareText className="h-3 w-3" />
@@ -372,7 +372,7 @@ export function StudentReadOnlyPreviewPage({
               type="button"
               onClick={() => void handleExportPdf()}
               disabled={Boolean(exportProgress)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#292524] disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#666B70] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#555A5F] disabled:opacity-60"
             >
               {exportProgress ? (
                 <>
@@ -403,7 +403,7 @@ export function StudentReadOnlyPreviewPage({
                   onClick={() => handleSwitchDoc(doc.id)}
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-bold transition ${
                     isCurrent
-                      ? 'bg-[#1C1917] text-white shadow-xs'
+                      ? 'bg-[#666B70] text-white shadow-xs'
                       : 'bg-white text-[#57534E] ring-1 ring-[#E7DFD1] hover:bg-[#F1E8D8]'
                   }`}
                 >
@@ -459,7 +459,7 @@ export function StudentReadOnlyPreviewPage({
           <aside className="hidden w-72 shrink-0 flex-col border-l border-[#E7DFD1] bg-[#FAF6EE] lg:flex">
             <div className="border-b border-[#E7DFD1] px-4 py-3">
               <h2 className="flex items-center gap-1.5 text-xs font-extrabold text-[#1C1917]">
-                <MessageSquareText className="h-4 w-4 text-[#D9381E]" />
+                <MessageSquareText className="h-4 w-4 text-[#B55647]" />
                 本頁老師氣泡評語（{pagePins.length}）
               </h2>
             </div>
@@ -470,10 +470,10 @@ export function StudentReadOnlyPreviewPage({
                   className="rounded-2xl border border-[#F5B5A9] bg-white p-3 shadow-2xs"
                 >
                   <div className="mb-1 flex items-center gap-1.5">
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#D9381E] text-[10px] font-black text-white">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#B55647] text-[10px] font-black text-white">
                       {idx + 1}
                     </span>
-                    <span className="text-[11px] font-extrabold text-[#D9381E]">
+                    <span className="text-[11px] font-extrabold text-[#B55647]">
                       評語 #{idx + 1}
                     </span>
                   </div>

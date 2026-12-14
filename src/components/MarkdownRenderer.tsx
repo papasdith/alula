@@ -22,13 +22,13 @@ function renderInline(text: string): ReactNode[] {
       parts.push(<br key={key++} />);
     } else if (token.startsWith('**') && token.endsWith('**')) {
       parts.push(
-        <strong key={key++} className="font-extrabold text-[#1E3A5F]">
+        <strong key={key++} className="font-extrabold text-[#383B38]">
           {token.slice(2, -2)}
         </strong>,
       );
     } else if (token.startsWith('`') && token.endsWith('`')) {
       parts.push(
-        <code key={key++} className="rounded bg-[#F2F2F7] px-1.5 py-0.5 font-mono text-[0.9em] text-[#D9381E]">
+        <code key={key++} className="rounded bg-[#F2F2F7] px-1.5 py-0.5 font-mono text-[0.9em] text-[#B55647]">
           {token.slice(1, -1)}
         </code>,
       );
@@ -117,7 +117,7 @@ export function MarkdownRenderer({ content, large = false }: MarkdownRendererPro
         <div key={key++} className="my-2 overflow-x-auto rounded-xl border border-slate-200 bg-white">
           <table className="w-full border-collapse text-left">
             <thead>
-              <tr className="border-b border-slate-200 bg-[#E8EEF5] text-[#1E3A5F]">
+              <tr className="border-b border-slate-200 bg-[#F2F3F0] text-[#383B38]">
                 {headers.map((h, idx) => (
                   <th key={idx} className={`font-extrabold ${cellPad}`}>
                     {renderInline(h)}
@@ -154,11 +154,11 @@ export function MarkdownRenderer({ content, large = false }: MarkdownRendererPro
       const cls =
         level === 1
           ? large
-            ? 'text-2xl font-extrabold text-[#1E3A5F]'
-            : 'text-base font-extrabold text-[#1E3A5F]'
+            ? 'text-2xl font-extrabold text-[#383B38]'
+            : 'text-base font-extrabold text-[#383B38]'
           : large
-            ? 'text-xl font-extrabold text-[#1E3A5F]'
-            : 'text-sm font-extrabold text-[#1E3A5F]';
+            ? 'text-xl font-extrabold text-[#383B38]'
+            : 'text-sm font-extrabold text-[#383B38]';
       blocks.push(
         <h3 key={key++} className={`mt-2 mb-1 ${cls}`}>
           {renderInline(headingMatch[2])}

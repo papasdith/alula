@@ -241,7 +241,7 @@ export function FloatingToolDock({
             ...customScoreStamps.map((s) => ({
               id: s.id,
               label: s.label,
-              color: '#D9381E',
+              color: '#B55647',
               bg: '#FDECE9',
               border: '#F5B5A9',
             })),
@@ -258,15 +258,15 @@ export function FloatingToolDock({
               ...customBookmarkTags.map((t) => ({
                 id: t.id,
                 label: t.label,
-                color: '#1E3A5F',
-                bg: '#E8EEF5',
+                color: '#383B38',
+                bg: '#F2F3F0',
                 border: '#B8C9DF',
               })),
             ]
           : customComments.map((c) => ({
               id: c.id,
               label: c.text,
-              color: '#D9381E',
+              color: '#B55647',
               bg: '#FFFFFF',
               border: '#CBD5E1',
             }));
@@ -330,7 +330,7 @@ export function FloatingToolDock({
                   }
                   className={`h-6 w-6 rounded-full border-2 transition ${
                     selected
-                      ? 'scale-115 border-[#1E3A5F] ring-2 ring-[#1E3A5F]/25'
+                      ? 'scale-115 border-[#383B38] ring-2 ring-[#383B38]/25'
                       : 'border-white shadow-xs hover:scale-105'
                   }`}
                   style={{ backgroundColor: c.hex }}
@@ -374,11 +374,11 @@ export function FloatingToolDock({
                       title={preset.name}
                       onClick={() => onSelectPenWidth(preset.ratio)}
                       className={`flex h-6 w-6 items-center justify-center rounded-lg transition ${
-                        active ? 'bg-[#1E3A5F]' : 'bg-[#F2F2F7] hover:bg-slate-200'
+                        active ? 'bg-[#666B70]' : 'bg-[#F2F2F7] hover:bg-slate-200'
                       }`}
                     >
                       <span
-                        className={`rounded-full ${active ? 'bg-white' : 'bg-[#1E3A5F]'}`}
+                        className={`rounded-full ${active ? 'bg-white' : 'bg-[#666B70]'}`}
                         style={{ width: `${preset.dotPx}px`, height: `${preset.dotPx}px` }}
                       />
                     </button>
@@ -401,7 +401,7 @@ export function FloatingToolDock({
                       title={preset.name}
                       onClick={() => onSelectHighlighterWidth(preset.ratio)}
                       className={`flex h-6 w-6 items-center justify-center rounded-lg transition ${
-                        active ? 'bg-[#1E3A5F]' : 'bg-[#F2F2F7] hover:bg-slate-200'
+                        active ? 'bg-[#666B70]' : 'bg-[#F2F2F7] hover:bg-slate-200'
                       }`}
                     >
                       <span
@@ -446,21 +446,21 @@ export function FloatingToolDock({
                   type="button"
                   disabled={!canClearPage}
                   onClick={() => setConfirmClear(true)}
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#FDECE9] px-2.5 py-1 text-[11px] font-bold text-[#D9381E] transition hover:bg-[#FADBD5] disabled:opacity-40"
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#FDECE9] px-2.5 py-1 text-[11px] font-bold text-[#B55647] transition hover:bg-[#FADBD5] disabled:opacity-40"
                 >
                   <Trash2 className="h-3 w-3" />
                   清空全頁
                 </button>
               ) : (
                 <div className="flex items-center gap-1">
-                  <span className="text-[11px] font-bold text-[#D9381E]">清空本頁全部？</span>
+                  <span className="text-[11px] font-bold text-[#B55647]">清空本頁全部？</span>
                   <button
                     type="button"
                     onClick={() => {
                       onClearPage();
                       setConfirmClear(false);
                     }}
-                    className="rounded-lg bg-[#D9381E] px-2 py-0.5 text-[11px] font-bold text-white hover:bg-[#B82D16]"
+                    className="rounded-lg bg-[#B55647] px-2 py-0.5 text-[11px] font-bold text-white hover:bg-[#9E473A]"
                   >
                     確定清空
                   </button>
@@ -501,10 +501,10 @@ export function FloatingToolDock({
                 style={{
                   color: st.color,
                   backgroundColor: st.bg,
-                  borderColor: selected ? '#1E3A5F' : st.border,
+                  borderColor: selected ? '#383B38' : st.border,
                 }}
                 className={`max-w-36 truncate rounded-xl border px-2.5 py-1 text-xs font-extrabold transition ${
-                  selected ? 'scale-105 ring-2 ring-[#1E3A5F]/25 shadow-2xs' : 'opacity-85 hover:opacity-100'
+                  selected ? 'scale-105 ring-2 ring-[#383B38]/25 shadow-2xs' : 'opacity-85 hover:opacity-100'
                 }`}
               >
                 {st.label}
@@ -529,11 +529,11 @@ export function FloatingToolDock({
           const isActive = activeTool === item.id;
           const activeClass =
             item.accent === 'red'
-              ? 'bg-[#D9381E] text-white shadow-sm'
-              : 'bg-[#1E3A5F] text-white shadow-sm';
+              ? 'bg-[#B55647] text-white shadow-sm'
+              : 'bg-[#666B70] text-white shadow-sm';
           const idleClass =
             item.accent === 'ink'
-              ? 'bg-[#E8EEF5] text-[#1E3A5F] hover:bg-[#DCE6F2]'
+              ? 'bg-[#F2F3F0] text-[#383B38] hover:bg-[#E8EAE5]'
               : 'text-slate-700 hover:bg-slate-200/60';
           const showColorDot =
             item.id === 'pen' || item.id === 'highlighter' || item.id === 'text';
@@ -576,7 +576,7 @@ export function FloatingToolDock({
               title="氣泡註解：點擊紙面釘下 ① ② 編號小氣泡輸入長評語（不遮字，匯出 PDF 自動排入右側備註欄）"
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
                 activeTool === 'pin'
-                  ? 'bg-[#D9381E] text-white shadow-sm'
+                  ? 'bg-[#B55647] text-white shadow-sm'
                   : 'bg-[#FEF6E7] text-[#9A5B13] hover:bg-[#FCECC8]'
               }`}
             >
@@ -601,8 +601,8 @@ export function FloatingToolDock({
               title="短按：開啟完整貼紙庫｜長按：展開同類貼紙速選條"
               className={`no-touch-select inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-full transition ${
                 activeTool === 'stamp'
-                  ? 'bg-[#D9381E] px-2.5 text-xs font-bold text-white shadow-sm'
-                  : 'w-9 bg-[#FDECE9] text-[#B82D16] hover:bg-[#FADBD5]'
+                  ? 'bg-[#B55647] px-2.5 text-xs font-bold text-white shadow-sm'
+                  : 'w-9 bg-[#FDECE9] text-[#9E473A] hover:bg-[#FADBD5]'
               }`}
             >
               <Stamp className="h-4.5 w-4.5 shrink-0" />
@@ -620,7 +620,7 @@ export function FloatingToolDock({
             onClick={() => setSubBarCollapsed(false)}
             aria-label="展開工具選項列"
             title="展開工具選項列（顏色／粗幼／清空全頁）"
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-[#1E3A5F] hover:bg-[#E8EEF5]"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-white text-[#383B38] hover:bg-[#F2F3F0]"
           >
             <ChevronUp className="h-3.5 w-3.5" />
           </button>
@@ -639,7 +639,7 @@ export function FloatingToolDock({
           }
           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
             applePencilOnly
-              ? 'bg-[#1E3A5F] text-white shadow-xs'
+              ? 'bg-[#666B70] text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-200/60'
           }`}
         >
@@ -658,7 +658,7 @@ export function FloatingToolDock({
             }
             className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-full px-2 text-[10px] font-bold transition ${
               doubleTapSwitchEnabled
-                ? 'bg-[#E8EEF5] text-[#1E3A5F] ring-1 ring-[#1E3A5F]/20'
+                ? 'bg-[#F2F3F0] text-[#383B38] ring-1 ring-[#383B38]/20'
                 : 'bg-slate-100 text-slate-400 hover:text-slate-600'
             }`}
           >
@@ -716,8 +716,8 @@ export function FloatingToolDock({
                     onClick={() => onChangeDockPosition(pos.id)}
                     className={`rounded-full p-1.5 transition ${
                       active
-                        ? 'bg-[#1E3A5F] text-white shadow-2xs'
-                        : 'text-slate-500 hover:text-[#1E3A5F]'
+                        ? 'bg-[#666B70] text-white shadow-2xs'
+                        : 'text-slate-500 hover:text-[#383B38]'
                     }`}
                   >
                     <PIcon className="h-3.5 w-3.5" />

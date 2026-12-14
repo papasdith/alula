@@ -763,22 +763,22 @@ export function GradingPage() {
     return (
       <div className="flex h-dvh flex-col items-center justify-center bg-[#F6F2EA] px-6 text-center">
         <div className="max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
-          <h2 className="text-base font-extrabold text-[#1E3A5F]">尚未有學生入座作答</h2>
+          <h2 className="text-base font-extrabold text-[#383B38]">尚未有學生入座作答</h2>
           <p className="mt-2 text-xs leading-relaxed text-slate-500">
-            請先返回備課頁或總覽頁派發功課代碼（<span className="font-mono font-bold text-[#1E3A5F]">{lesson.workCode}</span>）與 QR Code。學生掃碼入座後，此處會即時自動出現學生卷面。
+            請先返回備課頁或總覽頁派發功課代碼（<span className="font-mono font-bold text-[#383B38]">{lesson.workCode}</span>）與 QR Code。學生掃碼入座後，此處會即時自動出現學生卷面。
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
             <button
               type="button"
               onClick={() => void syncLatestWorkspace()}
-              className="rounded-2xl bg-[#1E3A5F] px-4 py-2 text-xs font-bold text-white hover:bg-[#162C49]"
+              className="rounded-2xl bg-[#666B70] px-4 py-2 text-xs font-bold text-white hover:bg-[#555A5F]"
             >
               重新整理名單
             </button>
             <button
               type="button"
               onClick={() => store.setView('prep')}
-              className="rounded-2xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-[#1E3A5F] hover:bg-slate-50"
+              className="rounded-2xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-[#383B38] hover:bg-slate-50"
             >
               返回備課頁派發
             </button>
@@ -1607,9 +1607,9 @@ export function GradingPage() {
       aria-orientation="vertical"
       title="左右拖曳調整評分欄與工作紙闊度"
       onPointerDown={startResizeSplit}
-      className="no-touch-select group z-30 flex w-3 shrink-0 cursor-col-resize items-center justify-center bg-slate-200/60 transition hover:bg-[#1E3A5F]/20 active:bg-[#1E3A5F]/30"
+      className="no-touch-select group z-30 flex w-3 shrink-0 cursor-col-resize items-center justify-center bg-slate-200/60 transition hover:bg-[#666B70]/20 active:bg-[#666B70]/30"
     >
-      <div className="h-12 w-1 rounded-full bg-slate-400/70 transition group-hover:bg-[#1E3A5F]" />
+      <div className="h-12 w-1 rounded-full bg-slate-400/70 transition group-hover:bg-[#666B70]" />
     </div>
   );
 
@@ -1776,7 +1776,7 @@ export function GradingPage() {
       ) : (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         {(gradingViewMode === 'by_question' || gradingViewMode === 'by_page') && !isFullscreen && (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E7DFD1] bg-[#FEF6E7]/85 px-4 py-1 text-[11px] font-bold text-[#9A5B13]">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E6E5DF] bg-[#F8F9F7] px-4 py-1 text-[11px] font-bold text-[#383B38]">
             <span>
               {gradingViewMode === 'by_question'
                 ? `🎯 全班逐題批改中：鎖定 ${activeQuestionZone?.label ?? '題目'} · 鍵盤 ← / → 切換全班學生 · PageUp / PageDown 切換上／下一題`
@@ -1785,7 +1785,7 @@ export function GradingPage() {
           </div>
         )}
         {lesson.mode === 'batch' && activePage && !isFullscreen && (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E7DFD1] bg-[#FAF6EE] px-4 py-1 text-[11px] font-bold text-[#44403C]">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E6E5DF] bg-[#F8F9F7] px-4 py-1 text-[11px] font-bold text-[#383B38]">
             <span>
               📑 批次掃描卷模式 · 本頁對齊微調（X: {Math.round((currentPageData?.pageOffsetX ?? 0) * 100)}%, Y: {Math.round((currentPageData?.pageOffsetY ?? 0) * 100)}%）
             </span>
@@ -2159,12 +2159,18 @@ export function GradingPage() {
         />
       )}
 
-      {isScoringFormulaOpen && activeStudent && (
+      {isScoringFormulaOpen && (
         <ScoringFormulaModal
-          contextMode="grading"
-          defaultTab="rubric"
+          contextMode={gradingViewMode === 'matrix' || !activeStudent ? 'prep' : 'grading'}
+          defaultTab={gradingViewMode === 'matrix' || !activeStudent ? 'paper' : 'rubric'}
           lessonTitle={lesson.title}
-          studentLabel={anonymousMode ? '匿名學生' : activeStudent.displayName || activeStudent.studentKey}
+          studentLabel={
+            activeStudent
+              ? anonymousMode
+                ? '匿名學生'
+                : activeStudent.displayName || activeStudent.studentKey
+              : ''
+          }
           zones={orderedZones}
           zoneScoreMap={zoneScoreMap}
           rawEarned={studentScoreSummary?.totalScore ?? null}
@@ -2174,25 +2180,29 @@ export function GradingPage() {
             setScoringConfig(saveLessonScoringConfig(lesson.id, next));
             store.showToast(
               next.mode === 'sections'
-                ? '已套用「分部比重折算」計分規則'
+                ? '已儲存並套用「分部比重折算」至全班'
                 : next.mode === 'formula'
-                  ? `已套用計分公式「${next.formula}」`
-                  : '已切回標準題框純加總',
+                  ? `已儲存並套用計分公式「${next.formula}」至全班`
+                  : '已切回標準題框純加總（套用全班）',
               'success',
             );
           }}
-          onApplyRubricScore={(totalScore, targetMax, breakdownText, updatedConfig) => {
-            handleManualTotalScoreChange(totalScore);
-            const savedCfg = saveLessonScoringConfig(lesson.id, {
-              ...updatedConfig,
-              mode: updatedConfig.mode === 'standard' ? 'formula' : updatedConfig.mode,
-              enabled: true,
-              formula: updatedConfig.mode === 'standard' ? 'raw' : updatedConfig.formula,
-              customMaxScore: targetMax,
-            });
-            setScoringConfig(savedCfg);
-            store.showToast(`已套用分項總分：${breakdownText}`, 'success');
-          }}
+          onApplyRubricScore={
+            gradingViewMode === 'matrix' || !activeStudent
+              ? undefined
+              : (totalScore, targetMax, breakdownText, updatedConfig) => {
+                  handleManualTotalScoreChange(totalScore);
+                  const savedCfg = saveLessonScoringConfig(lesson.id, {
+                    ...updatedConfig,
+                    mode: updatedConfig.mode === 'standard' ? 'formula' : updatedConfig.mode,
+                    enabled: true,
+                    formula: updatedConfig.mode === 'standard' ? 'raw' : updatedConfig.formula,
+                    customMaxScore: targetMax,
+                  });
+                  setScoringConfig(savedCfg);
+                  store.showToast(`已套用分項總分至目前學生：${breakdownText}`, 'success');
+                }
+          }
           onClose={() => setIsScoringFormulaOpen(false)}
         />
       )}

@@ -891,18 +891,18 @@ export function PrepPage() {
       />
 
       {lesson.mode === 'batch' && !isFullscreen && (
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E7DFD1] bg-[#EEF3F9] px-4 py-1.5 text-xs font-bold text-[#1E3A5F]">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E7DFD1] bg-[#F2F3F0] px-4 py-1.5 text-xs font-bold text-[#383B38]">
           <div className="flex flex-wrap items-center gap-2">
             <span>
               📑 批次掃描卷：已匯入 <span className="font-black underline">{students.length} 位學生</span> · 共 {pages.length} 頁
             </span>
             {students.length > 0 && (
-              <label className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E3A5F]/25 bg-white px-2 py-0.5 text-[11px] font-bold text-[#1C1917]">
+              <label className="inline-flex items-center gap-1.5 rounded-lg border border-[#383B38]/25 bg-white px-2 py-0.5 text-[11px] font-bold text-[#1C1917]">
                 <span className="text-[#6E6259]">基準卷（Control 卷）：</span>
                 <select
                   value={controlStudentId ?? ''}
                   onChange={(e) => setControlStudentId(e.target.value || null)}
-                  className="bg-transparent font-extrabold text-[#1E3A5F] outline-none"
+                  className="bg-transparent font-extrabold text-[#383B38] outline-none"
                 >
                   <option value="">原始基準卷</option>
                   {students
@@ -923,7 +923,7 @@ export function PrepPage() {
           <button
             type="button"
             onClick={() => store.setView('grading')}
-            className="rounded-lg bg-[#1E3A5F] px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-[#162C49]"
+            className="rounded-lg bg-[#666B70] px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-[#555A5F]"
           >
             進入全班批改總覽 →
           </button>
@@ -989,8 +989,8 @@ export function PrepPage() {
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
               <div className="max-w-md rounded-3xl border border-dashed border-slate-300 bg-white p-8 shadow-xs">
-                <Upload className="mx-auto mb-3 h-8 w-8 text-[#1E3A5F]" />
-                <h2 className="mb-1 text-base font-bold text-[#1E3A5F]">尚未上載工作紙</h2>
+                <Upload className="mx-auto mb-3 h-8 w-8 text-[#383B38]" />
+                <h2 className="mb-1 text-base font-bold text-[#383B38]">尚未上載工作紙</h2>
                 <p className="mb-5 text-xs text-slate-500">
                   上載多頁 PDF / JPG / PNG 會自動拆開成獨立頁面，亦可建立空白頁開始備課。
                 </p>
@@ -998,7 +998,7 @@ export function PrepPage() {
                   <button
                     type="button"
                     onClick={() => store.setFilesModalOpen(true)}
-                    className="rounded-2xl bg-[#1E3A5F] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#162C49]"
+                    className="rounded-2xl bg-[#666B70] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#555A5F]"
                   >
                     📂 上載 PDF / 圖片
                   </button>

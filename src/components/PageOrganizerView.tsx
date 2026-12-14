@@ -28,7 +28,7 @@ export function PageOrganizerView({
       <div className="mx-auto max-w-6xl space-y-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-extrabold text-[#1E3A5F]">
+            <h2 className="text-base font-extrabold text-[#383B38]">
               📑 頁面整理 — {documentTitle}（共 {pages.length} 頁）
             </h2>
             <p className="text-xs text-slate-500">
@@ -39,7 +39,7 @@ export function PageOrganizerView({
             <button
               type="button"
               onClick={() => onAddBlankPage('lined')}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#E8EEF5] px-3 py-1.5 text-xs font-bold text-[#1E3A5F] hover:bg-[#DCE6F2]"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#F2F3F0] px-3 py-1.5 text-xs font-bold text-[#383B38] hover:bg-[#E8EAE5]"
             >
               <FilePlus2 className="h-3.5 w-3.5" />
               + 橫線空白頁
@@ -61,7 +61,7 @@ export function PageOrganizerView({
               <div
                 key={p.id}
                 className={`flex flex-col gap-2 rounded-2xl border-2 bg-[#F8F9FB] p-2.5 transition ${
-                  isActive ? 'border-[#1E3A5F]' : 'border-slate-200 hover:border-[#1E3A5F]/45'
+                  isActive ? 'border-[#383B38]' : 'border-slate-200 hover:border-[#383B38]/45'
                 }`}
               >
                 <button
@@ -75,7 +75,7 @@ export function PageOrganizerView({
                     loading="lazy"
                     className="h-full w-full object-contain"
                   />
-                  <span className="absolute top-1.5 left-1.5 rounded-md bg-[#1E3A5F]/90 px-2 py-0.5 text-[11px] font-bold text-white">
+                  <span className="absolute top-1.5 left-1.5 rounded-md bg-[#666B70]/90 px-2 py-0.5 text-[11px] font-bold text-white">
                     P.{idx + 1}
                   </span>
                 </button>
@@ -84,7 +84,7 @@ export function PageOrganizerView({
                     type="button"
                     disabled={idx === 0}
                     onClick={() => onMovePage(p.id, -1)}
-                    className="inline-flex flex-1 items-center justify-center gap-0.5 rounded-lg border border-slate-200 bg-white py-1 text-xs font-bold text-slate-700 hover:bg-[#E8EEF5] disabled:opacity-35"
+                    className="inline-flex flex-1 items-center justify-center gap-0.5 rounded-lg border border-slate-200 bg-white py-1 text-xs font-bold text-slate-700 hover:bg-[#F2F3F0] disabled:opacity-35"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
                     前移
@@ -93,7 +93,7 @@ export function PageOrganizerView({
                     type="button"
                     disabled={idx === pages.length - 1}
                     onClick={() => onMovePage(p.id, 1)}
-                    className="inline-flex flex-1 items-center justify-center gap-0.5 rounded-lg border border-slate-200 bg-white py-1 text-xs font-bold text-slate-700 hover:bg-[#E8EEF5] disabled:opacity-35"
+                    className="inline-flex flex-1 items-center justify-center gap-0.5 rounded-lg border border-slate-200 bg-white py-1 text-xs font-bold text-slate-700 hover:bg-[#F2F3F0] disabled:opacity-35"
                   >
                     後移
                     <ChevronRight className="h-3.5 w-3.5" />
@@ -106,7 +106,7 @@ export function PageOrganizerView({
                       }
                     }}
                     title="刪除此頁"
-                    className="rounded-lg bg-[#FDECE9] p-1.5 text-[#D9381E] hover:bg-[#FADBD5]"
+                    className="rounded-lg bg-[#FDECE9] p-1.5 text-[#B55647] hover:bg-[#FADBD5]"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

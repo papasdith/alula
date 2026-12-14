@@ -87,7 +87,7 @@ export function StickerPalettePopover({
   return (
     <div className="pointer-events-auto max-h-[62vh] w-[min(94vw,490px)] space-y-3 overflow-y-auto rounded-3xl border border-slate-200/90 bg-white/96 p-3.5 shadow-2xl backdrop-blur-xl">
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <span className="text-[11px] font-bold text-[#1E3A5F]">
+        <span className="text-[11px] font-bold text-[#383B38]">
           點選貼紙跟隨連續蓋印（再點取消）
         </span>
         {onChangeStickerBgStyle && (
@@ -134,10 +134,10 @@ export function StickerPalettePopover({
                 style={{
                   color: sp.color,
                   backgroundColor: sp.bg,
-                  borderColor: active ? '#1E3A5F' : sp.border,
+                  borderColor: active ? '#383B38' : sp.border,
                 }}
                 className={`min-w-10 rounded-xl border px-3 py-1.5 text-sm font-extrabold transition ${
-                  active ? 'scale-105 ring-2 ring-[#1E3A5F]/40 shadow-xs' : 'hover:scale-105'
+                  active ? 'scale-105 ring-2 ring-[#383B38]/40 shadow-xs' : 'hover:scale-105'
                 }`}
               >
                 {sp.label}
@@ -155,7 +155,7 @@ export function StickerPalettePopover({
             <button
               type="button"
               onClick={() => setAddingKind(addingKind === 'score' ? null : 'score')}
-              className="text-[11px] font-bold text-[#1E3A5F] hover:underline"
+              className="text-[11px] font-bold text-[#383B38] hover:underline"
             >
               + 自訂分數
             </button>
@@ -172,10 +172,10 @@ export function StickerPalettePopover({
                 style={{
                   color: sp.color,
                   backgroundColor: sp.bg,
-                  borderColor: active ? '#1E3A5F' : sp.border,
+                  borderColor: active ? '#383B38' : sp.border,
                 }}
                 className={`rounded-xl border px-3 py-1.5 text-xs font-extrabold transition ${
-                  active ? 'scale-105 ring-2 ring-[#1E3A5F]/40' : 'hover:scale-105'
+                  active ? 'scale-105 ring-2 ring-[#383B38]/40' : 'hover:scale-105'
                 }`}
               >
                 {sp.label}
@@ -189,8 +189,8 @@ export function StickerPalettePopover({
                 key={cs.id}
                 className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-extrabold transition ${
                   active
-                    ? 'border-[#1E3A5F] bg-[#D9381E] text-white ring-2 ring-[#1E3A5F]/35'
-                    : 'border-[#F5B5A9] bg-[#FDECE9] text-[#D9381E]'
+                    ? 'border-[#383B38] bg-[#B55647] text-white ring-2 ring-[#383B38]/35'
+                    : 'border-[#F5B5A9] bg-[#FDECE9] text-[#B55647]'
                 }`}
               >
                 <button type="button" onClick={() => onSelectStamp(cs.id)}>
@@ -217,11 +217,11 @@ export function StickerPalettePopover({
               value={scoreDraft}
               onChange={(e) => setScoreDraft(e.target.value)}
               placeholder="輸入如 +0.5、+3、+4、-1..."
-              className="flex-1 rounded-xl border border-slate-300 px-2.5 py-1 text-xs outline-none focus:border-[#1E3A5F]"
+              className="flex-1 rounded-xl border border-slate-300 px-2.5 py-1 text-xs outline-none focus:border-[#383B38]"
             />
             <button
               type="submit"
-              className="rounded-xl bg-[#D9381E] px-3 py-1 text-xs font-bold text-white hover:bg-[#B82D16]"
+              className="rounded-xl bg-[#B55647] px-3 py-1 text-xs font-bold text-white hover:bg-[#9E473A]"
             >
               建立
             </button>
@@ -239,7 +239,7 @@ export function StickerPalettePopover({
             <button
               type="button"
               onClick={() => setAddingKind(addingKind === 'tag' ? null : 'tag')}
-              className="text-[11px] font-bold text-[#1E3A5F] hover:underline"
+              className="text-[11px] font-bold text-[#383B38] hover:underline"
             >
               + 自訂書籤
             </button>
@@ -256,10 +256,10 @@ export function StickerPalettePopover({
                 style={{
                   color: sp.color,
                   backgroundColor: sp.bg,
-                  borderColor: active ? '#1E3A5F' : sp.border,
+                  borderColor: active ? '#383B38' : sp.border,
                 }}
                 className={`rounded-full border px-3 py-1 text-xs font-extrabold transition ${
-                  active ? 'scale-105 ring-2 ring-[#1E3A5F]/40' : 'hover:scale-105'
+                  active ? 'scale-105 ring-2 ring-[#383B38]/40' : 'hover:scale-105'
                 }`}
               >
                 {sp.label}
@@ -273,8 +273,8 @@ export function StickerPalettePopover({
                 key={ct.id}
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-extrabold transition ${
                   active
-                    ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
-                    : 'border-[#B8C9DF] bg-[#E8EEF5] text-[#1E3A5F]'
+                    ? 'border-[#383B38] bg-[#666B70] text-white'
+                    : 'border-[#B8C9DF] bg-[#F2F3F0] text-[#383B38]'
                 }`}
               >
                 <button type="button" onClick={() => onSelectStamp(ct.id)}>
@@ -301,11 +301,11 @@ export function StickerPalettePopover({
               value={tagDraft}
               onChange={(e) => setTagDraft(e.target.value)}
               placeholder="輸入自訂書籤（如：離題、欠例子、結構清晰）..."
-              className="flex-1 rounded-xl border border-slate-300 px-2.5 py-1 text-xs outline-none focus:border-[#1E3A5F]"
+              className="flex-1 rounded-xl border border-slate-300 px-2.5 py-1 text-xs outline-none focus:border-[#383B38]"
             />
             <button
               type="submit"
-              className="rounded-xl bg-[#1E3A5F] px-3 py-1 text-xs font-bold text-white hover:bg-[#162C49]"
+              className="rounded-xl bg-[#666B70] px-3 py-1 text-xs font-bold text-white hover:bg-[#555A5F]"
             >
               建立
             </button>
@@ -328,8 +328,8 @@ export function StickerPalettePopover({
                   key={c.id}
                   className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-bold transition ${
                     active
-                      ? 'border-[#D9381E] bg-[#D9381E] text-white shadow-xs'
-                      : 'border-[#1E3A5F]/25 bg-[#F8F9FB] text-[#1E3A5F] hover:border-[#1E3A5F]'
+                      ? 'border-[#B55647] bg-[#B55647] text-white shadow-xs'
+                      : 'border-[#383B38]/25 bg-[#F8F9FB] text-[#383B38] hover:border-[#383B38]'
                   }`}
                 >
                   <button
@@ -362,12 +362,12 @@ export function StickerPalettePopover({
               value={commentDraft}
               onChange={(e) => setCommentDraft(e.target.value)}
               placeholder="新增簡潔文字貼紙（同步至評分卡評語）..."
-              className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-[#1C2430] outline-none focus:border-[#1E3A5F]"
+              className="flex-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-[#1C2430] outline-none focus:border-[#383B38]"
             />
             <button
               type="submit"
               disabled={!commentDraft.trim()}
-              className="inline-flex items-center gap-1 rounded-xl bg-[#1E3A5F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#162C49] disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-xl bg-[#666B70] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#555A5F] disabled:opacity-40"
             >
               <Plus className="h-3.5 w-3.5" />
               加入

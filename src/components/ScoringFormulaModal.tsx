@@ -197,7 +197,7 @@ export function ScoringFormulaModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/45 p-3 backdrop-blur-xs sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#666B70]/45 p-3 backdrop-blur-xs sm:p-4"
       onClick={onClose}
     >
       <div
@@ -214,7 +214,7 @@ export function ScoringFormulaModal({
               </h2>
               <p className="text-[11px] font-semibold text-[#8C7A6B]">
                 {contextMode === 'prep'
-                  ? `${lessonTitle} · 備課計分與評分模板設定（全班適用）`
+                  ? `${lessonTitle} · 全班計分規則與評分模板（套用全班）`
                   : `${lessonTitle} · 目前學生：${studentLabel}`}
               </p>
             </div>
@@ -235,7 +235,7 @@ export function ScoringFormulaModal({
             onClick={() => setTab('paper')}
             className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition ${
               tab === 'paper'
-                ? 'bg-[#1C1917] text-white shadow-2xs'
+                ? 'bg-[#666B70] text-white shadow-2xs'
                 : 'bg-white text-[#57534E] ring-1 ring-[#E7DFD1] hover:bg-[#FAF6EE]'
             }`}
           >
@@ -247,7 +247,7 @@ export function ScoringFormulaModal({
             onClick={() => setTab('rubric')}
             className={`inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition ${
               tab === 'rubric'
-                ? 'bg-[#1C1917] text-white shadow-2xs'
+                ? 'bg-[#666B70] text-white shadow-2xs'
                 : 'bg-white text-[#57534E] ring-1 ring-[#E7DFD1] hover:bg-[#FAF6EE]'
             }`}
           >
@@ -277,7 +277,7 @@ export function ScoringFormulaModal({
                       onClick={() => setMode(item.id)}
                       className={`rounded-2xl border p-3 text-left transition ${
                         active
-                          ? 'border-[#1C1917] bg-[#FAF6EE] text-[#1C1917] ring-1 ring-[#1C1917]'
+                          ? 'border-[#666B70] bg-[#FAF6EE] text-[#1C1917] ring-1 ring-[#1C1917]'
                           : 'border-[#E7DFD1] bg-white text-[#57534E] hover:bg-[#FAF6EE]/60'
                       }`}
                     >
@@ -313,7 +313,7 @@ export function ScoringFormulaModal({
                           },
                         ])
                       }
-                      className="inline-flex items-center gap-1 rounded-xl bg-[#1E3A5F] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#162C49]"
+                      className="inline-flex items-center gap-1 rounded-xl bg-[#666B70] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#555A5F]"
                     >
                       <Plus className="h-3 w-3" />
                       新增分部
@@ -337,7 +337,7 @@ export function ScoringFormulaModal({
                                 ),
                               )
                             }
-                            className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] px-2.5 py-1 text-xs font-bold outline-none focus:border-[#1C1917]"
+                            className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] px-2.5 py-1 text-xs font-bold outline-none focus:border-[#666B70]"
                           />
                           <div className="flex items-center gap-1 text-xs font-bold text-[#57534E]">
                             <span>佔比</span>
@@ -365,7 +365,7 @@ export function ScoringFormulaModal({
                               onClick={() =>
                                 setSections((prev) => prev.filter((s) => s.id !== sec.id))
                               }
-                              className="rounded-lg p-1 text-[#8C7A6B] hover:bg-rose-50 hover:text-[#D9381E]"
+                              className="rounded-lg p-1 text-[#8C7A6B] hover:bg-rose-50 hover:text-[#B55647]"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -387,7 +387,7 @@ export function ScoringFormulaModal({
                                   onClick={() => handleToggleZoneInSection(sec.id, z.id)}
                                   className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
                                     picked
-                                      ? 'bg-[#1C1917] text-white'
+                                      ? 'bg-[#666B70] text-white'
                                       : 'border border-[#E7DFD1] bg-[#FAF6EE]/60 text-[#57534E] hover:bg-[#EFE8DB]'
                                   }`}
                                 >
@@ -450,7 +450,7 @@ export function ScoringFormulaModal({
                       value={formula}
                       onChange={(e) => setFormula(e.target.value)}
                       placeholder="例如：raw / max * 100"
-                      className="w-full rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 font-mono text-xs font-bold text-[#1C1917] outline-none focus:border-[#1C1917]"
+                      className="w-full rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 font-mono text-xs font-bold text-[#1C1917] outline-none focus:border-[#666B70]"
                     />
                   </div>
 
@@ -503,7 +503,7 @@ export function ScoringFormulaModal({
                         onClick={() => setRounding(r.id)}
                         className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
                           rounding === r.id
-                            ? 'bg-[#1C1917] text-white'
+                            ? 'bg-[#666B70] text-white'
                             : 'border border-[#E7DFD1] bg-[#FAF6EE] text-[#57534E]'
                         }`}
                       >
@@ -540,7 +540,7 @@ export function ScoringFormulaModal({
                     onClick={() => setRubricUseWeights(false)}
                     className={`rounded-lg px-2.5 py-1 transition ${
                       !rubricUseWeights
-                        ? 'bg-[#1C1917] text-white'
+                        ? 'bg-[#666B70] text-white'
                         : 'border border-[#E7DFD1] bg-white text-[#57534E]'
                     }`}
                   >
@@ -551,7 +551,7 @@ export function ScoringFormulaModal({
                     onClick={() => setRubricUseWeights(true)}
                     className={`rounded-lg px-2.5 py-1 transition ${
                       rubricUseWeights
-                        ? 'bg-[#1C1917] text-white'
+                        ? 'bg-[#666B70] text-white'
                         : 'border border-[#E7DFD1] bg-white text-[#57534E]'
                     }`}
                   >
@@ -563,7 +563,7 @@ export function ScoringFormulaModal({
               {rubricUseWeights && (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7DFD1] bg-[#FAF6EE]/70 px-3.5 py-2 text-xs font-bold text-[#44403C]">
                   <span>
-                    總比重合計：<span className="font-black text-[#1E3A5F]">{totalRubricWeight}%</span>
+                    總比重合計：<span className="font-black text-[#383B38]">{totalRubricWeight}%</span>
                     （系統會自動依各項比重折算至目標滿分）
                   </span>
                   <div className="flex items-center gap-1.5">
@@ -603,7 +603,7 @@ export function ScoringFormulaModal({
                               ),
                             )
                           }
-                          className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] bg-white px-2.5 py-1 text-xs font-bold text-[#1C1917] outline-none focus:border-[#1C1917]"
+                          className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] bg-white px-2.5 py-1 text-xs font-bold text-[#1C1917] outline-none focus:border-[#666B70]"
                         />
 
                         <div className="flex items-center gap-1 text-[11px] font-bold text-[#57534E]">
@@ -630,7 +630,7 @@ export function ScoringFormulaModal({
                         </div>
 
                         {rubricUseWeights && !item.isDeduction && (
-                          <div className="flex items-center gap-1 text-[11px] font-bold text-[#1E3A5F]">
+                          <div className="flex items-center gap-1 text-[11px] font-bold text-[#383B38]">
                             <span>比重</span>
                             <input
                               type="number"
@@ -646,7 +646,7 @@ export function ScoringFormulaModal({
                                   ),
                                 )
                               }
-                              className="w-12 rounded-lg border border-[#1E3A5F]/30 bg-white px-1.5 py-1 text-center font-mono text-xs font-extrabold outline-none"
+                              className="w-12 rounded-lg border border-[#383B38]/30 bg-white px-1.5 py-1 text-center font-mono text-xs font-extrabold outline-none"
                             />
                             <span>%</span>
                           </div>
@@ -673,7 +673,7 @@ export function ScoringFormulaModal({
                             }
                             className={`w-14 rounded-lg border bg-white px-1.5 py-1 text-center font-mono text-xs font-black outline-none ${
                               item.isDeduction
-                                ? 'border-rose-300 text-[#D9381E]'
+                                ? 'border-rose-300 text-[#B55647]'
                                 : 'border-[#2D6A4F]/40 text-[#2D6A4F]'
                             }`}
                           />
@@ -685,7 +685,7 @@ export function ScoringFormulaModal({
                             setRubricItems((prev) => prev.filter((it) => it.id !== item.id))
                           }
                           title="刪除此分項"
-                          className="rounded-lg p-1 text-[#8C7A6B] hover:bg-rose-100 hover:text-[#D9381E]"
+                          className="rounded-lg p-1 text-[#8C7A6B] hover:bg-rose-100 hover:text-[#B55647]"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -703,7 +703,7 @@ export function ScoringFormulaModal({
                             [item.id]: Number(e.target.value),
                           }))
                         }
-                        className={`mt-2 w-full ${item.isDeduction ? 'accent-[#D9381E]' : 'accent-[#1C1917]'}`}
+                        className={`mt-2 w-full ${item.isDeduction ? 'accent-[#B55647]' : 'accent-[#1C1917]'}`}
                       />
                     </div>
                   );
@@ -715,7 +715,7 @@ export function ScoringFormulaModal({
                 <button
                   type="button"
                   onClick={() => handleAddRubricItem(false)}
-                  className="inline-flex items-center gap-1 rounded-xl border border-dashed border-[#1C1917]/40 bg-white px-3 py-1.5 text-xs font-bold text-[#1C1917] hover:bg-[#FAF6EE]"
+                  className="inline-flex items-center gap-1 rounded-xl border border-dashed border-[#666B70]/40 bg-white px-3 py-1.5 text-xs font-bold text-[#1C1917] hover:bg-[#FAF6EE]"
                 >
                   <Plus className="h-3.5 w-3.5" />
                   新增評分分項
@@ -764,10 +764,10 @@ export function ScoringFormulaModal({
                 onSaveConfig(buildCurrentConfig());
                 onClose();
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-[#292524] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#666B70] px-5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-[#555A5F] disabled:opacity-50"
             >
               <Check className="h-3.5 w-3.5" />
-              儲存全卷計分規則
+              儲存計分規則並套用至全班
             </button>
           ) : contextMode === 'prep' || !onApplyRubricScore ? (
             <button
@@ -777,7 +777,7 @@ export function ScoringFormulaModal({
                 onSaveConfig(buildCurrentConfig());
                 onClose();
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-[#292524] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#666B70] px-5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-[#555A5F] disabled:opacity-50"
             >
               <Check className="h-3.5 w-3.5" />
               儲存分項給分模板（套用全班）
@@ -787,7 +787,7 @@ export function ScoringFormulaModal({
               type="button"
               disabled={rubricItems.length === 0}
               onClick={handleApplyRubric}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-[#292524] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#666B70] px-5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-[#555A5F] disabled:opacity-50"
             >
               <Check className="h-3.5 w-3.5" />
               套用 {rubricEval.total} 分至 {studentLabel}

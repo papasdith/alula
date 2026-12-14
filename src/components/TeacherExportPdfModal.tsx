@@ -64,7 +64,7 @@ export function TeacherExportPdfModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/45 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#666B70]/45 p-4 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
@@ -110,7 +110,7 @@ export function TeacherExportPdfModal({
                     onClick={() => setScope(item.id)}
                     className={`rounded-2xl border px-2.5 py-2 text-left transition ${
                       active
-                        ? 'border-[#1C1917] bg-[#FAF6EE] text-[#1C1917] ring-1 ring-[#1C1917]'
+                        ? 'border-[#666B70] bg-[#FAF6EE] text-[#1C1917] ring-1 ring-[#1C1917]'
                         : 'border-[#E7DFD1] bg-white text-[#57534E] hover:bg-[#FAF6EE]/60'
                     }`}
                   >
@@ -197,7 +197,7 @@ export function TeacherExportPdfModal({
             type="button"
             disabled={Boolean(progress)}
             onClick={() => void handleExport()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#292524] disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#666B70] px-5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#555A5F] disabled:opacity-60"
           >
             {progress ? (
               <>

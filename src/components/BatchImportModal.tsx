@@ -183,7 +183,7 @@ export function BatchImportModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/50 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#666B70]/50 p-4 backdrop-blur-xs"
       onClick={() => {
         if (!isBusy) onClose();
       }}
@@ -195,7 +195,7 @@ export function BatchImportModal({
         {/* 頂部 */}
         <div className="flex items-center justify-between border-b border-[#EFE8DB] bg-[#FAF6EE] px-6 py-4">
           <div className="flex items-center gap-2.5">
-            <FileStack className="h-5 w-5 text-[#1E3A5F]" />
+            <FileStack className="h-5 w-5 text-[#383B38]" />
             <div>
               <h2 className="text-base font-extrabold text-[#1C1917]">
                 批次匯入已做完答卷（模式 B）
@@ -229,7 +229,7 @@ export function BatchImportModal({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="例如：中五上考卷一（已掃描卷）"
-                  className="w-full rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 text-xs font-medium outline-none focus:border-[#1E3A5F]"
+                  className="w-full rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 text-xs font-medium outline-none focus:border-[#383B38]"
                 />
               </div>
 
@@ -244,7 +244,7 @@ export function BatchImportModal({
                     disabled={isBusy}
                     value={workCode}
                     onChange={(e) => setWorkCode(e.target.value.toUpperCase())}
-                    className="min-w-0 flex-1 rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 font-mono text-xs font-bold uppercase outline-none focus:border-[#1E3A5F]"
+                    className="min-w-0 flex-1 rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 font-mono text-xs font-bold uppercase outline-none focus:border-[#383B38]"
                   />
                   <button
                     type="button"
@@ -264,7 +264,7 @@ export function BatchImportModal({
                   disabled={isBusy}
                   value={selectedRoster}
                   onChange={(e) => setSelectedRoster(e.target.value)}
-                  className="w-full rounded-xl border border-[#DDD3C3] bg-white px-2.5 py-2 text-xs font-semibold outline-none focus:border-[#1E3A5F]"
+                  className="w-full rounded-xl border border-[#DDD3C3] bg-white px-2.5 py-2 text-xs font-semibold outline-none focus:border-[#383B38]"
                 >
                   <option value="">未分類</option>
                   {rosters.map((r) => (
@@ -313,7 +313,7 @@ export function BatchImportModal({
                 type="button"
                 disabled={isBusy}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#1E3A5F] px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#162C49] disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#666B70] px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#555A5F] disabled:opacity-50"
               >
                 <Upload className="h-4 w-4" />
                 {items.length === 0
@@ -355,7 +355,7 @@ export function BatchImportModal({
                           itemStatus === 'done'
                             ? 'border-emerald-200 bg-emerald-50/50'
                             : itemStatus === 'uploading'
-                              ? 'border-[#1E3A5F]/40 bg-sky-50/50'
+                              ? 'border-[#383B38]/40 bg-sky-50/50'
                               : itemStatus === 'error'
                                 ? 'border-rose-200 bg-rose-50/50'
                                 : isBase
@@ -386,7 +386,7 @@ export function BatchImportModal({
                           value={item.studentNo}
                           onChange={(e) => handleUpdateItem(item.id, { studentNo: e.target.value })}
                           placeholder="學號"
-                          className="w-14 rounded-lg border border-[#DDD3C3] bg-white px-2 py-1 text-center font-mono text-xs font-bold outline-none focus:border-[#1E3A5F]"
+                          className="w-14 rounded-lg border border-[#DDD3C3] bg-white px-2 py-1 text-center font-mono text-xs font-bold outline-none focus:border-[#383B38]"
                         />
 
                         <input
@@ -397,7 +397,7 @@ export function BatchImportModal({
                             handleUpdateItem(item.id, { displayName: e.target.value })
                           }
                           placeholder="學生姓名"
-                          className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] bg-white px-2.5 py-1 text-xs font-bold text-[#1C1917] outline-none focus:border-[#1E3A5F]"
+                          className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] bg-white px-2.5 py-1 text-xs font-bold text-[#1C1917] outline-none focus:border-[#383B38]"
                         />
 
                         <span className="hidden max-w-36 truncate text-[10px] text-[#8C7A6B] sm:inline">
@@ -411,7 +411,7 @@ export function BatchImportModal({
                           </span>
                         )}
                         {itemStatus === 'uploading' && (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold text-[#1E3A5F]">
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-extrabold text-[#383B38]">
                             <Loader2 className="h-3 w-3 animate-spin" />
                             上載中
                           </span>
@@ -427,7 +427,7 @@ export function BatchImportModal({
                           disabled={isBusy}
                           onClick={() => handleRemoveItem(item.id)}
                           title="移除此檔案"
-                          className="rounded-lg p-1 text-[#8C7A6B] hover:bg-rose-50 hover:text-[#D9381E] disabled:opacity-40"
+                          className="rounded-lg p-1 text-[#8C7A6B] hover:bg-rose-50 hover:text-[#B55647] disabled:opacity-40"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -450,11 +450,11 @@ export function BatchImportModal({
                       ? ` · 正在處理：${progress.activeLabels.slice(0, 2).join('、')}${progress.activeLabels.length > 2 ? '…' : ''}`
                       : ` · ${progress.detail}`}
                   </span>
-                  <span className="ml-2 shrink-0 tabular-nums text-[#1E3A5F]">{progressPct}%</span>
+                  <span className="ml-2 shrink-0 tabular-nums text-[#383B38]">{progressPct}%</span>
                 </div>
                 <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#E7DFD1]">
                   <div
-                    className="h-full rounded-full bg-[#1E3A5F] transition-all duration-200"
+                    className="h-full rounded-full bg-[#666B70] transition-all duration-200"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
@@ -485,7 +485,7 @@ export function BatchImportModal({
               <button
                 type="submit"
                 disabled={isBusy || items.length === 0}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E3A5F] px-5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#162C49] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#666B70] px-5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#555A5F] disabled:opacity-50"
               >
                 {isBusy ? (
                   <>

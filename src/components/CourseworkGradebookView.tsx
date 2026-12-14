@@ -176,7 +176,7 @@ export function CourseworkGradebookView({
               title="匯出查簿用唯讀連結清單（PDF，含可點擊超連結）"
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7DFD1] bg-white px-3 py-2 text-xs font-bold text-[#1C1917] transition hover:bg-[#FAF6EE] disabled:opacity-40"
             >
-              <FileText className="h-3.5 w-3.5 text-[#D9381E]" />
+              <FileText className="h-3.5 w-3.5 text-[#B55647]" />
               查簿 PDF
             </button>
           )}
@@ -188,7 +188,7 @@ export function CourseworkGradebookView({
               title="匯出查簿用唯讀連結清單（Word .docx，含可點擊超連結）"
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7DFD1] bg-white px-3 py-2 text-xs font-bold text-[#1C1917] transition hover:bg-[#FAF6EE] disabled:opacity-40"
             >
-              <FileText className="h-3.5 w-3.5 text-[#1E3A5F]" />
+              <FileText className="h-3.5 w-3.5 text-[#383B38]" />
               查簿 Word
             </button>
           )}
@@ -237,7 +237,7 @@ export function CourseworkGradebookView({
                   key={b.lesson.id}
                   className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-bold transition ${
                     checked
-                      ? 'border-[#1C1917]/30 bg-white text-[#1C1917] shadow-2xs'
+                      ? 'border-[#666B70]/30 bg-white text-[#1C1917] shadow-2xs'
                       : 'border-[#E7DFD1] bg-transparent text-[#8C7A6B] opacity-70 hover:bg-white/60'
                   }`}
                 >

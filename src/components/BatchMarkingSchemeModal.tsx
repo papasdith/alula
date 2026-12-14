@@ -57,7 +57,7 @@ export function BatchMarkingSchemeModal({
           <div className="flex items-center gap-2.5">
             <Sparkles className="h-5 w-5 text-[#9A5B13]" />
             <div>
-              <h2 className="text-base font-bold text-[#1E3A5F]">
+              <h2 className="text-base font-bold text-[#383B38]">
                 批次貼上 Marking Scheme（JSON 自動配對）
               </h2>
               <p className="text-xs text-slate-500">
@@ -93,11 +93,11 @@ export function BatchMarkingSchemeModal({
             value={rawJson}
             onChange={(e) => setRawJson(e.target.value)}
             placeholder={SAMPLE_JSON}
-            className="w-full rounded-2xl border border-slate-300 bg-[#F2F2F7]/60 p-3.5 font-mono text-xs leading-relaxed text-[#1C2430] outline-none transition focus:border-[#1E3A5F] focus:bg-white"
+            className="w-full rounded-2xl border border-slate-300 bg-[#F2F2F7]/60 p-3.5 font-mono text-xs leading-relaxed text-[#1C2430] outline-none transition focus:border-[#383B38] focus:bg-white"
           />
 
           {parsed && !parsed.ok && (
-            <div className="flex items-center gap-2 rounded-2xl border border-[#F5B5A9] bg-[#FDECE9] px-4 py-3 text-xs font-medium text-[#B82D16]">
+            <div className="flex items-center gap-2 rounded-2xl border border-[#F5B5A9] bg-[#FDECE9] px-4 py-3 text-xs font-medium text-[#9E473A]">
               <AlertTriangle className="h-4 w-4 shrink-0" />
               <span>{parsed.error}</span>
             </div>
@@ -132,7 +132,7 @@ export function BatchMarkingSchemeModal({
             type="button"
             disabled={applying || !preview || preview.matched.length === 0}
             onClick={handleApply}
-            className="rounded-xl bg-[#1E3A5F] px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#162C49] disabled:opacity-40"
+            className="rounded-xl bg-[#666B70] px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#555A5F] disabled:opacity-40"
           >
             {applying ? '套用中...' : `確認套用（${preview?.matched.length ?? 0} 題）`}
           </button>

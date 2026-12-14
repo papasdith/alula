@@ -444,7 +444,7 @@ export function RichSchemeEditor({
       className={
         isFullscreen
           ? 'fixed inset-0 z-[70] flex flex-col bg-[#F2F2F7] p-3 sm:p-6'
-          : 'overflow-visible rounded-xl border border-slate-300 bg-white focus-within:border-[#1E3A5F]'
+          : 'overflow-visible rounded-xl border border-slate-300 bg-white focus-within:border-[#383B38]'
       }
     >
       <div
@@ -456,13 +456,13 @@ export function RichSchemeEditor({
       >
         {isFullscreen && (
           <div className="flex items-center justify-between border-b border-slate-100 bg-[#FCF9F1] px-5 py-3">
-            <span className="text-sm font-extrabold text-[#1E3A5F]">
+            <span className="text-sm font-extrabold text-[#383B38]">
               {label ? `全螢幕編輯：${label}` : '全螢幕評分準則編輯器'}
             </span>
             <button
               type="button"
               onClick={() => setIsFullscreen(false)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E3A5F] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#162C49]"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#666B70] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#555A5F]"
             >
               <Minimize2 className="h-3.5 w-3.5" />
               完成並退出全螢幕
@@ -478,7 +478,7 @@ export function RichSchemeEditor({
             onMouseDown={(e) => e.preventDefault()}
             onClick={handleUndo}
             title="復原（Cmd/Ctrl+Z）"
-            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-[#E8EEF5] hover:text-[#1E3A5F] disabled:opacity-30"
+            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-[#F2F3F0] hover:text-[#383B38] disabled:opacity-30"
           >
             <Undo2 className="h-3.5 w-3.5" />
           </button>
@@ -488,7 +488,7 @@ export function RichSchemeEditor({
             onMouseDown={(e) => e.preventDefault()}
             onClick={handleRedo}
             title="重做（Cmd/Ctrl+Shift+Z）"
-            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-[#E8EEF5] hover:text-[#1E3A5F] disabled:opacity-30"
+            className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-700 hover:bg-[#F2F3F0] hover:text-[#383B38] disabled:opacity-30"
           >
             <Redo2 className="h-3.5 w-3.5" />
           </button>
@@ -500,7 +500,7 @@ export function RichSchemeEditor({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => exec('insertUnorderedList')}
             title="點列清單"
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-700 hover:bg-[#E8EEF5] hover:text-[#1E3A5F]"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-700 hover:bg-[#F2F3F0] hover:text-[#383B38]"
           >
             <List className="h-3.5 w-3.5" />
             清單
@@ -516,8 +516,8 @@ export function RichSchemeEditor({
               title="點選格仔插入任意大小表格"
               className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 transition ${
                 tablePickerOpen
-                  ? 'border-[#1E3A5F] bg-[#E8EEF5] text-[#1E3A5F]'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-[#E8EEF5] hover:text-[#1E3A5F]'
+                  ? 'border-[#383B38] bg-[#F2F3F0] text-[#383B38]'
+                  : 'border-slate-200 bg-white text-slate-700 hover:bg-[#F2F3F0] hover:text-[#383B38]'
               }`}
             >
               <Table2 className="h-3.5 w-3.5" />
@@ -537,7 +537,7 @@ export function RichSchemeEditor({
                   一鍵插入 DSE 給分表（2欄）
                 </button>
                 <div className="border-t border-slate-100 pt-2">
-                  <p className="mb-1.5 text-center text-[11px] font-bold text-[#1E3A5F]">
+                  <p className="mb-1.5 text-center text-[11px] font-bold text-[#383B38]">
                     自訂格仔：{hoverGrid.rows} 行 × {hoverGrid.cols} 欄
                   </p>
                   <div className="grid grid-cols-6 gap-1">
@@ -553,7 +553,7 @@ export function RichSchemeEditor({
                           onClick={() => insertTableWithSize(r, c)}
                           className={`h-5 w-full rounded border transition ${
                             active
-                              ? 'border-[#1E3A5F] bg-[#DCE6F2]'
+                              ? 'border-[#383B38] bg-[#E8EAE5]'
                               : 'border-slate-200 bg-[#F8F9FB] hover:border-slate-300'
                           }`}
                         />
@@ -572,15 +572,15 @@ export function RichSchemeEditor({
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => exec('bold')}
             title="粗體"
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-700 hover:bg-[#E8EEF5] hover:text-[#1E3A5F]"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-700 hover:bg-[#F2F3F0] hover:text-[#383B38]"
           >
             <Bold className="h-3.5 w-3.5" />
             粗體
           </button>
           {(
             [
-              { color: '#D9381E', label: '紅' },
-              { color: '#1E3A5F', label: '藍' },
+              { color: '#B55647', label: '紅' },
+              { color: '#383B38', label: '藍' },
               { color: '#2D6A4F', label: '綠' },
               { color: '#1C2430', label: '黑' },
             ] as const
@@ -614,7 +614,7 @@ export function RichSchemeEditor({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => setIsFullscreen(true)}
               title="放大至全螢幕大視窗編輯（好改好多）"
-              className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#E8EEF5] px-2.5 py-1 text-[#1E3A5F] hover:bg-[#DCE6F2]"
+              className="ml-auto inline-flex items-center gap-1 rounded-lg bg-[#F2F3F0] px-2.5 py-1 text-[#383B38] hover:bg-[#E8EAE5]"
             >
               <Maximize2 className="h-3 w-3" />
               放大編輯
@@ -625,7 +625,7 @@ export function RichSchemeEditor({
         {/* 光標位於表格內時出現的 Word 級表格操作列（精準於光標所在列／欄插入或刪除） */}
         {inTable && (
           <div className="flex flex-wrap items-center gap-1 border-b border-[#E5DEC9] bg-[#FCF9F1] px-2.5 py-1.5 text-[11px] font-bold text-[#9A5B13]">
-            <span className="mr-1 text-[10px] font-extrabold text-[#1E3A5F]">表格操作：</span>
+            <span className="mr-1 text-[10px] font-extrabold text-[#383B38]">表格操作：</span>
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
@@ -663,7 +663,7 @@ export function RichSchemeEditor({
               type="button"
               onMouseDown={(e) => e.preventDefault()}
               onClick={deleteCurrentRow}
-              className="inline-flex items-center gap-0.5 rounded-md border border-[#F5B5A9] bg-white px-2 py-0.5 text-[#D9381E] hover:bg-[#FDECE9]"
+              className="inline-flex items-center gap-0.5 rounded-md border border-[#F5B5A9] bg-white px-2 py-0.5 text-[#B55647] hover:bg-[#FDECE9]"
             >
               <Trash2 className="h-3 w-3" />
               刪此列
@@ -672,7 +672,7 @@ export function RichSchemeEditor({
               type="button"
               onMouseDown={(e) => e.preventDefault()}
               onClick={deleteCurrentColumn}
-              className="inline-flex items-center gap-0.5 rounded-md border border-[#F5B5A9] bg-white px-2 py-0.5 text-[#D9381E] hover:bg-[#FDECE9]"
+              className="inline-flex items-center gap-0.5 rounded-md border border-[#F5B5A9] bg-white px-2 py-0.5 text-[#B55647] hover:bg-[#FDECE9]"
             >
               <Trash2 className="h-3 w-3" />
               刪此欄
@@ -681,7 +681,7 @@ export function RichSchemeEditor({
               type="button"
               onMouseDown={(e) => e.preventDefault()}
               onClick={deleteWholeTable}
-              className="inline-flex items-center gap-0.5 rounded-md border border-[#F5B5A9] bg-[#FDECE9] px-2 py-0.5 text-[#B82D16] hover:bg-[#FADBD5]"
+              className="inline-flex items-center gap-0.5 rounded-md border border-[#F5B5A9] bg-[#FDECE9] px-2 py-0.5 text-[#9E473A] hover:bg-[#FADBD5]"
             >
               <Trash2 className="h-3 w-3" />
               刪表格

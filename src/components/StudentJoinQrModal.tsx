@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Check, Copy, Download, ExternalLink, QrCode, X } from 'lucide-react';
+import { Check, Copy, Download, QrCode, X } from 'lucide-react';
 import { encodeQrDataUrl } from '@/core';
 
 const PROD_ORIGIN = 'https://alula-hk.vercel.app';
@@ -32,18 +32,16 @@ export function StudentJoinQrModal({
     return h === 'localhost' || h === '127.0.0.1';
   }, []);
 
-  // iOS 相機對無網域後綴的 localhost 連結往往毫無反應，故於本機 localhost 開啟時預設改用正式網址產生 QR
-  const [useProdOrigin, setUseProdOrigin] = useState(isLocalhost);
-
+  // iOS 相機對無網域後綴的 localhost 連結無反應，於本機開啟時自動以正式網址產生 QR
   const joinUrl = useMemo(() => {
     const origin =
-      useProdOrigin
+      isLocalhost
         ? PROD_ORIGIN
         : typeof window !== 'undefined'
           ? window.location.origin
           : PROD_ORIGIN;
     return `${origin}/l/${encodeURIComponent(workCode)}`;
-  }, [workCode, useProdOrigin]);
+  }, [workCode, isLocalhost]);
 
   useEffect(() => {
     let active = true;
@@ -92,7 +90,7 @@ export function StudentJoinQrModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/55 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#666B70]/55 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
@@ -115,12 +113,12 @@ export function StudentJoinQrModal({
 
         <div className="flex flex-col items-center px-6 py-6 text-center">
           <p className="mb-1 text-sm font-bold text-[#1C2430]">{lessonTitle}</p>
-          <div className="mb-4 inline-flex items-center gap-2 rounded-2xl bg-[#E8EEF5] px-4 py-1.5 font-mono text-xl font-black tracking-widest text-[#1E3A5F]">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-2xl bg-[#F2F3F0] px-4 py-1.5 font-mono text-xl font-black tracking-widest text-[#383B38]">
             {workCode}
           </div>
 
           {qrDataUrl ? (
-            <div className="mb-4 rounded-3xl border-2 border-[#E8EEF5] bg-white p-3 shadow-inner">
+            <div className="mb-4 rounded-3xl border-2 border-[#F2F3F0] bg-white p-3 shadow-inner">
               <img
                 src={qrDataUrl}
                 alt={`功課 ${workCode} 學生入座 QR Code`}
@@ -132,35 +130,15 @@ export function StudentJoinQrModal({
             <p className="mb-4 text-xs text-rose-600">未能產生 QR Code，請直接使用下方連結。</p>
           )}
 
-          <p className="mb-3 w-full truncate rounded-xl border border-[#E7DFD1] bg-[#FAF6EE] px-3 py-2 font-mono text-[11px] text-[#57534E]">
+          <p className="mb-4 w-full truncate rounded-xl border border-[#E6E5DF] bg-[#F8F9F7] px-3 py-2 font-mono text-[11px] text-[#4A4D4A]">
             {joinUrl}
           </p>
-
-          {isLocalhost && (
-            <div className="mb-3.5 flex w-full flex-col gap-2 rounded-2xl border border-amber-200 bg-amber-50/90 px-3 py-2.5 text-left text-[11px] text-amber-900">
-              <div className="flex items-start gap-1.5 font-bold">
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" />
-                <span>
-                  {useProdOrigin
-                    ? '已切換為 Vercel 正式網址，手機／iPad 掃碼會直接連上正式版！'
-                    : '目前開喺本機 localhost，手機／iPad 掃碼係連唔到電腦嘅。'}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setUseProdOrigin((v) => !v)}
-                className="self-start rounded-lg bg-amber-900 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-800"
-              >
-                {useProdOrigin ? '切回本機網址' : '一鍵改用正式網址 (alula-hk.vercel.app)'}
-              </button>
-            </div>
-          )}
 
           <div className="flex w-full gap-2">
             <button
               type="button"
               onClick={() => void handleCopy()}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-2xl bg-[#1C1917] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#292524]"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[8px] bg-[#5F87A8] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#4F7595]"
             >
               {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
               {copied ? '已複製連結' : '複製入座連結'}
@@ -169,21 +147,12 @@ export function StudentJoinQrModal({
               type="button"
               onClick={handleDownloadPng}
               disabled={!qrDataUrl}
-              className="inline-flex items-center justify-center gap-1.5 rounded-2xl border border-[#E7DFD1] bg-white px-4 py-2.5 text-xs font-bold text-[#1C1917] transition hover:bg-[#FAF6EE] disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 rounded-[8px] border border-[#DCDCD5] bg-white px-4 py-2.5 text-xs font-bold text-[#272A27] transition hover:bg-[#F7F7F4] disabled:opacity-40"
             >
               <Download className="h-4 w-4" />
               下載 PNG
             </button>
           </div>
-          <a
-            href={joinUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-2.5 inline-flex w-full items-center justify-center gap-1.5 rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE] px-4 py-2 text-xs font-bold text-[#9A5B3E] transition hover:bg-[#EFE8DB]"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            新分頁開啟學生作答頁（本機試用）
-          </a>
         </div>
       </div>
     </div>

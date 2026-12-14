@@ -158,7 +158,7 @@ export function MarkingSchemeCard({
           type="button"
           onClick={onToggleMinimized}
           title="展開評分參考面板"
-          className="flex items-center gap-1.5 text-xs font-extrabold text-[#1E3A5F] hover:text-[#D9381E]"
+          className="flex items-center gap-1.5 text-xs font-extrabold text-[#383B38] hover:text-[#B55647]"
         >
           <ClipboardList className="h-3.5 w-3.5 text-[#9A5B13]" />
           <span>{zone.label} 評分</span>
@@ -167,7 +167,7 @@ export function MarkingSchemeCard({
               {currentScore}/{zone.maxScore}
             </span>
           )}
-          <span className="rounded-full bg-[#E8EEF5] px-2 py-0.5 text-[10px] font-bold text-[#1E3A5F]">
+          <span className="rounded-full bg-[#F2F3F0] px-2 py-0.5 text-[10px] font-bold text-[#383B38]">
             展開
           </span>
         </button>
@@ -207,7 +207,7 @@ export function MarkingSchemeCard({
         <div className="flex items-center justify-between gap-1.5">
           <div className="flex min-w-0 items-center gap-1.5">
             <ClipboardList className="h-4 w-4 shrink-0 text-[#9A5B13]" />
-            <span className="truncate text-sm font-extrabold text-[#1E3A5F]">
+            <span className="truncate text-sm font-extrabold text-[#383B38]">
               {zone.label} 評分
             </span>
             <span className="shrink-0 rounded-lg bg-[#FEF6E7] px-1.5 py-0.5 text-[11px] font-bold text-[#9A5B13] ring-1 ring-[#F3D299]">
@@ -220,7 +220,7 @@ export function MarkingSchemeCard({
                 type="button"
                 onClick={onToggleDockSide}
                 title={dockSide === 'right' ? '移至畫面左側' : '移至畫面右側'}
-                className="inline-flex items-center gap-0.5 rounded-lg border border-[#E5DEC9] bg-white px-1.5 py-1 text-[11px] font-bold text-[#1E3A5F] hover:bg-[#E8EEF5]"
+                className="inline-flex items-center gap-0.5 rounded-lg border border-[#E5DEC9] bg-white px-1.5 py-1 text-[11px] font-bold text-[#383B38] hover:bg-[#F2F3F0]"
               >
                 <ArrowLeftRight className="h-3 w-3" />
                 {dockSide === 'right' ? '移左' : '移右'}
@@ -231,7 +231,7 @@ export function MarkingSchemeCard({
                 type="button"
                 onClick={onToggleMinimized}
                 title="縮小（不關閉，隨時再展開）"
-                className="rounded-lg p-1 text-slate-500 hover:bg-slate-200/70 hover:text-[#1E3A5F]"
+                className="rounded-lg p-1 text-slate-500 hover:bg-slate-200/70 hover:text-[#383B38]"
               >
                 <Minus className="h-4 w-4" />
               </button>
@@ -258,7 +258,7 @@ export function MarkingSchemeCard({
                     if (isSplit) onToggleLayoutMode();
                   }}
                   className={`flex-1 rounded-lg px-2 py-1 text-center transition ${
-                    !isSplit ? 'bg-[#1E3A5F] text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-100'
+                    !isSplit ? 'bg-[#666B70] text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-100'
                   }`}
                 >
                   浮動視窗
@@ -269,7 +269,7 @@ export function MarkingSchemeCard({
                     if (!isSplit) onToggleLayoutMode();
                   }}
                   className={`inline-flex flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1 transition ${
-                    isSplit ? 'bg-[#1E3A5F] text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-100'
+                    isSplit ? 'bg-[#666B70] text-white shadow-2xs' : 'text-slate-600 hover:bg-slate-100'
                   }`}
                 >
                   <Columns2 className="h-3 w-3" />
@@ -293,7 +293,7 @@ export function MarkingSchemeCard({
                 type="button"
                 onClick={onEditScheme}
                 title="跳轉至備課頁框選模式編輯此題位置、滿分與評分準則"
-                className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg px-2 py-1 text-[#1E3A5F] transition hover:bg-[#E8EEF5]"
+                className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg px-2 py-1 text-[#383B38] transition hover:bg-[#F2F3F0]"
               >
                 <Pencil className="h-3 w-3" />
                 編輯
@@ -314,8 +314,8 @@ export function MarkingSchemeCard({
                   onClick={() => onSelectZone(z.id)}
                   className={`rounded-lg px-2 py-0.5 text-[11px] font-bold transition ${
                     active
-                      ? 'bg-[#D9381E] text-white shadow-2xs'
-                      : 'bg-white/90 text-slate-600 ring-1 ring-[#E5DEC9] hover:bg-[#E8EEF5] hover:text-[#1E3A5F]'
+                      ? 'bg-[#B55647] text-white shadow-2xs'
+                      : 'bg-white/90 text-slate-600 ring-1 ring-[#E5DEC9] hover:bg-[#F2F3F0] hover:text-[#383B38]'
                   }`}
                 >
                   {z.label}
@@ -333,7 +333,7 @@ export function MarkingSchemeCard({
                 type="button"
                 onClick={() => setTab('scheme')}
                 className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
-                  tab === 'scheme' ? 'bg-[#1E3A5F] text-white' : 'text-slate-600 hover:text-[#1E3A5F]'
+                  tab === 'scheme' ? 'bg-[#666B70] text-white' : 'text-slate-600 hover:text-[#383B38]'
                 }`}
               >
                 <ClipboardList className="h-3 w-3" />
@@ -358,7 +358,7 @@ export function MarkingSchemeCard({
           )}
 
           {gradingMode && activeStudentLabel && (
-            <span className="truncate rounded-lg bg-[#E8EEF5] px-2 py-1 text-[11px] font-extrabold text-[#1E3A5F]">
+            <span className="truncate rounded-lg bg-[#F2F3F0] px-2 py-1 text-[11px] font-extrabold text-[#383B38]">
               正批改：{activeStudentLabel}
             </span>
           )}
@@ -390,8 +390,8 @@ export function MarkingSchemeCard({
           <div className="space-y-2.5 rounded-2xl border border-slate-200/90 bg-[#F8F9FB] p-3">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#1E3A5F]">
-                  <MessageSquarePlus className="h-3.5 w-3.5 text-[#D9381E]" />
+                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#383B38]">
+                  <MessageSquarePlus className="h-3.5 w-3.5 text-[#B55647]" />
                   💬 評語／文字貼紙（一撳貼於 {zone.label} 右下角）
                 </span>
                 <p className="text-[10px] text-slate-400">
@@ -404,8 +404,8 @@ export function MarkingSchemeCard({
                   onClick={() => setShowOneOffBox((v) => !v)}
                   className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold transition ${
                     showOneOffBox
-                      ? 'border-[#D9381E] bg-[#D9381E] text-white'
-                      : 'border-[#1E3A5F]/25 bg-white text-[#1E3A5F] hover:bg-[#E8EEF5]'
+                      ? 'border-[#B55647] bg-[#B55647] text-white'
+                      : 'border-[#383B38]/25 bg-white text-[#383B38] hover:bg-[#F2F3F0]'
                   }`}
                 >
                   <PenLine className="h-3 w-3" />
@@ -417,7 +417,7 @@ export function MarkingSchemeCard({
             {/* 專屬評語 Toggle TextBox（只給目前學生，不存入全班共用庫） */}
             {showOneOffBox && onInsertOneOffCommentAtZone && (
               <div className="space-y-1.5 rounded-xl border border-[#F5B5A9] bg-[#FFFDF9] p-2.5">
-                <div className="flex items-center justify-between text-[10px] font-bold text-[#D9381E]">
+                <div className="flex items-center justify-between text-[10px] font-bold text-[#B55647]">
                   <span>✍️ 寫給「{activeStudentLabel ?? '此學生'}」的專屬評語（不存入共用庫）</span>
                 </div>
                 <textarea
@@ -432,7 +432,7 @@ export function MarkingSchemeCard({
                     }
                   }}
                   placeholder={`輸入專屬評語後按貼上，即出現於 ${zone.label} 右下角...`}
-                  className="w-full resize-none rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-[#1C2430] outline-none focus:border-[#D9381E]"
+                  className="w-full resize-none rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-[#1C2430] outline-none focus:border-[#B55647]"
                 />
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] text-slate-400">Cmd/Ctrl + Enter 快速貼上</span>
@@ -440,7 +440,7 @@ export function MarkingSchemeCard({
                     type="button"
                     disabled={!oneOffDraft.trim()}
                     onClick={handleSubmitOneOff}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#D9381E] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#B82D16] disabled:opacity-40"
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#B55647] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#9E473A] disabled:opacity-40"
                   >
                     <Send className="h-3 w-3" />
                     貼於 {zone.label} 右下角
@@ -458,7 +458,7 @@ export function MarkingSchemeCard({
                 {customComments.map((c) => (
                   <div
                     key={c.id}
-                    className="inline-flex items-center gap-1 rounded-full border border-[#1E3A5F]/25 bg-white px-2.5 py-1 text-xs font-bold text-[#1E3A5F] transition hover:border-[#D9381E] hover:bg-[#FDECE9]/40"
+                    className="inline-flex items-center gap-1 rounded-full border border-[#383B38]/25 bg-white px-2.5 py-1 text-xs font-bold text-[#383B38] transition hover:border-[#B55647] hover:bg-[#FDECE9]/40"
                   >
                     <button
                       type="button"
@@ -473,7 +473,7 @@ export function MarkingSchemeCard({
                         type="button"
                         onClick={() => void onRemoveCustomComment(c.id)}
                         title="從全班評語庫移除"
-                        className="rounded-full p-0.5 text-slate-400 hover:text-[#D9381E]"
+                        className="rounded-full p-0.5 text-slate-400 hover:text-[#B55647]"
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>
@@ -489,12 +489,12 @@ export function MarkingSchemeCard({
                 value={newComment}
                 onChange={(e) => setNewComment(e.target.value)}
                 placeholder="新增全班共用評語／文字貼紙..."
-                className="flex-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-[#1C2430] outline-none focus:border-[#1E3A5F]"
+                className="flex-1 rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-[#1C2430] outline-none focus:border-[#383B38]"
               />
               <button
                 type="submit"
                 disabled={!newComment.trim()}
-                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#1E3A5F] px-2.5 py-1.5 text-xs font-bold text-white hover:bg-[#162C49] disabled:opacity-40"
+                className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#666B70] px-2.5 py-1.5 text-xs font-bold text-white hover:bg-[#555A5F] disabled:opacity-40"
               >
                 <Plus className="h-3.5 w-3.5" />
                 存入並貼上
@@ -509,24 +509,24 @@ export function MarkingSchemeCard({
         <div className="space-y-2 border-t border-slate-100 bg-[#F8F9FB] px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-bold text-[#1E3A5F]">
+              <span className="text-xs font-bold text-[#383B38]">
                 給分（{activeStudentLabel ?? '目前學生'}）
               </span>
               {zoneStickerSum !== 0 && (
-                <span className="rounded-md bg-[#FDECE9] px-1.5 py-0.5 text-[10px] font-extrabold text-[#D9381E]">
+                <span className="rounded-md bg-[#FDECE9] px-1.5 py-0.5 text-[10px] font-extrabold text-[#B55647]">
                   含貼紙 {zoneStickerSum > 0 ? `+${zoneStickerSum}` : zoneStickerSum}
                 </span>
               )}
             </div>
             <div className="flex items-center gap-1.5">
               {zone.maxScore > 0 && zone.maxScore <= 12 && (
-                <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[10px] font-bold text-slate-600 select-none hover:border-[#1E3A5F] hover:text-[#1E3A5F]">
+                <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-1.5 py-1 text-[10px] font-bold text-slate-600 select-none hover:border-[#383B38] hover:text-[#383B38]">
                   <input
                     type="checkbox"
                     checked={effectiveHalf}
                     disabled={!Number.isInteger(zone.maxScore)}
                     onChange={(e) => setAllowHalfPoints(e.target.checked)}
-                    className="h-3 w-3 rounded accent-[#1E3A5F]"
+                    className="h-3 w-3 rounded accent-[#383B38]"
                   />
                   含 0.5 分
                 </label>
@@ -546,7 +546,7 @@ export function MarkingSchemeCard({
                     if (Number.isFinite(num) && num >= 0) onScoreChange(num);
                   }
                 }}
-                className="w-16 rounded-xl border border-slate-300 bg-white px-2 py-1 text-right text-sm font-extrabold text-[#2D6A4F] outline-none focus:border-[#1E3A5F]"
+                className="w-16 rounded-xl border border-slate-300 bg-white px-2 py-1 text-right text-sm font-extrabold text-[#2D6A4F] outline-none focus:border-[#383B38]"
               />
               <span className="text-xs font-semibold text-slate-500">/ {zone.maxScore}</span>
             </div>
@@ -564,7 +564,7 @@ export function MarkingSchemeCard({
                     className={`min-w-8 rounded-xl px-2 py-1 text-xs font-extrabold tabular-nums transition ${
                       selected
                         ? 'bg-[#2D6A4F] text-white shadow-xs'
-                        : 'border border-slate-200 bg-white text-slate-700 hover:border-[#1E3A5F] hover:text-[#1E3A5F]'
+                        : 'border border-slate-200 bg-white text-slate-700 hover:border-[#383B38] hover:text-[#383B38]'
                     }`}
                   >
                     {val}
@@ -581,7 +581,7 @@ export function MarkingSchemeCard({
                   type="checkbox"
                   checked={autoAdvance}
                   onChange={(e) => setAutoAdvance(e.target.checked)}
-                  className="h-3.5 w-3.5 rounded accent-[#1E3A5F]"
+                  className="h-3.5 w-3.5 rounded accent-[#383B38]"
                 />
                 點分後自動跳下一題
               </label>
@@ -590,7 +590,7 @@ export function MarkingSchemeCard({
                   <button
                     type="button"
                     onClick={onStepPrevQuestion}
-                    className="inline-flex items-center gap-0.5 rounded-lg bg-[#E8EEF5] px-2 py-1 text-[11px] font-bold text-[#1E3A5F] hover:bg-[#DCE6F2]"
+                    className="inline-flex items-center gap-0.5 rounded-lg bg-[#F2F3F0] px-2 py-1 text-[11px] font-bold text-[#383B38] hover:bg-[#E8EAE5]"
                   >
                     <ChevronLeft className="h-3.5 w-3.5" />
                     上一題
@@ -600,7 +600,7 @@ export function MarkingSchemeCard({
                   <button
                     type="button"
                     onClick={onStepNextQuestion}
-                    className="inline-flex items-center gap-0.5 rounded-lg bg-[#E8EEF5] px-2 py-1 text-[11px] font-bold text-[#1E3A5F] hover:bg-[#DCE6F2]"
+                    className="inline-flex items-center gap-0.5 rounded-lg bg-[#F2F3F0] px-2 py-1 text-[11px] font-bold text-[#383B38] hover:bg-[#E8EAE5]"
                   >
                     下一題
                     <ChevronRight className="h-3.5 w-3.5" />
@@ -617,14 +617,14 @@ export function MarkingSchemeCard({
                   type="checkbox"
                   checked={autoAdvance}
                   onChange={(e) => setAutoAdvance(e.target.checked)}
-                  className="h-3.5 w-3.5 rounded accent-[#1E3A5F]"
+                  className="h-3.5 w-3.5 rounded accent-[#383B38]"
                 />
                 點分後自動跳下一位
               </label>
               <button
                 type="button"
                 onClick={onStepNextStudent}
-                className="inline-flex items-center gap-0.5 rounded-lg bg-[#E8EEF5] px-2.5 py-1 text-[11px] font-bold text-[#1E3A5F] hover:bg-[#DCE6F2]"
+                className="inline-flex items-center gap-0.5 rounded-lg bg-[#F2F3F0] px-2.5 py-1 text-[11px] font-bold text-[#383B38] hover:bg-[#E8EAE5]"
               >
                 下一位學生
                 <ChevronRight className="h-3.5 w-3.5" />
@@ -640,7 +640,7 @@ export function MarkingSchemeCard({
             <button
               type="button"
               onClick={onEditScheme}
-              className="inline-flex items-center gap-1 text-xs font-bold text-[#1E3A5F] hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-bold text-[#383B38] hover:underline"
             >
               <Pencil className="h-3.5 w-3.5" />
               編輯準則與參考答案

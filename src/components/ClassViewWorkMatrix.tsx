@@ -351,7 +351,7 @@ export function ClassViewWorkMatrix({
                     active
                       ? chip.id === 'need_help'
                         ? 'bg-amber-500 text-white shadow-2xs'
-                        : 'bg-[#1C1917] text-white shadow-2xs'
+                        : 'bg-[#666B70] text-white shadow-2xs'
                       : 'border border-[#E7DFD1] bg-white text-[#57534E] hover:bg-[#F1E8D8]'
                   }`}
                 >
@@ -391,9 +391,9 @@ export function ClassViewWorkMatrix({
                 type="button"
                 onClick={onCopyClassInspectLink}
                 title="複製全班一條唯讀查簿專頁連結（/inspect/…），直接發給科主任／副主任即可免登入翻閱全班卷面"
-                className="inline-flex items-center gap-1 rounded-xl border border-[#CE8461]/50 bg-[#FEF6E7] px-2.5 py-1 text-xs font-extrabold text-[#9A5B13] transition hover:bg-[#FCECC8]"
+                className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
               >
-                <Link2 className="h-3.5 w-3.5" />
+                <Link2 className="h-3.5 w-3.5 text-[#5F87A8]" />
                 <span>全班查簿連結</span>
               </button>
             )}
@@ -402,9 +402,9 @@ export function ClassViewWorkMatrix({
                 type="button"
                 onClick={onExportInspectionPdf}
                 title="匯出全班查簿用唯讀連結清單（PDF，含可點擊超連結）"
-                className="inline-flex items-center gap-1 rounded-xl border border-[#E7DFD1] bg-white px-2.5 py-1 text-xs font-bold text-[#1C1917] transition hover:bg-[#EFE7DA]"
+                className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
               >
-                <Download className="h-3.5 w-3.5 text-[#D9381E]" />
+                <Download className="h-3.5 w-3.5 text-[#B55647]" />
                 <span>查簿 PDF</span>
               </button>
             )}
@@ -413,9 +413,9 @@ export function ClassViewWorkMatrix({
                 type="button"
                 onClick={onExportInspectionDocx}
                 title="匯出全班查簿用唯讀連結清單（Word .docx，含可點擊超連結）"
-                className="inline-flex items-center gap-1 rounded-xl border border-[#E7DFD1] bg-white px-2.5 py-1 text-xs font-bold text-[#1C1917] transition hover:bg-[#EFE7DA]"
+                className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
               >
-                <Download className="h-3.5 w-3.5 text-[#1E3A5F]" />
+                <Download className="h-3.5 w-3.5 text-[#5F87A8]" />
                 <span>查簿 Word</span>
               </button>
             )}
@@ -424,7 +424,7 @@ export function ClassViewWorkMatrix({
                 type="button"
                 onClick={onExportLessonExcel}
                 title="匯出此功課多工作表 Excel 成績表（含每題分數、總分與唯讀查簿連結）"
-                className="inline-flex items-center gap-1 rounded-xl bg-[#2D6A4F] px-2.5 py-1 text-xs font-bold text-white shadow-2xs transition hover:bg-[#23543E]"
+                className="inline-flex items-center gap-1 rounded-[8px] bg-[#5F87A8] px-3 py-1 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#4F7595] active:scale-[0.99]"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
                 <span>匯出 Excel</span>
@@ -446,7 +446,7 @@ export function ClassViewWorkMatrix({
                   onClick={() => onSelectPageId(entry.page.id)}
                   className={`shrink-0 rounded-xl px-3 py-1 text-xs font-extrabold transition ${
                     active
-                      ? 'bg-[#1E3A5F] text-white shadow-2xs'
+                      ? 'bg-[#666B70] text-white shadow-2xs'
                       : 'border border-[#E7DFD1] bg-white text-[#44403C] hover:bg-[#EFE7DA]'
                   }`}
                 >
@@ -472,7 +472,7 @@ export function ClassViewWorkMatrix({
                       onClick={() => onSelectZoneId(z.id)}
                       className={`rounded-xl px-3 py-1 text-xs font-extrabold transition ${
                         active
-                          ? 'bg-[#D9381E] text-white shadow-2xs'
+                          ? 'bg-[#B55647] text-white shadow-2xs'
                           : 'border border-[#E7DFD1] bg-white text-[#44403C] hover:bg-[#EFE7DA]'
                       }`}
                     >
@@ -574,7 +574,7 @@ export function ClassViewWorkMatrix({
                               {formatName(stu, idx)}
                             </button>
                             {meta?.hasBookmark && (
-                              <Bookmark className="h-3.5 w-3.5 shrink-0 text-[#1E3A5F]" />
+                              <Bookmark className="h-3.5 w-3.5 shrink-0 text-[#383B38]" />
                             )}
                           </div>
 
@@ -618,7 +618,7 @@ export function ClassViewWorkMatrix({
                               type="button"
                               onClick={() => handleCopy(stu, 'preview')}
                               title="複製純預覽唯讀查簿連結（/v/…，鎖死防誤改）"
-                              className="inline-flex items-center gap-1 rounded-lg border border-[#E7DFD1] bg-[#FAF6EE] px-2 py-0.5 text-[10px] font-bold text-[#1E3A5F] transition hover:bg-[#E8EEF5]"
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#E7DFD1] bg-[#FAF6EE] px-2 py-0.5 text-[10px] font-bold text-[#383B38] transition hover:bg-[#F2F3F0]"
                             >
                               {copiedKey === `${stu.id}:preview` ? (
                                 <>
@@ -771,7 +771,7 @@ export function ClassViewWorkMatrix({
                     <button
                       type="button"
                       onClick={() => onJumpToStudentPage(stu.id, selectedPageEntry.page.id)}
-                      className="rounded-lg bg-[#1E3A5F] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#162C49]"
+                      className="rounded-lg bg-[#666B70] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#555A5F]"
                     >
                       紅筆批改 →
                     </button>
@@ -824,7 +824,7 @@ export function ClassViewWorkMatrix({
                             }
                           }
                         }}
-                        className="w-14 rounded-lg border border-[#95D5B2] bg-[#E8F5EE] px-2 py-0.5 text-center text-xs font-extrabold text-[#2D6A4F] outline-none focus:border-[#1E3A5F]"
+                        className="w-14 rounded-lg border border-[#95D5B2] bg-[#E8F5EE] px-2 py-0.5 text-center text-xs font-extrabold text-[#2D6A4F] outline-none focus:border-[#383B38]"
                       />
                       <span className="text-xs font-bold text-[#8C7A6B]">
                         / {selectedZone.maxScore}
@@ -864,7 +864,7 @@ export function ClassViewWorkMatrix({
                             className={`min-w-7 rounded-lg px-2 py-0.5 text-xs font-extrabold tabular-nums transition ${
                               active
                                 ? 'bg-[#2D6A4F] text-white shadow-2xs'
-                                : 'border border-[#E7DFD1] bg-[#FAF6EE] text-[#44403C] hover:border-[#1E3A5F] hover:text-[#1E3A5F]'
+                                : 'border border-[#E7DFD1] bg-[#FAF6EE] text-[#44403C] hover:border-[#383B38] hover:text-[#383B38]'
                             }`}
                           >
                             {val}
@@ -877,7 +877,7 @@ export function ClassViewWorkMatrix({
                       onClick={() =>
                         onJumpToStudentPage(stu.id, selectedZonePage.id, selectedZone.id)
                       }
-                      className="rounded-lg bg-[#1E3A5F] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#162C49]"
+                      className="rounded-lg bg-[#666B70] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#555A5F]"
                     >
                       紅筆批改 →
                     </button>

@@ -139,7 +139,7 @@ export function ClassExportPdfModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/45 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#666B70]/45 p-4 backdrop-blur-xs"
       onClick={() => {
         if (!isBusy) onClose();
       }}
@@ -181,7 +181,7 @@ export function ClassExportPdfModal({
                 onClick={() => setOutputMode('merged')}
                 className={`flex items-start gap-2.5 rounded-2xl border p-3 text-left transition ${
                   outputMode === 'merged'
-                    ? 'border-[#1C1917] bg-[#FAF6EE] text-[#1C1917] ring-1 ring-[#1C1917]'
+                    ? 'border-[#666B70] bg-[#FAF6EE] text-[#1C1917] ring-1 ring-[#1C1917]'
                     : 'border-[#E7DFD1] bg-white text-[#57534E] hover:bg-[#FAF6EE]/60'
                 }`}
               >
@@ -200,7 +200,7 @@ export function ClassExportPdfModal({
                 onClick={() => setOutputMode('zip')}
                 className={`flex items-start gap-2.5 rounded-2xl border p-3 text-left transition ${
                   outputMode === 'zip'
-                    ? 'border-[#1C1917] bg-[#FAF6EE] text-[#1C1917] ring-1 ring-[#1C1917]'
+                    ? 'border-[#666B70] bg-[#FAF6EE] text-[#1C1917] ring-1 ring-[#1C1917]'
                     : 'border-[#E7DFD1] bg-white text-[#57534E] hover:bg-[#FAF6EE]/60'
                 }`}
               >
@@ -260,7 +260,7 @@ export function ClassExportPdfModal({
                       key={stu.studentKey}
                       className={`flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs transition ${
                         checked
-                          ? 'border-[#1C1917]/30 bg-white font-bold text-[#1C1917] shadow-2xs'
+                          ? 'border-[#666B70]/30 bg-white font-bold text-[#1C1917] shadow-2xs'
                           : 'border-transparent bg-transparent font-medium text-[#78716C] hover:bg-white/70'
                       }`}
                     >
@@ -362,7 +362,7 @@ export function ClassExportPdfModal({
               </div>
               <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#E7DFD1]">
                 <div
-                  className="h-full rounded-full bg-[#1C1917] transition-all duration-200"
+                  className="h-full rounded-full bg-[#666B70] transition-all duration-200"
                   style={{ width: `${progressPercent}%` }}
                 />
               </div>
@@ -390,7 +390,7 @@ export function ClassExportPdfModal({
             type="button"
             disabled={isBusy || selectedCount === 0}
             onClick={() => void handleExport()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#292524] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#666B70] px-5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#555A5F] disabled:opacity-50"
           >
             {isBusy ? (
               <>

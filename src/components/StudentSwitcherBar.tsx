@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatScoreBadge, type LessonDocument, type StudentDoc } from '@/core';
+import { UiFontScalePicker } from './UiFontScalePicker';
 
 export type GradingViewMode = 'matrix' | 'single' | 'by_page' | 'by_question';
 
@@ -113,7 +114,7 @@ export function StudentSwitcherBar({
                   aria-label={anonymousMode ? '匿名選擇學生' : '選擇學生'}
                   value={activeStudent?.id ?? ''}
                   onChange={(e) => onSelectStudent(e.target.value)}
-                  className="rounded-xl bg-[#1E3A5F] px-3 py-1.5 text-xs font-bold text-white outline-none sm:text-sm"
+                  className="rounded-[8px] bg-[#666B70] px-3 py-1.5 text-xs font-bold text-white outline-none sm:text-sm"
                 >
                   {students.map((stu, idx) => (
                     <option key={stu.id} value={stu.id} className="bg-white text-[#1C2430]">
@@ -136,9 +137,9 @@ export function StudentSwitcherBar({
                   </button>
                 )}
 
-                {/* 直接輸入數字總分（與書籤完全分離） */}
-                <div className="flex items-center gap-1 rounded-xl border border-[#95D5B2] bg-[#E8F5EE] px-2 py-1">
-                  <span className="text-[11px] font-bold text-[#2D6A4F]">分數</span>
+                {/* 直接輸入數字總分（低飽和淡鼠尾草，告別薄荷螢光綠） */}
+                <div className="flex items-center gap-1 rounded-[8px] border border-[#CAD8E4] bg-[#EEF3F7] px-2 py-1">
+                  <span className="text-[11px] font-bold text-[#355570]">分數</span>
                   <input
                     type="number"
                     min={0}
@@ -154,18 +155,18 @@ export function StudentSwitcherBar({
                         if (Number.isFinite(n) && n >= 0) onManualTotalScoreChange(n);
                       }
                     }}
-                    className="w-12 rounded-md border border-[#95D5B2] bg-white py-0.5 text-center text-xs font-extrabold text-[#2D6A4F] outline-none"
+                    className="w-12 rounded-[6px] border border-[#CAD8E4] bg-white py-0.5 text-center text-xs font-bold text-[#274157] outline-none focus:border-[#5F87A8]"
                   />
-                  {maxScore > 0 && <span className="text-[11px] font-bold text-[#2D6A4F]">/ {maxScore}</span>}
+                  {maxScore > 0 && <span className="text-[11px] font-bold text-[#355570]">/ {maxScore}</span>}
                   {onOpenScoringFormula && (
                     <button
                       type="button"
                       onClick={onOpenScoringFormula}
-                      title="開啟分項給分器為目前學生計分（全卷計分規則請於備課頁設定）"
-                      className={`ml-0.5 rounded-md p-1 transition ${
+                      title="開啟分項給分器為目前學生計分（全班計分規則請於備課頁或全班總覽設定）"
+                      className={`ml-0.5 rounded-[5px] p-1 transition ${
                         hasCustomScoringFormula
-                          ? 'bg-[#2D6A4F] text-white'
-                          : 'text-[#2D6A4F] hover:bg-white'
+                          ? 'bg-[#5F87A8] text-white'
+                          : 'text-[#355570] hover:bg-white'
                       }`}
                     >
                       <Calculator className="h-3 w-3" />
@@ -186,10 +187,10 @@ export function StudentSwitcherBar({
                   key={doc.id}
                   type="button"
                   onClick={() => onSelectDoc(doc.id)}
-                  className={`rounded-xl px-2.5 py-1.5 text-xs font-bold transition ${
+                  className={`rounded-[8px] px-2.5 py-1.5 text-xs font-bold transition ${
                     active
-                      ? 'bg-[#1E3A5F] text-white'
-                      : 'bg-[#F2F2F7] text-slate-600 hover:bg-slate-200'
+                      ? 'bg-[#666B70] text-white shadow-2xs'
+                      : 'border border-[#E4E3DD] bg-[#F4F3EF] text-[#383B38] hover:bg-[#EAE9E3]'
                   }`}
                 >
                   {doc.title}
@@ -202,27 +203,27 @@ export function StudentSwitcherBar({
                   type="button"
                   disabled={activePageIndex <= 0}
                   onClick={() => onStepPage(-1)}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F2F2F7] text-slate-700 hover:bg-slate-200 disabled:opacity-30"
+                  className="flex h-7 w-7 items-center justify-center rounded-[7px] border border-[#E4E3DD] bg-white text-[#383B38] hover:bg-[#F4F3EF] disabled:opacity-30"
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
                 </button>
-                <span className="text-xs font-bold tabular-nums text-[#1E3A5F]">
+                <span className="px-1 text-xs font-bold tabular-nums text-[#272A27]">
                   第 {activePageIndex + 1}/{pageCount} 頁
                 </span>
                 <button
                   type="button"
                   disabled={activePageIndex >= pageCount - 1}
                   onClick={() => onStepPage(1)}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F2F2F7] text-slate-700 hover:bg-slate-200 disabled:opacity-30"
+                  className="flex h-7 w-7 items-center justify-center rounded-[7px] border border-[#E4E3DD] bg-white text-[#383B38] hover:bg-[#F4F3EF] disabled:opacity-30"
                 >
                   <ChevronRight className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={onOpenPageGrid}
-                  className="ml-0.5 inline-flex items-center gap-1 rounded-lg bg-[#1E3A5F] px-2 py-1 text-[11px] font-bold text-white hover:bg-[#162C49]"
+                  className="ml-0.5 inline-flex items-center gap-1 rounded-[7px] border border-[#DCDCD5] bg-white px-2 py-1 text-[11px] font-bold text-[#272A27] shadow-2xs hover:bg-[#F4F3EF]"
                 >
-                  <LayoutGrid className="h-3 w-3" />
+                  <LayoutGrid className="h-3 w-3 text-[#5F87A8]" />
                   總覽
                 </button>
               </div>
@@ -232,6 +233,7 @@ export function StudentSwitcherBar({
 
           {/* 右：批改模式（全班總覽／單人批改／全班逐頁／全班逐題）+ 左右欄 + 匿名 + 備課 + 全螢幕 */}
           <div className="flex flex-wrap items-center gap-1.5">
+            <UiFontScalePicker variant="compact" />
             {onChangeGradingViewMode && (
               <div className="flex items-center rounded-xl border border-[#E6E5DF] bg-[#F3F2EE] p-0.5 text-[11px] font-bold">
                 {(
@@ -266,32 +268,32 @@ export function StudentSwitcherBar({
                 type="button"
                 onClick={onToggleSplitMarking}
                 title="左右欄長駐評分準則面板（換學生／換頁不關閉）"
-                className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
+                className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition active:scale-[0.99] ${
                   isSplitMarkingOpen
-                    ? 'border-[#D9381E] bg-[#D9381E] text-white shadow-xs'
-                    : 'border-[#E5DEC9] bg-[#FCF9F1] text-[#9A5B13] hover:bg-[#FEF6E7]'
+                    ? 'border-[#5F87A8] bg-[#5F87A8] text-white'
+                    : 'border-[#DCDCD5] bg-white text-[#2F3330] hover:border-[#BDBDB4] hover:bg-[#F7F7F4]'
                 }`}
               >
-                <Columns2 className="h-3.5 w-3.5" />
+                <Columns2 className={`h-3.5 w-3.5 ${isSplitMarkingOpen ? 'text-white' : 'text-[#5F87A8]'}`} />
                 <span className="hidden sm:inline">
                   {isSplitMarkingOpen ? '左右欄中' : '左右欄'}
                 </span>
               </button>
             )}
 
-            {onOpenScoringFormula && (
+            {gradingViewMode === 'matrix' && onOpenScoringFormula && (
               <button
                 type="button"
                 onClick={onOpenScoringFormula}
-                title="彈性計分：純加總／DSE 甲乙部分部比重／自由公式／靈活分項給分器"
-                className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
+                title="設定全班計分規則（純加總／DSE 甲乙部比重／折算公式）與分項給分模板"
+                className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition active:scale-[0.99] ${
                   hasCustomScoringFormula
-                    ? 'border-[#2D6A4F] bg-[#2D6A4F] text-white shadow-2xs'
-                    : 'border-[#E7DFD1] bg-white text-[#2D6A4F] hover:bg-emerald-50'
+                    ? 'border-[#5F87A8] bg-[#EEF3F7] text-[#355570]'
+                    : 'border-[#DCDCD5] bg-white text-[#2F3330] hover:border-[#BDBDB4] hover:bg-[#F7F7F4]'
                 }`}
               >
-                <Calculator className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">計分</span>
+                <Calculator className="h-3.5 w-3.5 text-[#5F87A8]" />
+                <span className="hidden sm:inline">全班計分規則</span>
               </button>
             )}
 
@@ -304,7 +306,7 @@ export function StudentSwitcherBar({
                     ? '批次匯出全班高清已批改 PDF（支援合併單檔或 ZIP 每人獨立一份）'
                     : '匯出此學生高清已批改 PDF（多選項）'
                 }
-                className="inline-flex items-center gap-1 rounded-xl border border-[#1C1917] bg-[#1C1917] px-2.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-[#292524]"
+                className="inline-flex items-center gap-1 rounded-[8px] bg-[#666B70] px-3 py-1.5 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#555A5F] active:scale-[0.99]"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">
@@ -317,10 +319,10 @@ export function StudentSwitcherBar({
               type="button"
               onClick={onToggleAnonymous}
               title="一鍵隱藏全班學生姓名與學號（適合 AirPlay 課堂即時投屏講解）"
-              className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
+              className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition active:scale-[0.99] ${
                 anonymousMode
-                  ? 'border-[#D9381E] bg-[#D9381E] text-white shadow-xs'
-                  : 'border-[#E7DFD1] bg-white text-[#44403C] hover:bg-[#F1E8D8]'
+                  ? 'border-[#B55647] bg-[#B55647] text-white'
+                  : 'border-[#DCDCD5] bg-white text-[#2F3330] hover:border-[#BDBDB4] hover:bg-[#F7F7F4]'
               }`}
             >
               <EyeOff className="h-3.5 w-3.5" />
@@ -330,7 +332,7 @@ export function StudentSwitcherBar({
             <button
               type="button"
               onClick={onSwitchToPrep}
-              className="rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+              className="rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1.5 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
             >
               備課頁
             </button>
@@ -339,9 +341,9 @@ export function StudentSwitcherBar({
               type="button"
               onClick={onToggleFullscreen}
               title="進入全螢幕批改模式"
-              className="inline-flex items-center gap-1 rounded-xl bg-[#1E3A5F] px-2.5 py-1.5 text-xs font-bold text-white hover:bg-[#162C49]"
+              className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1.5 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
             >
-              <Maximize2 className="h-3.5 w-3.5" />
+              <Maximize2 className="h-3.5 w-3.5 text-[#383B38]" />
               <span className="hidden sm:inline">全螢幕</span>
             </button>
           </div>
@@ -556,7 +558,7 @@ export function WorksheetPaneOverlays({
   return (
     <>
       {isFullscreen && (
-        <div className="safe-top-offset absolute right-3 z-30 flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/95 px-3 py-1.5 text-xs font-bold text-[#1E3A5F] shadow-xl backdrop-blur-xl">
+        <div className="safe-top-offset absolute right-3 z-30 flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/95 px-3 py-1.5 text-xs font-bold text-[#383B38] shadow-xl backdrop-blur-xl">
           <span>
             {anonymousMode
               ? '匿名學生'
@@ -574,7 +576,7 @@ export function WorksheetPaneOverlays({
                 aria-label="切換文件"
                 value={activeDocId ?? ''}
                 onChange={(e) => onSelectDoc(e.target.value)}
-                className="max-w-36 truncate rounded-full border border-slate-200 bg-[#F2F2F7] px-2 py-0.5 text-[11px] font-bold text-[#1E3A5F] outline-none"
+                className="max-w-36 truncate rounded-full border border-slate-200 bg-[#F2F2F7] px-2 py-0.5 text-[11px] font-bold text-[#383B38] outline-none"
               >
                 {documents.map((doc) => (
                   <option key={doc.id} value={doc.id}>
@@ -611,7 +613,7 @@ export function WorksheetPaneOverlays({
           <button
             type="button"
             onClick={onToggleFullscreen}
-            className="ml-1 inline-flex items-center gap-1 rounded-full bg-[#1E3A5F] px-2.5 py-1 text-[11px] text-white hover:bg-[#162C49]"
+            className="ml-1 inline-flex items-center gap-1 rounded-full bg-[#666B70] px-2.5 py-1 text-[11px] text-white hover:bg-[#555A5F]"
           >
             <Minimize2 className="h-3 w-3" />
             退出全螢幕
@@ -643,7 +645,7 @@ export function WorksheetPaneOverlays({
             className={`rounded-full px-2 py-1 text-[11px] font-extrabold tabular-nums transition ${
               showJumpMenu
                 ? 'bg-[#CE8461] text-white'
-                : 'text-[#D9381E] hover:bg-[#EFE8DB]'
+                : 'text-[#B55647] hover:bg-[#EFE8DB]'
             }`}
           >
             {activeQuestionLabel ?? `Q${activeQuestionIndex + 1}`}
@@ -729,7 +731,7 @@ export function WorksheetPaneOverlays({
               setPickerSide('left');
             }}
             title={`短按：上一位（${prevStu.studentNo ?? ''} ${prevStu.displayName}）｜長按開啟全班名單`}
-            className="no-touch-select absolute top-1/2 left-2 z-25 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-2xl border border-slate-200/80 bg-white/86 px-2 py-3 text-[#1E3A5F] shadow-lg backdrop-blur-xl transition hover:bg-white active:scale-95 sm:left-3 sm:px-2.5"
+            className="no-touch-select absolute top-1/2 left-2 z-25 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-2xl border border-slate-200/80 bg-white/86 px-2 py-3 text-[#383B38] shadow-lg backdrop-blur-xl transition hover:bg-white active:scale-95 sm:left-3 sm:px-2.5"
           >
             <ChevronLeft className="pointer-events-none h-5 w-5" />
             <span className="no-touch-select pointer-events-none max-w-12 truncate text-[10px] font-bold">
@@ -750,7 +752,7 @@ export function WorksheetPaneOverlays({
               setPickerSide('right');
             }}
             title={`短按：下一位（${nextStu.studentNo ?? ''} ${nextStu.displayName}）｜長按開啟全班名單`}
-            className="no-touch-select absolute top-1/2 right-2 z-25 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-2xl border border-slate-200/80 bg-white/86 px-2 py-3 text-[#1E3A5F] shadow-lg backdrop-blur-xl transition hover:bg-white active:scale-95 sm:right-3 sm:px-2.5"
+            className="no-touch-select absolute top-1/2 right-2 z-25 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-2xl border border-slate-200/80 bg-white/86 px-2 py-3 text-[#383B38] shadow-lg backdrop-blur-xl transition hover:bg-white active:scale-95 sm:right-3 sm:px-2.5"
           >
             <ChevronRight className="pointer-events-none h-5 w-5" />
             <span className="no-touch-select pointer-events-none max-w-12 truncate text-[10px] font-bold">
@@ -796,7 +798,7 @@ export function WorksheetPaneOverlays({
                         }}
                         className={`mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold transition last:mb-0 ${
                           isCurrent
-                            ? 'bg-[#1C1917] text-white'
+                            ? 'bg-[#666B70] text-white'
                             : 'text-[#1C1917] hover:bg-[#FAF6EE]'
                         }`}
                       >
@@ -827,7 +829,7 @@ export function WorksheetPaneOverlays({
                         }}
                         className={`mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold transition last:mb-0 ${
                           isCurrent
-                            ? 'bg-[#1C1917] text-white'
+                            ? 'bg-[#666B70] text-white'
                             : 'text-[#1C1917] hover:bg-[#FAF6EE]'
                         }`}
                       >
@@ -854,7 +856,7 @@ export function WorksheetPaneOverlays({
             }`}
           >
             <div className="flex items-center justify-between border-b border-slate-100 bg-[#FCF9F1] px-3.5 py-2.5">
-              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#1E3A5F]">
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#383B38]">
                 <Users className="h-3.5 w-3.5" />
                 全班學生（{students.length} 人）
               </span>
@@ -879,8 +881,8 @@ export function WorksheetPaneOverlays({
                     }}
                     className={`mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold transition last:mb-0 ${
                       isCurrent
-                        ? 'bg-[#1E3A5F] text-white shadow-xs'
-                        : 'text-[#1C2430] hover:bg-[#E8EEF5]'
+                        ? 'bg-[#666B70] text-white shadow-xs'
+                        : 'text-[#1C2430] hover:bg-[#F2F3F0]'
                     }`}
                   >
                     <span className="truncate">

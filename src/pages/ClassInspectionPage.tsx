@@ -368,7 +368,7 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
                 <span className="truncate text-sm font-extrabold text-[#1C1917]">
                   {bundle.lesson.title}
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#1E3A5F]/10 px-2 py-0.5 text-[10px] font-extrabold text-[#1E3A5F]">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#666B70]/10 px-2 py-0.5 text-[10px] font-extrabold text-[#383B38]">
                   <Lock className="h-2.5 w-2.5" />
                   全班唯讀查簿專頁
                 </span>
@@ -400,7 +400,7 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
                   onClick={item.toggle}
                   className={`rounded-lg px-2 py-1 transition ${
                     item.active
-                      ? 'bg-[#1C1917] text-white'
+                      ? 'bg-[#666B70] text-white'
                       : 'text-[#8C7A6B] hover:bg-[#F6F2EA] hover:text-[#1C1917]'
                   }`}
                 >
@@ -415,8 +415,8 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
                 onClick={() => setShowPinSidebar((v) => !v)}
                 className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold transition ${
                   showPinSidebar
-                    ? 'bg-[#D9381E] text-white'
-                    : 'border border-rose-200 bg-rose-50 text-[#D9381E]'
+                    ? 'bg-[#B55647] text-white'
+                    : 'border border-rose-200 bg-rose-50 text-[#B55647]'
                 }`}
               >
                 <MessageSquareText className="h-3.5 w-3.5" />
@@ -447,7 +447,7 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
               type="button"
               disabled={sortedStudents.length === 0 || Boolean(classExportProgress)}
               onClick={() => void handleDownloadWholeClassPdf()}
-              className="inline-flex items-center gap-1 rounded-xl bg-[#1C1917] px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#292524] disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-xl bg-[#666B70] px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#555A5F] disabled:opacity-50"
             >
               {classExportProgress ? (
                 <>
@@ -502,7 +502,7 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
                   onClick={() => setActiveStudentId(stu.id)}
                   className={`flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold transition lg:w-full ${
                     active
-                      ? 'bg-[#1C1917] text-white shadow-2xs'
+                      ? 'bg-[#666B70] text-white shadow-2xs'
                       : 'bg-white text-[#44403C] ring-1 ring-[#EFE8DB] hover:bg-[#EFE8DB]/60'
                   }`}
                 >
@@ -578,7 +578,7 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
                       }}
                       className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
                         doc.id === activeDoc?.id
-                          ? 'bg-[#1E3A5F] text-white'
+                          ? 'bg-[#666B70] text-white'
                           : 'bg-[#FAF6EE] text-[#57534E] hover:bg-[#EFE8DB]'
                       }`}
                     >
@@ -659,9 +659,9 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
                   {pagePins.map((pin, idx) => (
                     <div
                       key={pin.id}
-                      className="rounded-xl border border-[#F5B5A9] border-l-4 border-l-[#D9381E] bg-white p-3 shadow-2xs"
+                      className="rounded-xl border border-[#F5B5A9] border-l-4 border-l-[#B55647] bg-white p-3 shadow-2xs"
                     >
-                      <div className="mb-1 text-[11px] font-extrabold text-[#D9381E]">
+                      <div className="mb-1 text-[11px] font-extrabold text-[#B55647]">
                         評語 #{idx + 1}
                       </div>
                       <p className="whitespace-pre-wrap text-xs leading-relaxed font-medium text-[#1C1917]">

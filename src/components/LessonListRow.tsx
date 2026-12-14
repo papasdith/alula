@@ -50,7 +50,7 @@ export function LessonListRow({
   return (
     <tr className="border-b border-slate-100 bg-white transition last:border-b-0 hover:bg-[#F8F9FB]">
       <td className="px-4 py-3.5 align-middle">
-        <span className="inline-flex rounded-lg bg-[#E8EEF5] px-2.5 py-1 font-mono text-xs font-extrabold text-[#1E3A5F]">
+        <span className="inline-flex rounded-lg bg-[#F2F3F0] px-2.5 py-1 font-mono text-xs font-extrabold text-[#383B38]">
           {lesson.workCode}
         </span>
       </td>
@@ -77,7 +77,7 @@ export function LessonListRow({
           <button
             type="button"
             onClick={() => onOpenGrading(lesson.id)}
-            className="inline-flex items-center gap-1 rounded-xl bg-[#D9381E] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#B82D16]"
+            className="inline-flex items-center gap-1 rounded-xl bg-[#B55647] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#9E473A]"
           >
             <PenTool className="h-3.5 w-3.5" />
             批改
@@ -85,7 +85,7 @@ export function LessonListRow({
           <button
             type="button"
             onClick={() => onOpenPrep(lesson.id)}
-            className="inline-flex items-center gap-1 rounded-xl bg-[#1E3A5F] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#162C49]"
+            className="inline-flex items-center gap-1 rounded-xl bg-[#666B70] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#555A5F]"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
             備課
@@ -94,7 +94,7 @@ export function LessonListRow({
             type="button"
             onClick={() => onShowQrCode(summary)}
             title="顯示學生入座 QR Code"
-            className="rounded-lg border border-[#1E3A5F]/25 bg-[#E8EEF5] p-1.5 text-[#1E3A5F] hover:bg-[#DCE6F2]"
+            className="rounded-lg border border-[#383B38]/25 bg-[#F2F3F0] p-1.5 text-[#383B38] hover:bg-[#E8EAE5]"
           >
             <QrCode className="h-3.5 w-3.5" />
           </button>
@@ -102,7 +102,7 @@ export function LessonListRow({
             type="button"
             onClick={() => onCopyLink(lesson.workCode)}
             title="複製學生入座連結"
-            className="rounded-lg border border-slate-200 p-1.5 text-[#1E3A5F] hover:bg-[#F2F2F7]"
+            className="rounded-lg border border-slate-200 p-1.5 text-[#383B38] hover:bg-[#F2F2F7]"
           >
             <Link2 className="h-3.5 w-3.5" />
           </button>
@@ -118,7 +118,7 @@ export function LessonListRow({
             type="button"
             onClick={() => onEdit(summary)}
             title="修改名稱或 Code"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#1E3A5F]"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#383B38]"
           >
             <Pencil className="h-3.5 w-3.5" />
           </button>
@@ -126,7 +126,7 @@ export function LessonListRow({
             type="button"
             onClick={() => onDuplicate(lesson.id)}
             title="複製功課"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#1E3A5F]"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-[#383B38]"
           >
             <Copy className="h-3.5 w-3.5" />
           </button>
@@ -134,7 +134,7 @@ export function LessonListRow({
             type="button"
             onClick={() => onDelete(summary)}
             title="刪除功課"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-[#FDECE9] hover:text-[#D9381E]"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-[#FDECE9] hover:text-[#B55647]"
           >
             <Trash2 className="h-3.5 w-3.5" />
           </button>

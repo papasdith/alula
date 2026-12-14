@@ -12,6 +12,7 @@ import {
   QrCode,
 } from 'lucide-react';
 import type { Lesson, LessonDocument } from '@/core';
+import { UiFontScalePicker } from './UiFontScalePicker';
 
 export type PrepSubMode = 'teach' | 'zones' | 'pages';
 
@@ -64,14 +65,14 @@ export function PrepTopBar({
 }: PrepTopBarProps) {
   if (isFullscreen) {
     return (
-      <div className="safe-top-offset fixed right-3 z-40 flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/95 px-3 py-1.5 text-xs font-bold text-[#1E3A5F] shadow-xl backdrop-blur-xl">
+      <div className="safe-top-offset fixed right-3 z-40 flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/95 px-3 py-1.5 text-xs font-bold text-[#383B38] shadow-xl backdrop-blur-xl">
         {lesson.mode !== 'batch' && documents.length > 1 && (
           <>
             <select
               aria-label="切換文件"
               value={activeDocId ?? ''}
               onChange={(e) => onSelectDoc(e.target.value)}
-              className="max-w-36 truncate rounded-full border border-slate-200 bg-[#F2F2F7] px-2 py-0.5 text-[11px] font-bold text-[#1E3A5F] outline-none"
+              className="max-w-36 truncate rounded-full border border-slate-200 bg-[#F2F2F7] px-2 py-0.5 text-[11px] font-bold text-[#383B38] outline-none"
             >
               {documents.map((doc) => (
                 <option key={doc.id} value={doc.id}>
@@ -109,7 +110,7 @@ export function PrepTopBar({
         <button
           type="button"
           onClick={onToggleFullscreen}
-          className="inline-flex items-center gap-1 rounded-full bg-[#1E3A5F] px-2.5 py-1 text-[11px] text-white hover:bg-[#162C49]"
+          className="inline-flex items-center gap-1 rounded-full bg-[#666B70] px-2.5 py-1 text-[11px] text-white hover:bg-[#555A5F]"
         >
           <Minimize2 className="h-3 w-3" />
           退出全螢幕
@@ -160,21 +161,22 @@ export function PrepTopBar({
         </div>
 
         <div className="flex items-center gap-1.5">
+          <UiFontScalePicker variant="compact" />
           {onOpenScoringModal && (
             <button
               type="button"
               onClick={onOpenScoringModal}
               title="設定全卷計分規則（純加總／DSE 甲乙部比重／折算公式）與分項給分模板"
-              className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+              className={`inline-flex items-center gap-1 rounded-[8px] border px-3 py-1.5 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition active:scale-[0.99] ${
                 scoringBadgeText
-                  ? 'border-[#CE8461] bg-[#FEF6E7] text-[#9A5B13] hover:bg-[#FDECC8]'
-                  : 'border-[#E7DFD1] bg-white text-[#1C1917] hover:bg-[#EFE8DB]'
+                  ? 'border-[#5F87A8] bg-[#EEF3F7] text-[#355570]'
+                  : 'border-[#DCDCD5] bg-white text-[#2F3330] hover:border-[#BDBDB4] hover:bg-[#F7F7F4]'
               }`}
             >
-              <Calculator className="h-3.5 w-3.5 text-[#CE8461]" />
+              <Calculator className="h-3.5 w-3.5 text-[#5F87A8]" />
               <span>計分規則</span>
               {scoringBadgeText && (
-                <span className="hidden rounded-md bg-[#CE8461]/20 px-1.5 py-0.5 text-[10px] font-extrabold sm:inline">
+                <span className="hidden rounded-[4px] bg-[#5F87A8]/15 px-1.5 py-0.5 text-[10px] font-bold sm:inline">
                   {scoringBadgeText}
                 </span>
               )}
@@ -183,15 +185,15 @@ export function PrepTopBar({
           <button
             type="button"
             onClick={onOpenFilesModal}
-            className="inline-flex items-center gap-1 rounded-xl border border-[#E7DFD1] bg-white px-3 py-1.5 text-xs font-bold text-[#1C1917] hover:bg-[#EFE8DB]"
+            className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-3 py-1.5 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
           >
-            <FolderOpen className="h-3.5 w-3.5 text-[#CE8461]" />
+            <FolderOpen className="h-3.5 w-3.5 text-[#5F87A8]" />
             文件管理
           </button>
           <button
             type="button"
             onClick={onSwitchToGrading}
-            className="inline-flex items-center gap-1 rounded-xl bg-[#D9381E] px-3 py-1.5 text-xs font-bold text-white shadow-2xs hover:bg-[#B82D16]"
+            className="inline-flex items-center gap-1 rounded-[8px] bg-[#5F87A8] px-3 py-1.5 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#4F7595] active:scale-[0.99]"
           >
             <PenTool className="h-3.5 w-3.5" />
             批改工作台
@@ -200,7 +202,7 @@ export function PrepTopBar({
             type="button"
             onClick={onToggleFullscreen}
             title="進入真全螢幕書寫"
-            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E3A5F] hover:bg-[#E8EEF5]"
+            className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1.5 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
           >
             <Maximize2 className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">全螢幕</span>
@@ -212,7 +214,7 @@ export function PrepTopBar({
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
         <div className="flex flex-wrap items-center gap-1.5">
           {lesson.mode === 'batch' ? (
-            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E3A5F] px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs">
+            <span className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#666B70] px-3 py-1.5 text-xs font-bold text-white shadow-2xs">
               📑 Control 卷（基準框題範本）
             </span>
           ) : (
@@ -223,10 +225,10 @@ export function PrepTopBar({
                   key={doc.id}
                   type="button"
                   onClick={() => onSelectDoc(doc.id)}
-                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                  className={`rounded-[8px] px-3 py-1.5 text-xs font-bold transition ${
                     active
-                      ? 'bg-[#1E3A5F] text-white shadow-2xs'
-                      : 'bg-[#EFE8DB]/70 text-[#57534E] hover:bg-[#E7DFD1]'
+                      ? 'bg-[#666B70] text-white shadow-2xs'
+                      : 'border border-[#E4E3DD] bg-[#F4F3EF] text-[#383B38] hover:bg-[#EAE9E3]'
                   }`}
                 >
                   {doc.title}
@@ -255,8 +257,8 @@ export function PrepTopBar({
               onClick={() => onChangeSubMode(item.id)}
               className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
                 subMode === item.id
-                  ? 'bg-white text-[#1E3A5F] shadow-xs'
-                  : 'text-slate-600 hover:text-[#1E3A5F]'
+                  ? 'bg-white text-[#383B38] shadow-xs'
+                  : 'text-slate-600 hover:text-[#383B38]'
               }`}
             >
               {item.label}
@@ -276,7 +278,7 @@ export function PrepTopBar({
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
-              <span className="px-1.5 text-xs font-bold tabular-nums text-[#1E3A5F]">
+              <span className="px-1.5 text-xs font-bold tabular-nums text-[#383B38]">
                 第 {activePageIndex + 1} / {pageCount} 頁
               </span>
               <button
@@ -292,7 +294,7 @@ export function PrepTopBar({
           <button
             type="button"
             onClick={onOpenPageGrid}
-            className="ml-1 inline-flex items-center gap-1 rounded-lg bg-[#1E3A5F] px-2.5 py-1.5 text-xs font-bold text-white hover:bg-[#162C49]"
+            className="ml-1 inline-flex items-center gap-1 rounded-lg bg-[#666B70] px-2.5 py-1.5 text-xs font-bold text-white hover:bg-[#555A5F]"
           >
             <LayoutGrid className="h-3.5 w-3.5" />
             總覽

@@ -134,7 +134,7 @@ export function TeacherAuthGate({
   };
 
   return (
-    <div className="alula-paper-bg flex min-h-screen flex-col items-center justify-start px-4 pb-6">
+    <div className="alula-paper-bg font-wenkai flex min-h-screen flex-col items-center justify-start px-4 pb-6">
       {/* 書籤吊繩 */}
       <div className="h-5 w-[1.5px] shrink-0 bg-[#BFC2BC] sm:h-7" aria-hidden="true" />
 
@@ -241,7 +241,7 @@ export function TeacherAuthGate({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="teacher@school.edu.hk"
-                className="w-full rounded-2xl border border-slate-200 bg-[#F2F2F7]/50 px-4 py-3 text-sm font-semibold text-[#1C2430] outline-none transition focus:border-[#1E3A5F] focus:bg-white"
+                className="w-full rounded-2xl border border-slate-200 bg-[#F2F2F7]/50 px-4 py-3 text-sm font-semibold text-[#1C2430] outline-none transition focus:border-[#383B38] focus:bg-white"
               />
             </div>
           )}
@@ -279,7 +279,7 @@ export function TeacherAuthGate({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="至少 6 位密碼"
-                className="w-full rounded-2xl border border-slate-200 bg-[#F2F2F7]/50 px-4 py-3 text-sm font-semibold text-[#1C2430] outline-none transition focus:border-[#1E3A5F] focus:bg-white"
+                className="w-full rounded-2xl border border-slate-200 bg-[#F2F2F7]/50 px-4 py-3 text-sm font-semibold text-[#1C2430] outline-none transition focus:border-[#383B38] focus:bg-white"
               />
             </div>
           )}
@@ -298,7 +298,7 @@ export function TeacherAuthGate({
           <button
             type="submit"
             disabled={loading}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1E3A5F] px-5 py-3.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#162C49] disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-[8px] bg-[#5F87A8] px-5 py-2.5 text-sm font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#4F7595] active:scale-[0.99] disabled:opacity-50"
           >
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin" />
@@ -322,7 +322,7 @@ export function TeacherAuthGate({
                   setErrorMsg(null);
                   setInfoMsg(null);
                 }}
-                className="text-xs font-bold text-[#1E3A5F] underline-offset-4 hover:underline"
+                className="text-xs font-bold text-[#383B38] underline-offset-4 hover:underline"
               >
                 {mode === 'login' ? '未有帳號？建立新老師帳號' : '返回老師登入'}
               </button>

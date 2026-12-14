@@ -60,6 +60,7 @@ import { HomePortalView } from '@/components/HomePortalView';
 import { LessonCard } from '@/components/LessonCard';
 import { LessonFormModal, type LessonFormSubmitValues } from '@/components/LessonFormModal';
 import { StudentJoinQrModal } from '@/components/StudentJoinQrModal';
+import { UiFontScalePicker } from '@/components/UiFontScalePicker';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
 type DashboardTab = 'portal' | 'assignments' | 'batch' | 'gradebook';
@@ -690,8 +691,8 @@ export function DashboardPage() {
 
   return (
     <div className="alula-paper-bg flex min-h-screen flex-col lg:flex-row">
-      {/* 左側常駐純白導覽側欄 */}
-      <aside className="safe-top shrink-0 border-b border-[#EAE4DA] bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:flex-col lg:border-r lg:border-b-0">
+      {/* 左側常駐純白導覽側欄（文青書卷字體；右側實幹表格／卡片保持清晰黑體） */}
+      <aside className="safe-top font-wenkai shrink-0 border-b border-[#EAE4DA] bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:flex-col lg:border-r lg:border-b-0">
         <div className="flex items-center justify-between gap-3 px-4 py-3 lg:border-b lg:border-[#F0ECE4] lg:px-5 lg:py-4">
           <button
             type="button"
@@ -743,8 +744,8 @@ export function DashboardPage() {
               }
               className={`inline-flex shrink-0 items-center gap-1 rounded-[6px] px-3 py-2 text-xs font-bold text-white shadow-2xs transition ${
                 activeTab === 'batch'
-                  ? 'bg-[#383B38] hover:bg-[#242624]'
-                  : 'bg-[#6E8F7B] hover:bg-[#587865]'
+                  ? 'bg-[#666B70] hover:bg-[#555A5F]'
+                  : 'bg-[#5F87A8] hover:bg-[#4F7595]'
               }`}
             >
               <Plus className="h-3.5 w-3.5" />
@@ -774,7 +775,7 @@ export function DashboardPage() {
               }}
               className={`inline-flex shrink-0 items-center justify-between gap-2 rounded-[6px] px-3 py-2 text-xs font-bold transition lg:w-full ${
                 activeTab === 'assignments'
-                  ? 'bg-[#6E8F7B] text-white shadow-2xs'
+                  ? 'bg-[#5F87A8] text-white shadow-2xs'
                   : 'text-[#4E524E] hover:bg-[#F3F2EE] hover:text-[#383B38]'
               }`}
             >
@@ -801,7 +802,7 @@ export function DashboardPage() {
             }}
             className={`inline-flex shrink-0 items-center justify-between gap-2 rounded-[6px] px-3 py-2 text-xs font-bold transition lg:w-full ${
               activeTab === 'batch'
-                ? 'bg-[#383B38] text-white shadow-2xs'
+                ? 'bg-[#666B70] text-white shadow-2xs'
                 : 'text-[#4E524E] hover:bg-[#F3F2EE] hover:text-[#383B38]'
             }`}
           >
@@ -825,7 +826,7 @@ export function DashboardPage() {
             onClick={() => setActiveTab('gradebook')}
             className={`inline-flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-extrabold transition lg:w-full ${
               activeTab === 'gradebook'
-                ? 'bg-[#1C1917] text-white shadow-2xs'
+                ? 'bg-[#666B70] text-white shadow-2xs'
                 : 'text-[#57534E] hover:bg-[#EFE8DB] hover:text-[#1C1917]'
             }`}
           >
@@ -868,7 +869,7 @@ export function DashboardPage() {
                     value={newRosterYear}
                     onChange={(e) => setNewRosterYear(e.target.value)}
                     placeholder="學年 26-27"
-                    className="w-20 rounded-lg border border-[#DDD3C3] px-2 py-1 text-[11px] font-bold outline-none focus:border-[#1C1917]"
+                    className="w-20 rounded-lg border border-[#DDD3C3] px-2 py-1 text-[11px] font-bold outline-none focus:border-[#666B70]"
                   />
                   <input
                     type="text"
@@ -876,7 +877,7 @@ export function DashboardPage() {
                     value={newRosterClass}
                     onChange={(e) => setNewRosterClass(e.target.value)}
                     placeholder="班別 如 5B"
-                    className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] px-2 py-1 text-[11px] font-bold outline-none focus:border-[#1C1917]"
+                    className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] px-2 py-1 text-[11px] font-bold outline-none focus:border-[#666B70]"
                   />
                 </div>
                 <div className="flex justify-end gap-1">
@@ -889,7 +890,7 @@ export function DashboardPage() {
                   </button>
                   <button
                     type="submit"
-                    className="rounded-lg bg-[#1C1917] px-2.5 py-0.5 text-[10px] font-bold text-white hover:bg-[#292524]"
+                    className="rounded-lg bg-[#666B70] px-2.5 py-0.5 text-[10px] font-bold text-white hover:bg-[#555A5F]"
                   >
                     新增
                   </button>
@@ -944,7 +945,7 @@ export function DashboardPage() {
                           value={editRosterYear}
                           onChange={(e) => setEditRosterYear(e.target.value)}
                           placeholder="學年"
-                          className="w-16 rounded-lg border border-[#DDD3C3] px-1.5 py-0.5 text-[11px] font-bold outline-none focus:border-[#1C1917]"
+                          className="w-16 rounded-lg border border-[#DDD3C3] px-1.5 py-0.5 text-[11px] font-bold outline-none focus:border-[#666B70]"
                         />
                         <input
                           type="text"
@@ -952,7 +953,7 @@ export function DashboardPage() {
                           value={editRosterClass}
                           onChange={(e) => setEditRosterClass(e.target.value)}
                           placeholder="班別"
-                          className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] px-1.5 py-0.5 text-[11px] font-bold outline-none focus:border-[#1C1917]"
+                          className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] px-1.5 py-0.5 text-[11px] font-bold outline-none focus:border-[#666B70]"
                         />
                       </div>
                       <div className="flex justify-end gap-1">
@@ -965,7 +966,7 @@ export function DashboardPage() {
                         </button>
                         <button
                           type="submit"
-                          className="rounded bg-[#1C1917] px-2 py-0.5 text-[10px] font-bold text-white"
+                          className="rounded bg-[#666B70] px-2 py-0.5 text-[10px] font-bold text-white"
                         >
                           儲存
                         </button>
@@ -1030,7 +1031,7 @@ export function DashboardPage() {
                           }
                         }}
                         title="刪除此班別資料夾"
-                        className="hidden rounded p-0.5 text-[#8C7A6B] hover:bg-rose-50 hover:text-[#D9381E] group-hover:inline-flex"
+                        className="hidden rounded p-0.5 text-[#8C7A6B] hover:bg-rose-50 hover:text-[#B55647] group-hover:inline-flex"
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>
@@ -1099,7 +1100,7 @@ export function DashboardPage() {
                                   }
                                 }}
                                 title="刪除班別資料夾"
-                                className="hidden rounded p-0.5 hover:bg-rose-50 hover:text-[#D9381E] group-hover:inline-flex"
+                                className="hidden rounded p-0.5 hover:bg-rose-50 hover:text-[#B55647] group-hover:inline-flex"
                               >
                                 <Trash2 className="h-3 w-3" />
                               </button>
@@ -1115,9 +1116,10 @@ export function DashboardPage() {
           </div>
         </nav>
 
-        {/* 左側底部：老師帳號資訊 */}
-        {cloudEnabled && teacherEmail && (
-          <div className="hidden border-t border-[#F0ECE4] p-3 lg:block">
+        {/* 左側底部：全頁字體大小 ＋ 老師帳號資訊 */}
+        <div className="hidden space-y-2 border-t border-[#F0ECE4] p-3 lg:block">
+          <UiFontScalePicker variant="inline" />
+          {cloudEnabled && teacherEmail && (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-[#EAE4DA] bg-[#FAF8F4] px-3 py-2 text-xs">
               <div className="flex min-w-0 items-center gap-1.5 font-bold text-[#44403C]">
                 <Cloud className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
@@ -1127,13 +1129,13 @@ export function DashboardPage() {
                 type="button"
                 onClick={() => void handleSignOut()}
                 title="登出老師帳號"
-                className="rounded-lg p-1 text-[#78716C] transition hover:bg-rose-50 hover:text-[#D9381E]"
+                className="rounded-lg p-1 text-[#78716C] transition hover:bg-rose-50 hover:text-[#B55647]"
               >
                 <LogOut className="h-3.5 w-3.5" />
               </button>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </aside>
 
       {/* 右側主工作區 */}
@@ -1186,7 +1188,7 @@ export function DashboardPage() {
                       title="Classkick 列表檢視"
                       className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold transition ${
                         layoutMode === 'table'
-                          ? 'bg-[#1C1917] text-white'
+                          ? 'bg-[#666B70] text-white'
                           : 'text-[#6E6259] hover:text-[#1C1917]'
                       }`}
                     >
@@ -1198,7 +1200,7 @@ export function DashboardPage() {
                       title="卡片檢視"
                       className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold transition ${
                         layoutMode === 'grid'
-                          ? 'bg-[#1C1917] text-white'
+                          ? 'bg-[#666B70] text-white'
                           : 'text-[#6E6259] hover:text-[#1C1917]'
                       }`}
                     >
@@ -1212,7 +1214,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => setIsBatchImportOpen(true)}
-                  className="hidden items-center gap-1.5 rounded-[6px] bg-[#383B38] px-4 py-2 text-xs font-bold tracking-wider text-white shadow-2xs transition hover:bg-[#242624] lg:inline-flex"
+                  className="hidden items-center gap-1.5 rounded-[6px] bg-[#666B70] px-4 py-2 text-xs font-bold tracking-wider text-white shadow-2xs transition hover:bg-[#555A5F] lg:inline-flex"
                 >
                   <FileStack className="h-4 w-4" />
                   批次匯入已做答卷
@@ -1221,7 +1223,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => setIsCreateOpen(true)}
-                  className="hidden items-center gap-1.5 rounded-[6px] bg-[#6E8F7B] px-4 py-2 text-xs font-bold tracking-wider text-white shadow-2xs transition hover:bg-[#587865] lg:inline-flex"
+                  className="hidden items-center gap-1.5 rounded-[6px] bg-[#5F87A8] px-4 py-2 text-xs font-bold tracking-wider text-white shadow-2xs transition hover:bg-[#4F7595] lg:inline-flex"
                 >
                   <Plus className="h-4 w-4" />
                   建立新功課
@@ -1276,8 +1278,8 @@ export function DashboardPage() {
                 }
                 className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white ${
                   activeTab === 'batch'
-                    ? 'bg-[#1E3A5F] hover:bg-[#162C49]'
-                    : 'bg-[#1C1917] hover:bg-[#292524]'
+                    ? 'bg-[#666B70] hover:bg-[#555A5F]'
+                    : 'bg-[#666B70] hover:bg-[#555A5F]'
                 }`}
               >
                 {activeTab === 'batch' ? (
@@ -1363,7 +1365,7 @@ export function DashboardPage() {
                       type="button"
                       disabled={batchBusy}
                       onClick={() => void handleBatchDeleteSelected()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#D9381E] px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-[#B82D16] disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#B55647] px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-[#9E473A] disabled:opacity-50"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                       批次刪除
@@ -1496,8 +1498,8 @@ export function DashboardPage() {
                             onClick={() =>
                               void openLesson(summary.lesson.id, 'grading', 'matrix')
                             }
-                            title="開啟 Classkick 風格全班總覽矩陣（VIEW WORK）"
-                            className="inline-flex items-center gap-1 rounded-xl bg-[#1E3A5F] px-2.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#162C49] disabled:opacity-60"
+                            title="開啟全班總覽矩陣"
+                            className="inline-flex items-center gap-1 rounded-[8px] bg-[#5F87A8] px-2.5 py-1.5 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#4F7595] active:scale-[0.99] disabled:opacity-60"
                           >
                             {isOpeningMatrix ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1513,7 +1515,7 @@ export function DashboardPage() {
                             disabled={Boolean(openingKey)}
                             onClick={() => void openLesson(summary.lesson.id, 'prep')}
                             title="備課與框選答題區（EDIT）"
-                            className="inline-flex items-center gap-1 rounded-xl border border-[#E7DFD1] bg-white px-2.5 py-1.5 text-xs font-bold text-[#44403C] transition hover:bg-[#FAF6EE] disabled:opacity-60"
+                            className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1.5 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99] disabled:opacity-60"
                           >
                             {isOpeningPrep ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1567,7 +1569,7 @@ export function DashboardPage() {
                             type="button"
                             onClick={() => void handleDelete(summary)}
                             title="刪除功課"
-                            className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#8C7A6B] transition hover:bg-rose-50 hover:text-[#D9381E]"
+                            className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#8C7A6B] transition hover:bg-rose-50 hover:text-[#B55647]"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>

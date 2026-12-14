@@ -183,7 +183,7 @@ export function StudentJoinPage({
   };
 
   return (
-    <div className="alula-paper-bg flex min-h-screen flex-col items-center justify-start px-4 pb-14">
+    <div className="alula-paper-bg font-wenkai flex min-h-screen flex-col items-center justify-start px-4 pb-14">
       {/* 書籤吊繩 */}
       <div className="h-9 w-[1.5px] shrink-0 bg-[#BFC2BC] sm:h-12" aria-hidden="true" />
 
@@ -208,7 +208,7 @@ export function StudentJoinPage({
         <div className="px-6 py-6">
           {loading ? (
             <div className="flex flex-col items-center justify-center py-10 text-slate-500">
-              <Loader2 className="mb-3 h-7 w-7 animate-spin text-[#1E3A5F]" />
+              <Loader2 className="mb-3 h-7 w-7 animate-spin text-[#383B38]" />
               <p className="text-sm font-medium">正在載入工作紙…</p>
             </div>
           ) : !lessonInfo ? (
@@ -230,11 +230,11 @@ export function StudentJoinPage({
                     value={manualCode}
                     onChange={(e) => setManualCode(e.target.value.toUpperCase())}
                     placeholder="例如 CHI-842"
-                    className="flex-1 rounded-2xl border border-slate-200 bg-[#F2F2F7]/60 px-4 py-2.5 font-mono text-sm font-bold text-[#1E3A5F] outline-none transition focus:border-[#1E3A5F] focus:bg-white"
+                    className="flex-1 rounded-2xl border border-slate-200 bg-[#F2F2F7]/60 px-4 py-2.5 font-mono text-sm font-bold text-[#383B38] outline-none transition focus:border-[#383B38] focus:bg-white"
                   />
                   <button
                     type="submit"
-                    className="rounded-2xl bg-[#1E3A5F] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#162C49]"
+                    className="rounded-2xl bg-[#666B70] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#555A5F]"
                   >
                     前往
                   </button>
@@ -246,7 +246,7 @@ export function StudentJoinPage({
               {/* 功課資訊卡片 */}
               <div className="rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE] px-4 py-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="rounded-lg bg-[#E8EEF5] px-2.5 py-0.5 font-mono text-xs font-black tracking-wider text-[#1E3A5F]">
+                  <span className="rounded-lg bg-[#F2F3F0] px-2.5 py-0.5 font-mono text-xs font-black tracking-wider text-[#383B38]">
                     {lessonInfo.workCode}
                   </span>
                   <span className="text-[11px] font-semibold text-slate-500">
@@ -357,7 +357,7 @@ export function StudentJoinPage({
                     value={studentNo}
                     onChange={(e) => setStudentNo(e.target.value.replace(/\D/g, '').slice(0, 4))}
                     placeholder="請輸入 4 位數字，例如：5219"
-                    className="w-full rounded-2xl border border-slate-200 bg-[#F2F2F7]/50 px-4 py-3 font-mono text-sm font-bold tracking-widest text-[#1C2430] outline-none transition focus:border-[#1E3A5F] focus:bg-white"
+                    className="w-full rounded-2xl border border-slate-200 bg-[#F2F2F7]/50 px-4 py-3 font-mono text-sm font-bold tracking-widest text-[#1C2430] outline-none transition focus:border-[#383B38] focus:bg-white"
                   />
                 </div>
 
@@ -376,7 +376,7 @@ export function StudentJoinPage({
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="請輸入中文姓名，例如：陳大文"
-                    className="w-full rounded-2xl border border-slate-200 bg-[#F2F2F7]/50 px-4 py-3 text-sm font-semibold text-[#1C2430] outline-none transition focus:border-[#1E3A5F] focus:bg-white"
+                    className="w-full rounded-2xl border border-slate-200 bg-[#F2F2F7]/50 px-4 py-3 text-sm font-semibold text-[#1C2430] outline-none transition focus:border-[#383B38] focus:bg-white"
                   />
                 </div>
 
@@ -389,7 +389,7 @@ export function StudentJoinPage({
                 <button
                   type="submit"
                   disabled={submitting || !displayName.trim()}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#1E3A5F] px-5 py-3.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#162C49] disabled:opacity-45"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#666B70] px-5 py-3.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#555A5F] disabled:opacity-45"
                 >
                   {submitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

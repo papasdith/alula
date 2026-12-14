@@ -38,7 +38,7 @@ export function PageGridModal({
       <div className="flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5">
           <div>
-            <h2 className="text-base font-bold text-[#1E3A5F]">田 頁面總覽（快速跳頁）</h2>
+            <h2 className="text-base font-bold text-[#383B38]">田 頁面總覽（快速跳頁）</h2>
             <p className="text-xs text-slate-500">
               共 {documents.length} 份文件 · {pages.length} 頁（點擊任何縮圖即時跳轉）
             </p>
@@ -49,7 +49,7 @@ export function PageGridModal({
                 <button
                   type="button"
                   onClick={() => onAddBlankPage('lined')}
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#E8EEF5] px-3 py-1.5 text-xs font-bold text-[#1E3A5F] hover:bg-[#DCE6F2]"
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#F2F3F0] px-3 py-1.5 text-xs font-bold text-[#383B38] hover:bg-[#E8EAE5]"
                 >
                   <FilePlus2 className="h-3.5 w-3.5" />
                   + 橫線空白頁
@@ -86,7 +86,7 @@ export function PageGridModal({
 
               return (
                 <section key={doc.id}>
-                  <h3 className="mb-2.5 text-xs font-extrabold tracking-wide text-[#1E3A5F]">
+                  <h3 className="mb-2.5 text-xs font-extrabold tracking-wide text-[#383B38]">
                     {doc.title}（{docPages.length} 頁）
                   </h3>
                   <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
@@ -97,8 +97,8 @@ export function PageGridModal({
                           key={page.id}
                           className={`flex flex-col overflow-hidden rounded-2xl border-2 bg-white transition ${
                             isActive
-                              ? 'border-[#1E3A5F] ring-2 ring-[#1E3A5F]/20'
-                              : 'border-slate-200 hover:border-[#1E3A5F]/45'
+                              ? 'border-[#383B38] ring-2 ring-[#383B38]/20'
+                              : 'border-slate-200 hover:border-[#383B38]/45'
                           }`}
                         >
                           <button
@@ -117,7 +117,7 @@ export function PageGridModal({
                             />
                             <span
                               className={`absolute top-1.5 left-1.5 rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                                isActive ? 'bg-[#1E3A5F] text-white' : 'bg-[#1C2430]/75 text-white'
+                                isActive ? 'bg-[#666B70] text-white' : 'bg-[#1C2430]/75 text-white'
                               }`}
                             >
                               第 {index + 1} 頁
@@ -154,7 +154,7 @@ export function PageGridModal({
                                   }
                                 }}
                                 title="刪頁"
-                                className="rounded p-1 text-slate-400 hover:bg-[#FDECE9] hover:text-[#D9381E]"
+                                className="rounded p-1 text-slate-400 hover:bg-[#FDECE9] hover:text-[#B55647]"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>

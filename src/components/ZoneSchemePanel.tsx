@@ -162,7 +162,7 @@ export function ZoneSchemePanel({
     <aside className="flex h-full w-full flex-col border-l border-slate-200 bg-white lg:w-84 lg:shrink-0">
       <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
         <div>
-          <h2 className="text-sm font-bold text-[#1E3A5F]">本頁答題區與評分準則</h2>
+          <h2 className="text-sm font-bold text-[#383B38]">本頁答題區與評分準則</h2>
           <p className="text-[11px] text-slate-500">
             本頁 {pageZones.length} 題 · 全功課 {allLessonZones.length} 題
           </p>
@@ -193,7 +193,7 @@ export function ZoneSchemePanel({
         <button
           type="button"
           onClick={onStartDrawZone}
-          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#1E3A5F] px-3 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-[#162C49]"
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#666B70] px-3 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-[#555A5F]"
         >
           <SquareDashed className="h-3.5 w-3.5" />
           {pairing.nextAutoItem
@@ -205,7 +205,7 @@ export function ZoneSchemePanel({
         {schemeBank.length > 0 && (
           <div className="rounded-xl border border-slate-200/90 bg-white p-2.5 space-y-2">
             <div className="flex items-center justify-between text-[11px]">
-              <span className="font-extrabold text-[#1E3A5F]">
+              <span className="font-extrabold text-[#383B38]">
                 配對進度：{pairing.pairedCount} / {pairing.totalCount} 題
               </span>
               <span
@@ -252,7 +252,7 @@ export function ZoneSchemePanel({
                       }
                       className={`rounded-lg px-2 py-0.5 text-[11px] font-bold transition disabled:cursor-default ${
                         idx === 0
-                          ? 'bg-[#D9381E] text-white shadow-2xs hover:bg-[#B82D16] disabled:opacity-90'
+                          ? 'bg-[#B55647] text-white shadow-2xs hover:bg-[#9E473A] disabled:opacity-90'
                           : 'bg-[#FEF6E7] text-[#9A5B13] ring-1 ring-[#F3D299] hover:bg-[#FCECC8] disabled:opacity-80'
                       }`}
                     >
@@ -269,7 +269,7 @@ export function ZoneSchemePanel({
       <div className="flex-1 space-y-4 overflow-y-auto p-4">
         {allLessonZones.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-[#F2F2F7]/70 p-6 text-center">
-            <p className="mb-1.5 text-xs font-bold text-[#1E3A5F]">尚未建立任何答題區</p>
+            <p className="mb-1.5 text-xs font-bold text-[#383B38]">尚未建立任何答題區</p>
             <p className="text-xs leading-relaxed text-slate-500">
               點擊「🔲 框選新題目」後，直接在紙張上拖曳框選即可設定 Q1、Q2、滿分與評分準則。
             </p>
@@ -338,7 +338,7 @@ export function ZoneSchemePanel({
                         onClick={() => onSelectZone(zone.id)}
                         className={`inline-flex items-center gap-1 rounded-xl px-2 py-1.5 text-xs font-bold transition ${
                           active
-                            ? 'bg-[#1E3A5F] text-white shadow-xs'
+                            ? 'bg-[#666B70] text-white shadow-xs'
                             : 'bg-[#F2F2F7] text-slate-700 hover:bg-slate-200'
                         }`}
                       >
@@ -393,7 +393,7 @@ export function ZoneSchemePanel({
             {selectedZone && (
               <div className="space-y-4 rounded-2xl border border-slate-200 bg-[#F8F9FB] p-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-extrabold text-[#1E3A5F]">
+                  <span className="text-xs font-extrabold text-[#383B38]">
                     編輯答題區：{selectedZone.label}
                   </span>
                   <div className="flex items-center gap-1">
@@ -402,7 +402,7 @@ export function ZoneSchemePanel({
                       onClick={() => onToggleSchemePreview(selectedZone.id)}
                       className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
                         viewingSchemeZoneId === selectedZone.id
-                          ? 'bg-[#D9381E] text-white'
+                          ? 'bg-[#B55647] text-white'
                           : 'bg-[#FEF6E7] text-[#9A5B13] hover:bg-[#FCECC8]'
                       }`}
                     >
@@ -413,7 +413,7 @@ export function ZoneSchemePanel({
                       type="button"
                       onClick={() => onDeleteZone(selectedZone.id)}
                       title="刪除此答題區（支援 Undo）"
-                      className="rounded-lg p-1 text-slate-400 transition hover:bg-[#FDECE9] hover:text-[#D9381E]"
+                      className="rounded-lg p-1 text-slate-400 transition hover:bg-[#FDECE9] hover:text-[#B55647]"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -439,7 +439,7 @@ export function ZoneSchemePanel({
                         const hit = schemeBank.find((item) => item.id === e.target.value);
                         if (hit) onAssignBankItemToZone(selectedZone.id, hit);
                       }}
-                      className="w-full rounded-lg border border-[#E5DEC9] bg-white px-2.5 py-1.5 text-xs font-bold text-[#1E3A5F] outline-none focus:border-[#1E3A5F]"
+                      className="w-full rounded-lg border border-[#E5DEC9] bg-white px-2.5 py-1.5 text-xs font-bold text-[#383B38] outline-none focus:border-[#383B38]"
                     >
                       <option value="">-- 選擇準則庫題目重新配對 --</option>
                       {schemeBank.map((item) => {
@@ -461,7 +461,7 @@ export function ZoneSchemePanel({
                       type="text"
                       value={selectedZone.label}
                       onChange={(e) => onUpdateZone(selectedZone.id, { label: e.target.value })}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm font-bold text-[#1C2430] outline-none focus:border-[#1E3A5F]"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm font-bold text-[#1C2430] outline-none focus:border-[#383B38]"
                     />
                     {allLessonZones.some(
                       (z) =>
@@ -469,7 +469,7 @@ export function ZoneSchemePanel({
                         normalizeZoneLabelKey(z.label) ===
                           normalizeZoneLabelKey(selectedZone.label),
                     ) && (
-                      <p className="mt-1 text-[10px] font-bold text-[#D9381E]">
+                      <p className="mt-1 text-[10px] font-bold text-[#B55647]">
                         ⚠️ 全功課已有同名題號，請改用不同編號
                       </p>
                     )}
@@ -487,7 +487,7 @@ export function ZoneSchemePanel({
                           maxScore: Number.isFinite(val) && val >= 0 ? val : 0,
                         });
                       }}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm font-bold text-[#1C2430] outline-none focus:border-[#1E3A5F]"
+                      className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm font-bold text-[#1C2430] outline-none focus:border-[#383B38]"
                     />
                   </div>
                 </div>
@@ -522,7 +522,7 @@ export function ZoneSchemePanel({
                         value={mdPatchDraft}
                         onChange={(e) => setMdPatchDraft(e.target.value)}
                         placeholder={`直接貼上 AI 重寫的 ${selectedZone.label} Markdown（含表格／滿分／參考答案）...`}
-                        className="w-full rounded-lg border border-[#E5DEC9] bg-white p-2 font-mono text-[11px] text-[#1C2430] outline-none focus:border-[#1E3A5F]"
+                        className="w-full rounded-lg border border-[#E5DEC9] bg-white p-2 font-mono text-[11px] text-[#1C2430] outline-none focus:border-[#383B38]"
                       />
                       <div className="flex justify-end gap-1.5">
                         <button
@@ -574,7 +574,7 @@ export function ZoneSchemePanel({
                     value={selectedZone.markingScheme?.referenceImageUrl ?? ''}
                     onChange={(e) => handleRefImageChange(selectedZone, e.target.value)}
                     placeholder="https://..."
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 outline-none focus:border-[#1E3A5F]"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 outline-none focus:border-[#383B38]"
                   />
                 </div>
               </div>

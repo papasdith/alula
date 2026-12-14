@@ -114,7 +114,7 @@ export function StudentToolDock({
                   title={c.name}
                   onClick={() => onChangeColor(c.hex)}
                   className={`flex h-7 w-7 items-center justify-center rounded-full transition ${
-                    selected ? 'ring-2 ring-[#1E3A5F] ring-offset-2' : 'hover:scale-105'
+                    selected ? 'ring-2 ring-[#383B38] ring-offset-2' : 'hover:scale-105'
                   }`}
                 >
                   <span
@@ -156,7 +156,7 @@ export function StudentToolDock({
                   title={`筆尖${preset.label}`}
                   onClick={() => onChangePenWidth(preset.ratio)}
                   className={`flex h-7 w-7 items-center justify-center rounded-xl transition ${
-                    active ? 'bg-[#E8EEF5] text-[#1E3A5F]' : 'text-slate-500 hover:bg-slate-100'
+                    active ? 'bg-[#F2F3F0] text-[#383B38]' : 'text-slate-500 hover:bg-slate-100'
                   }`}
                 >
                   <span
@@ -186,7 +186,7 @@ export function StudentToolDock({
                   title={c.name}
                   onClick={() => onChangeHighlighterColor(c.hex)}
                   className={`flex h-7 w-7 items-center justify-center rounded-full transition ${
-                    selected ? 'ring-2 ring-[#1E3A5F] ring-offset-2' : 'hover:scale-105'
+                    selected ? 'ring-2 ring-[#383B38] ring-offset-2' : 'hover:scale-105'
                   }`}
                 >
                   <span
@@ -228,7 +228,7 @@ export function StudentToolDock({
                   title={`螢光筆${preset.label}`}
                   onClick={() => onChangeHighlighterWidth(preset.ratio)}
                   className={`flex h-7 w-7 items-center justify-center rounded-xl transition ${
-                    active ? 'bg-[#E8EEF5] text-[#1E3A5F]' : 'text-slate-500 hover:bg-slate-100'
+                    active ? 'bg-[#F2F3F0] text-[#383B38]' : 'text-slate-500 hover:bg-slate-100'
                   }`}
                 >
                   <span
@@ -256,7 +256,7 @@ export function StudentToolDock({
             disabled={!canClearPage}
             onClick={onClearPage}
             title="一鍵清空本頁所有手寫筆跡與文字（可按復原救回）"
-            className="inline-flex items-center gap-1 rounded-xl bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-[#D9381E] ring-1 ring-rose-200 transition hover:bg-[#D9381E] hover:text-white disabled:opacity-40"
+            className="inline-flex items-center gap-1 rounded-xl bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-[#B55647] ring-1 ring-rose-200 transition hover:bg-[#B55647] hover:text-white disabled:opacity-40"
           >
             <Trash2 className="h-3.5 w-3.5" />
             清空本頁
@@ -272,7 +272,7 @@ export function StudentToolDock({
           title="書寫筆（再點可調筆色與粗幼）"
           className={`relative flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
             activeTool === 'pen'
-              ? 'bg-[#1C1917] text-white shadow-xs'
+              ? 'bg-[#666B70] text-white shadow-xs'
               : 'text-[#44403C] hover:bg-[#EFE8DB]'
           }`}
         >
@@ -291,7 +291,7 @@ export function StudentToolDock({
           title="螢光筆（再點可調顏色與粗幼）"
           className={`relative flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
             activeTool === 'highlighter'
-              ? 'bg-[#1C1917] text-white shadow-xs'
+              ? 'bg-[#666B70] text-white shadow-xs'
               : 'text-[#44403C] hover:bg-[#EFE8DB]'
           }`}
         >
@@ -310,7 +310,7 @@ export function StudentToolDock({
           title="文字輸入（點紙張即可打字作答）"
           className={`flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
             activeTool === 'text'
-              ? 'bg-[#1C1917] text-white shadow-xs'
+              ? 'bg-[#666B70] text-white shadow-xs'
               : 'text-[#44403C] hover:bg-[#EFE8DB]'
           }`}
         >
@@ -325,7 +325,7 @@ export function StudentToolDock({
           title="橡皮擦"
           className={`flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
             activeTool === 'eraser'
-              ? 'bg-[#1C1917] text-white shadow-xs'
+              ? 'bg-[#666B70] text-white shadow-xs'
               : 'text-[#44403C] hover:bg-[#EFE8DB]'
           }`}
         >
@@ -340,7 +340,7 @@ export function StudentToolDock({
           title="捲動與縮放頁面（免誤觸寫字）"
           className={`flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
             activeTool === 'hand'
-              ? 'bg-[#1C1917] text-white shadow-xs'
+              ? 'bg-[#666B70] text-white shadow-xs'
               : 'text-[#44403C] hover:bg-[#EFE8DB]'
           }`}
         >

@@ -740,7 +740,7 @@ export function StudentWorkPage({
   if (loading || !bundle || !student) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#F2F2F7] text-slate-500">
-        <Loader2 className="mb-3 h-7 w-7 animate-spin text-[#1E3A5F]" />
+        <Loader2 className="mb-3 h-7 w-7 animate-spin text-[#383B38]" />
         <p className="text-sm font-semibold">正在開啟個人工作紙…</p>
       </div>
     );
@@ -758,7 +758,7 @@ export function StudentWorkPage({
               alt="Alula"
               className="hidden h-7 w-7 shrink-0 rounded-lg border border-[#E7DFD1] object-cover sm:block"
             />
-            <span className="inline-flex shrink-0 items-center rounded-xl bg-[#1C1917] px-2.5 py-1 text-xs font-extrabold text-white">
+            <span className="inline-flex shrink-0 items-center rounded-xl bg-[#666B70] px-2.5 py-1 text-xs font-extrabold text-white">
               {student.studentKey}
             </span>
             <h1 className="truncate text-sm font-extrabold text-[#1C1917]">
@@ -828,7 +828,7 @@ export function StudentWorkPage({
               </div>
             )}
             {docPages.length > 1 && (
-              <div className="flex items-center rounded-xl border border-slate-200 bg-[#F2F2F7]/70 p-0.5 text-xs font-bold text-[#1E3A5F]">
+              <div className="flex items-center rounded-xl border border-slate-200 bg-[#F2F2F7]/70 p-0.5 text-xs font-bold text-[#383B38]">
                 <button
                   type="button"
                   onClick={() => handleStepPage(-1)}
@@ -878,7 +878,7 @@ export function StudentWorkPage({
               {copiedLink ? (
                 <Check className="h-3.5 w-3.5 text-emerald-600" />
               ) : (
-                <Link2 className="h-3.5 w-3.5 text-[#1E3A5F]" />
+                <Link2 className="h-3.5 w-3.5 text-[#383B38]" />
               )}
               <span className="hidden md:inline">{copiedLink ? '已複製' : '唯讀連結'}</span>
             </button>
@@ -888,7 +888,7 @@ export function StudentWorkPage({
               onClick={() => void handleExportPdf()}
               disabled={Boolean(exportProgress)}
               title="匯出個人工作紙 PDF（供上載至 Google Classroom）"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E3A5F] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#162C49] disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#666B70] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#555A5F] disabled:opacity-60"
             >
               {exportProgress ? (
                 <>
@@ -919,8 +919,8 @@ export function StudentWorkPage({
                   onClick={() => handleSwitchDoc(doc.id)}
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-bold transition ${
                     isCurrent
-                      ? 'bg-[#1E3A5F] text-white shadow-xs'
-                      : 'bg-white text-slate-600 ring-1 ring-slate-200/80 hover:bg-[#E8EEF5] hover:text-[#1E3A5F]'
+                      ? 'bg-[#666B70] text-white shadow-xs'
+                      : 'bg-white text-slate-600 ring-1 ring-slate-200/80 hover:bg-[#F2F3F0] hover:text-[#383B38]'
                   }`}
                 >
                   <FileText className="h-3.5 w-3.5" />

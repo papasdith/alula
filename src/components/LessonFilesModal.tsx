@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   Check,
   Copy,
   Download,
-  ExternalLink,
   FilePlus,
   FolderOpen,
   Pencil,
@@ -88,17 +86,15 @@ export function LessonFilesModal({
     const h = window.location.hostname;
     return h === 'localhost' || h === '127.0.0.1';
   }, []);
-  const [useProdOrigin, setUseProdOrigin] = useState(isLocalhost);
-
   const activeWorkCode = normalizeWorkCode(workCode) || lesson.workCode;
   const joinUrl = useMemo(() => {
-    const origin = useProdOrigin
+    const origin = isLocalhost
       ? PROD_ORIGIN
       : typeof window !== 'undefined'
         ? window.location.origin
         : PROD_ORIGIN;
     return `${origin}/l/${encodeURIComponent(activeWorkCode)}`;
-  }, [activeWorkCode, useProdOrigin]);
+  }, [activeWorkCode, isLocalhost]);
 
   useEffect(() => {
     let active = true;
@@ -198,7 +194,7 @@ export function LessonFilesModal({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#1C1917]/45 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#666B70]/45 p-4 backdrop-blur-xs">
       <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[#E7DFD1] bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-[#EFE8DB] bg-[#FAF6EE] px-6 py-4">
           <div className="flex items-center gap-2.5">
@@ -229,7 +225,7 @@ export function LessonFilesModal({
                   type="text"
                   value={lessonTitle}
                   onChange={(e) => setLessonTitle(e.target.value)}
-                  className="w-full rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 text-sm outline-none focus:border-[#1C1917]"
+                  className="w-full rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 text-sm outline-none focus:border-[#666B70]"
                 />
               </div>
               <div className="sm:col-span-4">
@@ -238,13 +234,13 @@ export function LessonFilesModal({
                   type="text"
                   value={workCode}
                   onChange={(e) => setWorkCode(e.target.value.toUpperCase())}
-                  className="w-full rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 font-mono text-sm font-bold text-[#1C1917] uppercase outline-none focus:border-[#1C1917]"
+                  className="w-full rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 font-mono text-sm font-bold text-[#1C1917] uppercase outline-none focus:border-[#666B70]"
                 />
               </div>
               <div className="flex items-end sm:col-span-2">
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-[#1C1917] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#292524]"
+                  className="w-full rounded-xl bg-[#666B70] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#555A5F]"
                 >
                   儲存
                 </button>
@@ -277,31 +273,14 @@ export function LessonFilesModal({
                 <QrCode className="h-4 w-4 text-[#CE8461]" />
                 <h3 className="text-xs font-extrabold text-[#1C1917]">學生入座連結與 QR Code</h3>
               </div>
-              <p className="truncate rounded-xl border border-[#E7DFD1] bg-white px-3 py-1.5 font-mono text-[11px] text-[#57534E]">
+              <p className="truncate rounded-xl border border-[#E6E5DF] bg-white px-3 py-1.5 font-mono text-[11px] text-[#4A4D4A]">
                 {joinUrl}
               </p>
-              {isLocalhost && (
-                <div className="flex flex-wrap items-center justify-center gap-2 rounded-xl border border-amber-200 bg-amber-50/90 px-2.5 py-1.5 text-[11px] text-amber-900 sm:justify-start">
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-                  <span className="font-semibold">
-                    {useProdOrigin
-                      ? '已改用正式網址，手機／iPad 可即掃'
-                      : 'localhost 手機掃唔到，建議切正式網址'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setUseProdOrigin((v) => !v)}
-                    className="rounded-lg bg-amber-900 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-amber-800"
-                  >
-                    {useProdOrigin ? '切回本機' : '改用正式網址'}
-                  </button>
-                </div>
-              )}
               <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
                 <button
                   type="button"
                   onClick={() => void handleCopyJoinUrl()}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#292524]"
+                  className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#5F87A8] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#4F7595]"
                 >
                   {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                   {copiedLink ? '已複製連結' : '複製入座連結'}
@@ -310,20 +289,11 @@ export function LessonFilesModal({
                   type="button"
                   onClick={handleDownloadQrPng}
                   disabled={!qrDataUrl}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7DFD1] bg-white px-3 py-1.5 text-xs font-bold text-[#1C1917] transition hover:bg-[#FAF6EE] disabled:opacity-40"
+                  className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#DCDCD5] bg-white px-3 py-1.5 text-xs font-bold text-[#272A27] transition hover:bg-[#F7F7F4] disabled:opacity-40"
                 >
                   <Download className="h-3.5 w-3.5" />
                   下載 QR PNG
                 </button>
-                <a
-                  href={joinUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7DFD1] bg-white px-3 py-1.5 text-xs font-bold text-[#9A5B3E] transition hover:bg-[#FAF6EE]"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  開啟學生頁
-                </a>
               </div>
             </div>
           </div>
@@ -332,10 +302,10 @@ export function LessonFilesModal({
           {lesson.mode === 'batch' ? (
             <div className="space-y-4">
               {onAppendBatchStudents && (
-                <div className="rounded-2xl border border-[#1E3A5F]/20 bg-[#EEF3F9]/60 p-4">
+                <div className="rounded-2xl border border-[#383B38]/20 bg-[#F2F3F0]/60 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-xs font-extrabold text-[#1E3A5F]">
+                      <h3 className="text-xs font-extrabold text-[#383B38]">
                         補加更多學生答卷（PDF / 圖片）
                       </h3>
                       <p className="mt-0.5 text-[11px] text-[#57534E]">
@@ -346,7 +316,7 @@ export function LessonFilesModal({
                       type="button"
                       disabled={batchAddProgress !== null}
                       onClick={() => batchAddInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E3A5F] px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#162C49] disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#666B70] px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#555A5F] disabled:opacity-50"
                     >
                       <Upload className="h-3.5 w-3.5" />
                       選擇學生答卷補加
@@ -361,7 +331,7 @@ export function LessonFilesModal({
                     />
                   </div>
                   {batchAddProgress && (
-                    <div className="mt-3 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#1E3A5F] shadow-2xs">
+                    <div className="mt-3 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#383B38] shadow-2xs">
                       已補加 {batchAddProgress.done} / {batchAddProgress.total} 位學生（{batchAddProgress.label}）…
                     </div>
                   )}
@@ -430,20 +400,20 @@ export function LessonFilesModal({
           ) : (
             <>
           <div className="rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE]/40 p-4">
-            <h3 className="mb-3 text-xs font-bold text-[#1E3A5F]">上載新文件（PDF / JPG / PNG）</h3>
+            <h3 className="mb-3 text-xs font-bold text-[#383B38]">上載新文件（PDF / JPG / PNG）</h3>
             <div className="flex flex-col gap-3 sm:flex-row">
               <input
                 type="text"
                 value={newDocTitle}
                 onChange={(e) => setNewDocTitle(e.target.value)}
                 placeholder="文件名稱（留空則自動用檔名，例如：答題紙）"
-                className="flex-1 rounded-xl border border-[#1E3A5F]/25 bg-white px-3.5 py-2 text-sm outline-none focus:border-[#1E3A5F]"
+                className="flex-1 rounded-xl border border-[#383B38]/25 bg-white px-3.5 py-2 text-sm outline-none focus:border-[#383B38]"
               />
               <button
                 type="button"
                 disabled={progress !== null}
                 onClick={() => newDocFileInputRef.current?.click()}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#1E3A5F] px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#162C49] disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#666B70] px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#555A5F] disabled:opacity-50"
               >
                 <Upload className="h-4 w-4" />
                 選擇檔案上載
@@ -459,7 +429,7 @@ export function LessonFilesModal({
             </div>
 
             {progress && (
-              <div className="mt-3 rounded-xl bg-white px-3.5 py-2.5 text-xs font-semibold text-[#1E3A5F] shadow-2xs">
+              <div className="mt-3 rounded-xl bg-white px-3.5 py-2.5 text-xs font-semibold text-[#383B38] shadow-2xs">
                 正在獨立分頁解析「{progress.fileName}」：第 {progress.current} / {progress.total} 頁...
               </div>
             )}
@@ -499,7 +469,7 @@ export function LessonFilesModal({
                               autoFocus
                               value={editingDocTitle}
                               onChange={(e) => setEditingDocTitle(e.target.value)}
-                              className="flex-1 rounded-lg border border-[#1E3A5F] px-2.5 py-1 text-sm outline-none"
+                              className="flex-1 rounded-lg border border-[#383B38] px-2.5 py-1 text-sm outline-none"
                             />
                             <button
                               type="button"
@@ -507,7 +477,7 @@ export function LessonFilesModal({
                                 await onRenameDocument(doc.id, editingDocTitle);
                                 setEditingDocId(null);
                               }}
-                              className="rounded-lg bg-[#1E3A5F] p-1.5 text-white hover:bg-[#162C49]"
+                              className="rounded-lg bg-[#666B70] p-1.5 text-white hover:bg-[#555A5F]"
                             >
                               <Check className="h-3.5 w-3.5" />
                             </button>
@@ -527,7 +497,7 @@ export function LessonFilesModal({
                             appendTargetDocIdRef.current = doc.id;
                             appendFileInputRef.current?.click();
                           }}
-                          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-[#1E3A5F] transition hover:bg-[#F2F2F7]"
+                          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-[#383B38] transition hover:bg-[#F2F2F7]"
                         >
                           <FilePlus className="h-3.5 w-3.5" />
                           追加頁
@@ -539,7 +509,7 @@ export function LessonFilesModal({
                             setEditingDocTitle(doc.title);
                           }}
                           title="修改文件名稱"
-                          className="rounded-xl p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-[#1E3A5F]"
+                          className="rounded-xl p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-[#383B38]"
                         >
                           <Pencil className="h-4 w-4" />
                         </button>
@@ -551,7 +521,7 @@ export function LessonFilesModal({
                             }
                           }}
                           title="刪除整份文件"
-                          className="rounded-xl p-1.5 text-slate-400 transition hover:bg-[#FDECE9] hover:text-[#D9381E]"
+                          className="rounded-xl p-1.5 text-slate-400 transition hover:bg-[#FDECE9] hover:text-[#B55647]"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -575,7 +545,7 @@ export function LessonFilesModal({
                     : `已入座學生名單（共 ${students.length} 位學生）`}
                 </h3>
                 {lesson.mode === 'batch' && (
-                  <span className="rounded-full bg-[#1E3A5F]/10 px-2 py-0.5 text-[10px] font-extrabold text-[#1E3A5F]">
+                  <span className="rounded-full bg-[#666B70]/10 px-2 py-0.5 text-[10px] font-extrabold text-[#383B38]">
                     批次掃描卷模式
                   </span>
                 )}
@@ -621,7 +591,7 @@ export function LessonFilesModal({
                                   }
                                 }}
                                 title={`刪除 ${label} 的答卷`}
-                                className="rounded-md p-0.5 text-[#8C7A6B] transition hover:bg-rose-50 hover:text-[#D9381E]"
+                                className="rounded-md p-0.5 text-[#8C7A6B] transition hover:bg-rose-50 hover:text-[#B55647]"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
@@ -641,7 +611,7 @@ export function LessonFilesModal({
           <p className="text-xs font-semibold text-[#6E6259]">
             {lesson.mode === 'batch' ? (
               <>
-                已匯入 <span className="font-extrabold text-[#1E3A5F]">{students.length}</span> 位學生 · 基準範本{' '}
+                已匯入 <span className="font-extrabold text-[#383B38]">{students.length}</span> 位學生 · 基準範本{' '}
                 <span className="font-extrabold text-[#1C1917]">{pages.length}</span> 頁
               </>
             ) : (
@@ -656,7 +626,7 @@ export function LessonFilesModal({
             type="button"
             disabled={progress !== null}
             onClick={onClose}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#292524] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#666B70] px-5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#555A5F] disabled:opacity-50"
           >
             <Check className="h-3.5 w-3.5" />
             確定並進入工作紙

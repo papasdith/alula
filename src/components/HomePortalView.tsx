@@ -8,6 +8,7 @@ import {
   Plus,
 } from 'lucide-react';
 import type { LessonSummary } from '@/core';
+import { UiFontScalePicker } from './UiFontScalePicker';
 
 export interface HomePortalViewProps {
   liveCount: number;
@@ -66,7 +67,7 @@ export function HomePortalView({
   onSignOut,
 }: HomePortalViewProps) {
   return (
-    <div className="alula-paper-bg flex min-h-screen flex-col text-[#383B38]">
+    <div className="alula-paper-bg font-wenkai flex min-h-screen flex-col text-[#383B38]">
       {/* 頂部純淨白書頁導覽列 */}
       <header className="safe-top alula-glass sticky top-0 z-20 border-b border-[#E6E5DF]">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
@@ -81,19 +82,22 @@ export function HomePortalView({
             </span>
           </div>
 
-          {cloudEnabled && teacherEmail && (
-            <button
-              type="button"
-              onClick={onSignOut}
-              title={`目前登入：${teacherEmail}（點擊登出）`}
-              className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#E6E5DF] bg-[#F8F9F7] px-3 py-1.5 text-xs font-medium text-[#5C605C] transition hover:border-[#D9A79C] hover:bg-[#FCF6F5] hover:text-[#B86252]"
-            >
-              <span className="hidden max-w-36 truncate sm:inline">
-                {teacherEmail.split('@')[0]}
-              </span>
-              <LogOut className="h-3.5 w-3.5" />
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            <UiFontScalePicker variant="compact" />
+            {cloudEnabled && teacherEmail && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                title={`目前登入：${teacherEmail}（點擊登出）`}
+                className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#E6E5DF] bg-[#F8F9F7] px-3 py-1.5 text-xs font-medium text-[#5C605C] transition hover:border-[#D9A79C] hover:bg-[#FCF6F5] hover:text-[#B86252]"
+              >
+                <span className="hidden max-w-36 truncate sm:inline">
+                  {teacherEmail.split('@')[0]}
+                </span>
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
@@ -116,7 +120,7 @@ export function HomePortalView({
             <div>
               <div className="mb-5 flex items-center justify-between border-b border-dashed border-[#E6E5DF] pb-4">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-[8px] border border-[#D4E3DA] bg-[#EDF3EF] text-[#587865]">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-[8px] border border-[#CAD8E4] bg-[#EEF3F7] text-[#4F7595]">
                     <BookOpen className="h-5 w-5" />
                   </div>
                   <h2 className="font-editorial text-xl font-bold tracking-[0.06em] text-[#383B38]">
@@ -150,7 +154,7 @@ export function HomePortalView({
               <button
                 type="button"
                 onClick={onEnterLive}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-[6px] bg-[#6E8F7B] px-5 py-2.5 text-sm font-bold tracking-[0.1em] text-white shadow-2xs transition hover:bg-[#587865]"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-[6px] bg-[#5F87A8] px-5 py-2.5 text-sm font-bold tracking-[0.1em] text-white shadow-2xs transition hover:bg-[#4F7595]"
               >
                 <span>進入互動課堂</span>
                 <ArrowRight className="h-4 w-4" />
@@ -158,9 +162,9 @@ export function HomePortalView({
               <button
                 type="button"
                 onClick={onCreateLive}
-                className="inline-flex items-center justify-center gap-1.5 rounded-[6px] border border-[#E6E5DF] bg-white px-4 py-2.5 text-xs font-bold text-[#4E524E] transition hover:border-[#6E8F7B] hover:bg-[#F8F9F7] hover:text-[#383B38]"
+                className="inline-flex items-center justify-center gap-1.5 rounded-[6px] border border-[#E6E5DF] bg-white px-4 py-2.5 text-xs font-bold text-[#4E524E] transition hover:border-[#5F87A8] hover:bg-[#F8F9F7] hover:text-[#383B38]"
               >
-                <Plus className="h-3.5 w-3.5 text-[#6E8F7B]" />
+                <Plus className="h-3.5 w-3.5 text-[#5F87A8]" />
                 建立新功課
               </button>
             </div>
@@ -202,7 +206,7 @@ export function HomePortalView({
               <button
                 type="button"
                 onClick={onEnterBatch}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-[6px] bg-[#383B38] px-5 py-2.5 text-sm font-bold tracking-[0.1em] text-white shadow-2xs transition hover:bg-[#242624]"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-[6px] bg-[#666B70] px-5 py-2.5 text-sm font-bold tracking-[0.1em] text-white shadow-2xs transition hover:bg-[#555A5F]"
               >
                 <span>進入批次批改</span>
                 <ArrowRight className="h-4 w-4" />
@@ -245,7 +249,7 @@ export function HomePortalView({
                         className={`rounded-[4px] px-2 py-0.5 text-[10px] font-bold ${
                           isBatch
                             ? 'bg-[#FBF7F4] text-[#8A5432]'
-                            : 'bg-[#EDF3EF] text-[#587865]'
+                            : 'bg-[#EEF3F7] text-[#4F7595]'
                         }`}
                       >
                         {isBatch ? '批次卷' : '互動課堂'}
@@ -257,7 +261,7 @@ export function HomePortalView({
 
                     <div className="mt-2.5 flex items-center gap-1.5">
                       {isOpening && (
-                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#6E8F7B]" />
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#5F87A8]" />
                       )}
                       <span className="truncate text-sm font-bold text-[#383B38]">
                         {summary.lesson.title}
