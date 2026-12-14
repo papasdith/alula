@@ -120,7 +120,7 @@ export function HomePortalView({
             <div>
               <div className="mb-5 flex items-center justify-between border-b border-dashed border-[#E6E5DF] pb-4">
                 <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-[8px] border border-[#CAD8E4] bg-[#EEF3F7] text-[#4F7595]">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-[8px] border border-[#CAD8E4] bg-[#EEF3F7] text-[#456987]">
                     <BookOpen className="h-5 w-5" />
                   </div>
                   <h2 className="font-editorial text-xl font-bold tracking-[0.06em] text-[#383B38]">
@@ -154,7 +154,7 @@ export function HomePortalView({
               <button
                 type="button"
                 onClick={onEnterLive}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-[6px] bg-[#5F87A8] px-5 py-2.5 text-sm font-bold tracking-[0.1em] text-white shadow-2xs transition hover:bg-[#4F7595]"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-[6px] bg-[#537B9C] px-5 py-2.5 text-sm font-bold tracking-[0.1em] text-white shadow-2xs transition hover:bg-[#456987]"
               >
                 <span>進入互動課堂</span>
                 <ArrowRight className="h-4 w-4" />
@@ -162,9 +162,9 @@ export function HomePortalView({
               <button
                 type="button"
                 onClick={onCreateLive}
-                className="inline-flex items-center justify-center gap-1.5 rounded-[6px] border border-[#E6E5DF] bg-white px-4 py-2.5 text-xs font-bold text-[#4E524E] transition hover:border-[#5F87A8] hover:bg-[#F8F9F7] hover:text-[#383B38]"
+                className="inline-flex items-center justify-center gap-1.5 rounded-[6px] border border-[#E6E5DF] bg-white px-4 py-2.5 text-xs font-bold text-[#4E524E] transition hover:border-[#537B9C] hover:bg-[#F8F9F7] hover:text-[#383B38]"
               >
-                <Plus className="h-3.5 w-3.5 text-[#5F87A8]" />
+                <Plus className="h-3.5 w-3.5 text-[#537B9C]" />
                 建立新功課
               </button>
             </div>
@@ -206,7 +206,7 @@ export function HomePortalView({
               <button
                 type="button"
                 onClick={onEnterBatch}
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-[6px] bg-[#666B70] px-5 py-2.5 text-sm font-bold tracking-[0.1em] text-white shadow-2xs transition hover:bg-[#555A5F]"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-[6px] bg-[#6C7278] px-5 py-2.5 text-sm font-bold tracking-[0.1em] text-white shadow-2xs transition hover:bg-[#5B6167]"
               >
                 <span>進入批次批改</span>
                 <ArrowRight className="h-4 w-4" />
@@ -249,7 +249,7 @@ export function HomePortalView({
                         className={`rounded-[4px] px-2 py-0.5 text-[10px] font-bold ${
                           isBatch
                             ? 'bg-[#FBF7F4] text-[#8A5432]'
-                            : 'bg-[#EEF3F7] text-[#4F7595]'
+                            : 'bg-[#EEF3F7] text-[#456987]'
                         }`}
                       >
                         {isBatch ? '批次卷' : '互動課堂'}
@@ -261,7 +261,7 @@ export function HomePortalView({
 
                     <div className="mt-2.5 flex items-center gap-1.5">
                       {isOpening && (
-                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#5F87A8]" />
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#537B9C]" />
                       )}
                       <span className="truncate text-sm font-bold text-[#383B38]">
                         {summary.lesson.title}

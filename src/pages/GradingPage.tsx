@@ -771,7 +771,7 @@ export function GradingPage() {
             <button
               type="button"
               onClick={() => void syncLatestWorkspace()}
-              className="rounded-2xl bg-[#666B70] px-4 py-2 text-xs font-bold text-white hover:bg-[#555A5F]"
+              className="rounded-2xl bg-[#6C7278] px-4 py-2 text-xs font-bold text-white hover:bg-[#5B6167]"
             >
               重新整理名單
             </button>
@@ -1607,9 +1607,9 @@ export function GradingPage() {
       aria-orientation="vertical"
       title="左右拖曳調整評分欄與工作紙闊度"
       onPointerDown={startResizeSplit}
-      className="no-touch-select group z-30 flex w-3 shrink-0 cursor-col-resize items-center justify-center bg-slate-200/60 transition hover:bg-[#666B70]/20 active:bg-[#666B70]/30"
+      className="no-touch-select group z-30 flex w-3 shrink-0 cursor-col-resize items-center justify-center bg-slate-200/60 transition hover:bg-[#6C7278]/20 active:bg-[#6C7278]/30"
     >
-      <div className="h-12 w-1 rounded-full bg-slate-400/70 transition group-hover:bg-[#666B70]" />
+      <div className="h-12 w-1 rounded-full bg-slate-400/70 transition group-hover:bg-[#6C7278]" />
     </div>
   );
 

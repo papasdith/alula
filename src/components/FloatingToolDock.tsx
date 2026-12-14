@@ -374,11 +374,11 @@ export function FloatingToolDock({
                       title={preset.name}
                       onClick={() => onSelectPenWidth(preset.ratio)}
                       className={`flex h-6 w-6 items-center justify-center rounded-lg transition ${
-                        active ? 'bg-[#666B70]' : 'bg-[#F2F2F7] hover:bg-slate-200'
+                        active ? 'bg-[#6C7278]' : 'bg-[#F2F2F7] hover:bg-slate-200'
                       }`}
                     >
                       <span
-                        className={`rounded-full ${active ? 'bg-white' : 'bg-[#666B70]'}`}
+                        className={`rounded-full ${active ? 'bg-white' : 'bg-[#6C7278]'}`}
                         style={{ width: `${preset.dotPx}px`, height: `${preset.dotPx}px` }}
                       />
                     </button>
@@ -401,7 +401,7 @@ export function FloatingToolDock({
                       title={preset.name}
                       onClick={() => onSelectHighlighterWidth(preset.ratio)}
                       className={`flex h-6 w-6 items-center justify-center rounded-lg transition ${
-                        active ? 'bg-[#666B70]' : 'bg-[#F2F2F7] hover:bg-slate-200'
+                        active ? 'bg-[#6C7278]' : 'bg-[#F2F2F7] hover:bg-slate-200'
                       }`}
                     >
                       <span
@@ -530,7 +530,7 @@ export function FloatingToolDock({
           const activeClass =
             item.accent === 'red'
               ? 'bg-[#B55647] text-white shadow-sm'
-              : 'bg-[#666B70] text-white shadow-sm';
+              : 'bg-[#6C7278] text-white shadow-sm';
           const idleClass =
             item.accent === 'ink'
               ? 'bg-[#F2F3F0] text-[#383B38] hover:bg-[#E8EAE5]'
@@ -639,7 +639,7 @@ export function FloatingToolDock({
           }
           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
             applePencilOnly
-              ? 'bg-[#666B70] text-white shadow-xs'
+              ? 'bg-[#6C7278] text-white shadow-xs'
               : 'text-slate-600 hover:bg-slate-200/60'
           }`}
         >
@@ -716,7 +716,7 @@ export function FloatingToolDock({
                     onClick={() => onChangeDockPosition(pos.id)}
                     className={`rounded-full p-1.5 transition ${
                       active
-                        ? 'bg-[#666B70] text-white shadow-2xs'
+                        ? 'bg-[#6C7278] text-white shadow-2xs'
                         : 'text-slate-500 hover:text-[#383B38]'
                     }`}
                   >

@@ -90,7 +90,7 @@ export function StudentJoinQrModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#666B70]/55 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#6C7278]/55 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
@@ -138,7 +138,7 @@ export function StudentJoinQrModal({
             <button
               type="button"
               onClick={() => void handleCopy()}
-              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[8px] bg-[#5F87A8] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#4F7595]"
+              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[8px] bg-[#537B9C] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#456987]"
             >
               {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
               {copied ? '已複製連結' : '複製入座連結'}

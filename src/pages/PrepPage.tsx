@@ -923,7 +923,7 @@ export function PrepPage() {
           <button
             type="button"
             onClick={() => store.setView('grading')}
-            className="rounded-lg bg-[#666B70] px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-[#555A5F]"
+            className="rounded-lg bg-[#6C7278] px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-[#5B6167]"
           >
             進入全班批改總覽 →
           </button>
@@ -998,7 +998,7 @@ export function PrepPage() {
                   <button
                     type="button"
                     onClick={() => store.setFilesModalOpen(true)}
-                    className="rounded-2xl bg-[#666B70] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#555A5F]"
+                    className="rounded-2xl bg-[#6C7278] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#5B6167]"
                   >
                     📂 上載 PDF / 圖片
                   </button>

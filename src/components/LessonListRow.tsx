@@ -85,7 +85,7 @@ export function LessonListRow({
           <button
             type="button"
             onClick={() => onOpenPrep(lesson.id)}
-            className="inline-flex items-center gap-1 rounded-xl bg-[#666B70] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#555A5F]"
+            className="inline-flex items-center gap-1 rounded-xl bg-[#6C7278] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#5B6167]"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
             備課
@@ -110,7 +110,7 @@ export function LessonListRow({
             type="button"
             onClick={() => onExportExcelPlaceholder(lesson.title)}
             title="匯出 Excel（Phase 6）"
-            className="rounded-lg border border-[#95D5B2] bg-[#E8F5EE] p-1.5 text-[#2D6A4F] hover:bg-[#D8EFE2]"
+            className="rounded-lg border border-[#CFDCD4] bg-[#EDF3EF] p-1.5 text-[#4A6B57] hover:bg-[#E2ECE6]"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" />
           </button>

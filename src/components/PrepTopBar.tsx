@@ -110,7 +110,7 @@ export function PrepTopBar({
         <button
           type="button"
           onClick={onToggleFullscreen}
-          className="inline-flex items-center gap-1 rounded-full bg-[#666B70] px-2.5 py-1 text-[11px] text-white hover:bg-[#555A5F]"
+          className="inline-flex items-center gap-1 rounded-full bg-[#6C7278] px-2.5 py-1 text-[11px] text-white hover:bg-[#5B6167]"
         >
           <Minimize2 className="h-3 w-3" />
           退出全螢幕
@@ -169,14 +169,14 @@ export function PrepTopBar({
               title="設定全卷計分規則（純加總／DSE 甲乙部比重／折算公式）與分項給分模板"
               className={`inline-flex items-center gap-1 rounded-[8px] border px-3 py-1.5 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition active:scale-[0.99] ${
                 scoringBadgeText
-                  ? 'border-[#5F87A8] bg-[#EEF3F7] text-[#355570]'
+                  ? 'border-[#537B9C] bg-[#EEF3F7] text-[#355570]'
                   : 'border-[#DCDCD5] bg-white text-[#2F3330] hover:border-[#BDBDB4] hover:bg-[#F7F7F4]'
               }`}
             >
-              <Calculator className="h-3.5 w-3.5 text-[#5F87A8]" />
+              <Calculator className="h-3.5 w-3.5 text-[#537B9C]" />
               <span>計分規則</span>
               {scoringBadgeText && (
-                <span className="hidden rounded-[4px] bg-[#5F87A8]/15 px-1.5 py-0.5 text-[10px] font-bold sm:inline">
+                <span className="hidden rounded-[4px] bg-[#537B9C]/15 px-1.5 py-0.5 text-[10px] font-bold sm:inline">
                   {scoringBadgeText}
                 </span>
               )}
@@ -187,13 +187,13 @@ export function PrepTopBar({
             onClick={onOpenFilesModal}
             className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-3 py-1.5 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
           >
-            <FolderOpen className="h-3.5 w-3.5 text-[#5F87A8]" />
+            <FolderOpen className="h-3.5 w-3.5 text-[#537B9C]" />
             文件管理
           </button>
           <button
             type="button"
             onClick={onSwitchToGrading}
-            className="inline-flex items-center gap-1 rounded-[8px] bg-[#5F87A8] px-3 py-1.5 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#4F7595] active:scale-[0.99]"
+            className="inline-flex items-center gap-1 rounded-[8px] bg-[#537B9C] px-3 py-1.5 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#456987] active:scale-[0.99]"
           >
             <PenTool className="h-3.5 w-3.5" />
             批改工作台
@@ -214,7 +214,7 @@ export function PrepTopBar({
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
         <div className="flex flex-wrap items-center gap-1.5">
           {lesson.mode === 'batch' ? (
-            <span className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#666B70] px-3 py-1.5 text-xs font-bold text-white shadow-2xs">
+            <span className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#6C7278] px-3 py-1.5 text-xs font-bold text-white shadow-2xs">
               📑 Control 卷（基準框題範本）
             </span>
           ) : (
@@ -227,7 +227,7 @@ export function PrepTopBar({
                   onClick={() => onSelectDoc(doc.id)}
                   className={`rounded-[8px] px-3 py-1.5 text-xs font-bold transition ${
                     active
-                      ? 'bg-[#666B70] text-white shadow-2xs'
+                      ? 'bg-[#6C7278] text-white shadow-2xs'
                       : 'border border-[#E4E3DD] bg-[#F4F3EF] text-[#383B38] hover:bg-[#EAE9E3]'
                   }`}
                 >
@@ -294,7 +294,7 @@ export function PrepTopBar({
           <button
             type="button"
             onClick={onOpenPageGrid}
-            className="ml-1 inline-flex items-center gap-1 rounded-lg bg-[#666B70] px-2.5 py-1.5 text-xs font-bold text-white hover:bg-[#555A5F]"
+            className="ml-1 inline-flex items-center gap-1 rounded-lg bg-[#6C7278] px-2.5 py-1.5 text-xs font-bold text-white hover:bg-[#5B6167]"
           >
             <LayoutGrid className="h-3.5 w-3.5" />
             總覽

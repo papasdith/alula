@@ -8,15 +8,15 @@
   --border-stone: #E6E5DF;
   --ink-charcoal: #272A27;
   --ink-muted: #4A4D4A;
-  --ink-sage: #5F87A8;
-  --ink-sage-dark: #4F7595;
+  --ink-sage: #537B9C;
+  --ink-sage-dark: #456987;
   --ink-mocha: #8A5432;
   --ink-terracotta: #C97A57;
-  --ink-primary: #5F87A8;
-  --ink-primary-hover: #4F7595;
+  --ink-primary: #537B9C;
+  --ink-primary-hover: #456987;
   --ink-cinnabar: #D9381E;
   --ink-cinnabar-hover: #B82D16;
-  --ink-jade: #5F87A8;
+  --ink-jade: #537B9C;
 }
 
 html,
@@ -137,7 +137,7 @@ a:focus:not(:focus-visible) {
 
 button:focus-visible,
 select:focus-visible {
-  outline: 2px solid #5F87A8;
+  outline: 2px solid #537B9C;
   outline-offset: 1px;
 }
 

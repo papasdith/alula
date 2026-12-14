@@ -462,7 +462,7 @@ export function RichSchemeEditor({
             <button
               type="button"
               onClick={() => setIsFullscreen(false)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#666B70] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#555A5F]"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#6C7278] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#5B6167]"
             >
               <Minimize2 className="h-3.5 w-3.5" />
               完成並退出全螢幕

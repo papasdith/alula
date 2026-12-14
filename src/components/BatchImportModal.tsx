@@ -183,7 +183,7 @@ export function BatchImportModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#666B70]/50 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#6C7278]/50 p-4 backdrop-blur-xs"
       onClick={() => {
         if (!isBusy) onClose();
       }}
@@ -313,7 +313,7 @@ export function BatchImportModal({
                 type="button"
                 disabled={isBusy}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#666B70] px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#555A5F] disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#6C7278] px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#5B6167] disabled:opacity-50"
               >
                 <Upload className="h-4 w-4" />
                 {items.length === 0
@@ -353,7 +353,7 @@ export function BatchImportModal({
                         key={item.id}
                         className={`flex flex-wrap items-center gap-2 rounded-xl border px-2.5 py-2 text-xs transition ${
                           itemStatus === 'done'
-                            ? 'border-emerald-200 bg-emerald-50/50'
+                            ? 'border-[#CFDCD4] bg-[#EDF3EF]'
                             : itemStatus === 'uploading'
                               ? 'border-[#383B38]/40 bg-sky-50/50'
                               : itemStatus === 'error'
@@ -405,7 +405,7 @@ export function BatchImportModal({
                         </span>
 
                         {itemStatus === 'done' && (
-                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-extrabold text-emerald-700">
+                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#E2ECE6] px-2 py-0.5 text-[10px] font-extrabold text-[#4A6B57]">
                             <Check className="h-3 w-3" />
                             已上載
                           </span>
@@ -443,7 +443,7 @@ export function BatchImportModal({
               <div className="rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE] p-3.5">
                 <div className="flex items-center justify-between text-xs font-bold text-[#1C1917]">
                   <span className="truncate">
-                    已上載 <span className="text-emerald-700">{progress.completedCount}</span> /{' '}
+                    已上載 <span className="text-[#4A6B57]">{progress.completedCount}</span> /{' '}
                     {progress.totalFiles} 位學生
                     {progress.failedCount > 0 ? `（失敗 ${progress.failedCount}）` : ''}
                     {progress.activeLabels.length > 0
@@ -454,7 +454,7 @@ export function BatchImportModal({
                 </div>
                 <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-[#E7DFD1]">
                   <div
-                    className="h-full rounded-full bg-[#666B70] transition-all duration-200"
+                    className="h-full rounded-full bg-[#6C7278] transition-all duration-200"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
@@ -485,7 +485,7 @@ export function BatchImportModal({
               <button
                 type="submit"
                 disabled={isBusy || items.length === 0}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#666B70] px-5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#555A5F] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#6C7278] px-5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#5B6167] disabled:opacity-50"
               >
                 {isBusy ? (
                   <>

@@ -744,8 +744,8 @@ export function DashboardPage() {
               }
               className={`inline-flex shrink-0 items-center gap-1 rounded-[6px] px-3 py-2 text-xs font-bold text-white shadow-2xs transition ${
                 activeTab === 'batch'
-                  ? 'bg-[#666B70] hover:bg-[#555A5F]'
-                  : 'bg-[#5F87A8] hover:bg-[#4F7595]'
+                  ? 'bg-[#6C7278] hover:bg-[#5B6167]'
+                  : 'bg-[#537B9C] hover:bg-[#456987]'
               }`}
             >
               <Plus className="h-3.5 w-3.5" />
@@ -775,7 +775,7 @@ export function DashboardPage() {
               }}
               className={`inline-flex shrink-0 items-center justify-between gap-2 rounded-[6px] px-3 py-2 text-xs font-bold transition lg:w-full ${
                 activeTab === 'assignments'
-                  ? 'bg-[#5F87A8] text-white shadow-2xs'
+                  ? 'bg-[#537B9C] text-white shadow-2xs'
                   : 'text-[#4E524E] hover:bg-[#F3F2EE] hover:text-[#383B38]'
               }`}
             >
@@ -802,7 +802,7 @@ export function DashboardPage() {
             }}
             className={`inline-flex shrink-0 items-center justify-between gap-2 rounded-[6px] px-3 py-2 text-xs font-bold transition lg:w-full ${
               activeTab === 'batch'
-                ? 'bg-[#666B70] text-white shadow-2xs'
+                ? 'bg-[#6C7278] text-white shadow-2xs'
                 : 'text-[#4E524E] hover:bg-[#F3F2EE] hover:text-[#383B38]'
             }`}
           >
@@ -826,7 +826,7 @@ export function DashboardPage() {
             onClick={() => setActiveTab('gradebook')}
             className={`inline-flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-extrabold transition lg:w-full ${
               activeTab === 'gradebook'
-                ? 'bg-[#666B70] text-white shadow-2xs'
+                ? 'bg-[#6C7278] text-white shadow-2xs'
                 : 'text-[#57534E] hover:bg-[#EFE8DB] hover:text-[#1C1917]'
             }`}
           >
@@ -869,7 +869,7 @@ export function DashboardPage() {
                     value={newRosterYear}
                     onChange={(e) => setNewRosterYear(e.target.value)}
                     placeholder="學年 26-27"
-                    className="w-20 rounded-lg border border-[#DDD3C3] px-2 py-1 text-[11px] font-bold outline-none focus:border-[#666B70]"
+                    className="w-20 rounded-lg border border-[#DDD3C3] px-2 py-1 text-[11px] font-bold outline-none focus:border-[#6C7278]"
                   />
                   <input
                     type="text"
@@ -877,7 +877,7 @@ export function DashboardPage() {
                     value={newRosterClass}
                     onChange={(e) => setNewRosterClass(e.target.value)}
                     placeholder="班別 如 5B"
-                    className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] px-2 py-1 text-[11px] font-bold outline-none focus:border-[#666B70]"
+                    className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] px-2 py-1 text-[11px] font-bold outline-none focus:border-[#6C7278]"
                   />
                 </div>
                 <div className="flex justify-end gap-1">
@@ -890,7 +890,7 @@ export function DashboardPage() {
                   </button>
                   <button
                     type="submit"
-                    className="rounded-lg bg-[#666B70] px-2.5 py-0.5 text-[10px] font-bold text-white hover:bg-[#555A5F]"
+                    className="rounded-lg bg-[#6C7278] px-2.5 py-0.5 text-[10px] font-bold text-white hover:bg-[#5B6167]"
                   >
                     新增
                   </button>
@@ -945,7 +945,7 @@ export function DashboardPage() {
                           value={editRosterYear}
                           onChange={(e) => setEditRosterYear(e.target.value)}
                           placeholder="學年"
-                          className="w-16 rounded-lg border border-[#DDD3C3] px-1.5 py-0.5 text-[11px] font-bold outline-none focus:border-[#666B70]"
+                          className="w-16 rounded-lg border border-[#DDD3C3] px-1.5 py-0.5 text-[11px] font-bold outline-none focus:border-[#6C7278]"
                         />
                         <input
                           type="text"
@@ -953,7 +953,7 @@ export function DashboardPage() {
                           value={editRosterClass}
                           onChange={(e) => setEditRosterClass(e.target.value)}
                           placeholder="班別"
-                          className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] px-1.5 py-0.5 text-[11px] font-bold outline-none focus:border-[#666B70]"
+                          className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] px-1.5 py-0.5 text-[11px] font-bold outline-none focus:border-[#6C7278]"
                         />
                       </div>
                       <div className="flex justify-end gap-1">
@@ -966,7 +966,7 @@ export function DashboardPage() {
                         </button>
                         <button
                           type="submit"
-                          className="rounded bg-[#666B70] px-2 py-0.5 text-[10px] font-bold text-white"
+                          className="rounded bg-[#6C7278] px-2 py-0.5 text-[10px] font-bold text-white"
                         >
                           儲存
                         </button>
@@ -1122,7 +1122,7 @@ export function DashboardPage() {
           {cloudEnabled && teacherEmail && (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-[#EAE4DA] bg-[#FAF8F4] px-3 py-2 text-xs">
               <div className="flex min-w-0 items-center gap-1.5 font-bold text-[#44403C]">
-                <Cloud className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <Cloud className="h-3.5 w-3.5 shrink-0 text-[#587865]" />
                 <span className="truncate">{teacherEmail}</span>
               </div>
               <button
@@ -1188,7 +1188,7 @@ export function DashboardPage() {
                       title="Classkick 列表檢視"
                       className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold transition ${
                         layoutMode === 'table'
-                          ? 'bg-[#666B70] text-white'
+                          ? 'bg-[#6C7278] text-white'
                           : 'text-[#6E6259] hover:text-[#1C1917]'
                       }`}
                     >
@@ -1200,7 +1200,7 @@ export function DashboardPage() {
                       title="卡片檢視"
                       className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold transition ${
                         layoutMode === 'grid'
-                          ? 'bg-[#666B70] text-white'
+                          ? 'bg-[#6C7278] text-white'
                           : 'text-[#6E6259] hover:text-[#1C1917]'
                       }`}
                     >
@@ -1214,7 +1214,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => setIsBatchImportOpen(true)}
-                  className="hidden items-center gap-1.5 rounded-[6px] bg-[#666B70] px-4 py-2 text-xs font-bold tracking-wider text-white shadow-2xs transition hover:bg-[#555A5F] lg:inline-flex"
+                  className="hidden items-center gap-1.5 rounded-[6px] bg-[#6C7278] px-4 py-2 text-xs font-bold tracking-wider text-white shadow-2xs transition hover:bg-[#5B6167] lg:inline-flex"
                 >
                   <FileStack className="h-4 w-4" />
                   批次匯入已做答卷
@@ -1223,7 +1223,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => setIsCreateOpen(true)}
-                  className="hidden items-center gap-1.5 rounded-[6px] bg-[#5F87A8] px-4 py-2 text-xs font-bold tracking-wider text-white shadow-2xs transition hover:bg-[#4F7595] lg:inline-flex"
+                  className="hidden items-center gap-1.5 rounded-[6px] bg-[#537B9C] px-4 py-2 text-xs font-bold tracking-wider text-white shadow-2xs transition hover:bg-[#456987] lg:inline-flex"
                 >
                   <Plus className="h-4 w-4" />
                   建立新功課
@@ -1278,8 +1278,8 @@ export function DashboardPage() {
                 }
                 className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white ${
                   activeTab === 'batch'
-                    ? 'bg-[#666B70] hover:bg-[#555A5F]'
-                    : 'bg-[#666B70] hover:bg-[#555A5F]'
+                    ? 'bg-[#6C7278] hover:bg-[#5B6167]'
+                    : 'bg-[#6C7278] hover:bg-[#5B6167]'
                 }`}
               >
                 {activeTab === 'batch' ? (
@@ -1345,7 +1345,7 @@ export function DashboardPage() {
                       type="button"
                       disabled={batchBusy}
                       onClick={() => void handleBatchExportSelectedExcel('merged')}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-[#23543E] disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#6E8F7B] px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-[#5B7A67] disabled:opacity-50"
                     >
                       <FileSpreadsheet className="h-3.5 w-3.5" />
                       {selectedLessonIds.length > 1 ? '合併單一 Excel' : '匯出 Excel'}
@@ -1355,7 +1355,7 @@ export function DashboardPage() {
                         type="button"
                         disabled={batchBusy}
                         onClick={() => void handleBatchExportSelectedExcel('zip')}
-                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#2D6A4F]/40 bg-white px-3 py-1.5 text-xs font-bold text-[#2D6A4F] shadow-2xs transition hover:bg-emerald-50 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#6E8F7B]/40 bg-white px-3 py-1.5 text-xs font-bold text-[#4A6B57] shadow-2xs transition hover:bg-[#EDF3EF] disabled:opacity-50"
                       >
                         <FileSpreadsheet className="h-3.5 w-3.5" />
                         打包 ZIP（每份獨立）
@@ -1499,7 +1499,7 @@ export function DashboardPage() {
                               void openLesson(summary.lesson.id, 'grading', 'matrix')
                             }
                             title="開啟全班總覽矩陣"
-                            className="inline-flex items-center gap-1 rounded-[8px] bg-[#5F87A8] px-2.5 py-1.5 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#4F7595] active:scale-[0.99] disabled:opacity-60"
+                            className="inline-flex items-center gap-1 rounded-[8px] bg-[#537B9C] px-2.5 py-1.5 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#456987] active:scale-[0.99] disabled:opacity-60"
                           >
                             {isOpeningMatrix ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1538,7 +1538,7 @@ export function DashboardPage() {
                             type="button"
                             onClick={() => void handleExportSingleLessonExcel(summary.lesson.id)}
                             title="匯出此功課多工作表 Excel 成績表（含唯讀查簿連結）"
-                            className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#2D6A4F] transition hover:bg-emerald-50"
+                            className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#4A6B57] transition hover:bg-[#EDF3EF]"
                           >
                             <FileSpreadsheet className="h-3.5 w-3.5" />
                           </button>

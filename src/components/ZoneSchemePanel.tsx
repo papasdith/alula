@@ -193,7 +193,7 @@ export function ZoneSchemePanel({
         <button
           type="button"
           onClick={onStartDrawZone}
-          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#666B70] px-3 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-[#555A5F]"
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#6C7278] px-3 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-[#5B6167]"
         >
           <SquareDashed className="h-3.5 w-3.5" />
           {pairing.nextAutoItem
@@ -210,7 +210,7 @@ export function ZoneSchemePanel({
               </span>
               <span
                 className={`font-bold ${
-                  pairing.unpairedItems.length === 0 ? 'text-[#2D6A4F]' : 'text-[#9A5B13]'
+                  pairing.unpairedItems.length === 0 ? 'text-[#4A6B57]' : 'text-[#9A5B13]'
                 }`}
               >
                 {pairing.unpairedItems.length === 0
@@ -220,7 +220,7 @@ export function ZoneSchemePanel({
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
               <div
-                className="h-full rounded-full bg-[#2D6A4F] transition-all"
+                className="h-full rounded-full bg-[#6E8F7B] transition-all"
                 style={{
                   width: `${
                     pairing.totalCount > 0
@@ -338,7 +338,7 @@ export function ZoneSchemePanel({
                         onClick={() => onSelectZone(zone.id)}
                         className={`inline-flex items-center gap-1 rounded-xl px-2 py-1.5 text-xs font-bold transition ${
                           active
-                            ? 'bg-[#666B70] text-white shadow-xs'
+                            ? 'bg-[#6C7278] text-white shadow-xs'
                             : 'bg-[#F2F2F7] text-slate-700 hover:bg-slate-200'
                         }`}
                       >

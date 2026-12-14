@@ -273,7 +273,7 @@ export function StickerPalettePopover({
                 key={ct.id}
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-extrabold transition ${
                   active
-                    ? 'border-[#383B38] bg-[#666B70] text-white'
+                    ? 'border-[#383B38] bg-[#6C7278] text-white'
                     : 'border-[#B8C9DF] bg-[#F2F3F0] text-[#383B38]'
                 }`}
               >
@@ -305,7 +305,7 @@ export function StickerPalettePopover({
             />
             <button
               type="submit"
-              className="rounded-xl bg-[#666B70] px-3 py-1 text-xs font-bold text-white hover:bg-[#555A5F]"
+              className="rounded-xl bg-[#6C7278] px-3 py-1 text-xs font-bold text-white hover:bg-[#5B6167]"
             >
               建立
             </button>
@@ -367,7 +367,7 @@ export function StickerPalettePopover({
             <button
               type="submit"
               disabled={!commentDraft.trim()}
-              className="inline-flex items-center gap-1 rounded-xl bg-[#666B70] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#555A5F] disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-xl bg-[#6C7278] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#5B6167] disabled:opacity-40"
             >
               <Plus className="h-3.5 w-3.5" />
               加入

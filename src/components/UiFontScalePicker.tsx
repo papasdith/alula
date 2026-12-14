@@ -59,10 +59,10 @@ export function UiFontScalePicker({ variant = 'compact' }: UiFontScalePickerProp
       <div className="rounded-lg border border-[#E6E5DF] bg-[#F8F9F7] p-2">
         <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold text-[#383B38]">
           <span className="inline-flex items-center gap-1">
-            <Type className="h-3.5 w-3.5 text-[#5F87A8]" />
+            <Type className="h-3.5 w-3.5 text-[#537B9C]" />
             介面字體大小
           </span>
-          <span className="font-mono text-[#5F87A8]">{scale}%</span>
+          <span className="font-mono text-[#537B9C]">{scale}%</span>
         </div>
         <div className="grid grid-cols-4 gap-1">
           {UI_FONT_SCALE_OPTIONS.map((opt) => {
@@ -74,8 +74,8 @@ export function UiFontScalePicker({ variant = 'compact' }: UiFontScalePickerProp
                 onClick={() => updateScale(opt.percent)}
                 className={`rounded-[5px] py-1 text-[11px] font-bold transition ${
                   active
-                    ? 'bg-[#5F87A8] text-white shadow-2xs'
-                    : 'border border-[#E6E5DF] bg-white text-[#383B38] hover:border-[#5F87A8]'
+                    ? 'bg-[#537B9C] text-white shadow-2xs'
+                    : 'border border-[#E6E5DF] bg-white text-[#383B38] hover:border-[#537B9C]'
                 }`}
               >
                 {opt.label}
@@ -93,18 +93,18 @@ export function UiFontScalePicker({ variant = 'compact' }: UiFontScalePickerProp
         type="button"
         onClick={() => setOpen((v) => !v)}
         title={`調整全頁介面字體大小（目前 ${scale}%）`}
-        className="inline-flex items-center gap-1 rounded-[7px] border border-[#E6E5DF] bg-white px-2.5 py-1.5 text-xs font-bold text-[#383B38] shadow-2xs transition hover:border-[#5F87A8] hover:bg-[#F8F9F7]"
+        className="inline-flex items-center gap-1 rounded-[7px] border border-[#E6E5DF] bg-white px-2.5 py-1.5 text-xs font-bold text-[#383B38] shadow-2xs transition hover:border-[#537B9C] hover:bg-[#F8F9F7]"
       >
-        <Type className="h-3.5 w-3.5 text-[#5F87A8]" />
+        <Type className="h-3.5 w-3.5 text-[#537B9C]" />
         <span className="hidden sm:inline">字體</span>
-        <span className="font-mono text-[11px] text-[#5F87A8]">{scale}%</span>
+        <span className="font-mono text-[11px] text-[#537B9C]">{scale}%</span>
       </button>
 
       {open && (
         <div className="absolute top-full right-0 z-50 mt-1.5 w-52 rounded-xl border border-[#E6E5DF] bg-white p-2.5 shadow-xl">
           <div className="mb-2 flex items-center justify-between text-xs font-bold text-[#383B38]">
             <span>全頁字體大小</span>
-            <span className="font-mono text-[#5F87A8]">{scale}%</span>
+            <span className="font-mono text-[#537B9C]">{scale}%</span>
           </div>
           <div className="grid grid-cols-2 gap-1.5">
             {UI_FONT_SCALE_OPTIONS.map((opt) => {
@@ -116,8 +116,8 @@ export function UiFontScalePicker({ variant = 'compact' }: UiFontScalePickerProp
                   onClick={() => updateScale(opt.percent)}
                   className={`rounded-lg px-2 py-1.5 text-xs font-bold transition ${
                     active
-                      ? 'bg-[#5F87A8] text-white shadow-2xs'
-                      : 'border border-[#E6E5DF] bg-[#F8F9F7] text-[#383B38] hover:border-[#5F87A8] hover:bg-white'
+                      ? 'bg-[#537B9C] text-white shadow-2xs'
+                      : 'border border-[#E6E5DF] bg-[#F8F9F7] text-[#383B38] hover:border-[#537B9C] hover:bg-white'
                   }`}
                 >
                   {opt.label}（{opt.percent}%）
@@ -129,14 +129,14 @@ export function UiFontScalePicker({ variant = 'compact' }: UiFontScalePickerProp
             <button
               type="button"
               onClick={() => updateScale(scale - 5)}
-              className="flex-1 rounded-lg border border-[#E6E5DF] bg-white py-1 text-xs font-bold text-[#383B38] hover:border-[#5F87A8]"
+              className="flex-1 rounded-lg border border-[#E6E5DF] bg-white py-1 text-xs font-bold text-[#383B38] hover:border-[#537B9C]"
             >
               A- 縮小
             </button>
             <button
               type="button"
               onClick={() => updateScale(scale + 5)}
-              className="flex-1 rounded-lg border border-[#E6E5DF] bg-white py-1 text-xs font-bold text-[#383B38] hover:border-[#5F87A8]"
+              className="flex-1 rounded-lg border border-[#E6E5DF] bg-white py-1 text-xs font-bold text-[#383B38] hover:border-[#537B9C]"
             >
               A+ 放大
             </button>

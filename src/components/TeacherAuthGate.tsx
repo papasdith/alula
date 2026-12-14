@@ -290,7 +290,7 @@ export function TeacherAuthGate({
             </p>
           )}
           {infoMsg && (
-            <p className="rounded-xl bg-emerald-50 px-3.5 py-2.5 text-xs font-bold text-emerald-700">
+            <p className="rounded-xl bg-[#EDF3EF] px-3.5 py-2.5 text-xs font-bold text-[#4A6B57]">
               {infoMsg}
             </p>
           )}
@@ -298,7 +298,7 @@ export function TeacherAuthGate({
           <button
             type="submit"
             disabled={loading}
-            className="flex w-full items-center justify-center gap-2 rounded-[8px] bg-[#5F87A8] px-5 py-2.5 text-sm font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#4F7595] active:scale-[0.99] disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-[8px] bg-[#537B9C] px-5 py-2.5 text-sm font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#456987] active:scale-[0.99] disabled:opacity-50"
           >
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin" />

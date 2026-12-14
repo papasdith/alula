@@ -368,7 +368,7 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
                 <span className="truncate text-sm font-extrabold text-[#1C1917]">
                   {bundle.lesson.title}
                 </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#666B70]/10 px-2 py-0.5 text-[10px] font-extrabold text-[#383B38]">
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#6C7278]/10 px-2 py-0.5 text-[10px] font-extrabold text-[#383B38]">
                   <Lock className="h-2.5 w-2.5" />
                   全班唯讀查簿專頁
                 </span>
@@ -400,7 +400,7 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
                   onClick={item.toggle}
                   className={`rounded-lg px-2 py-1 transition ${
                     item.active
-                      ? 'bg-[#666B70] text-white'
+                      ? 'bg-[#6C7278] text-white'
                       : 'text-[#8C7A6B] hover:bg-[#F6F2EA] hover:text-[#1C1917]'
                   }`}
                 >
@@ -447,7 +447,7 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
               type="button"
               disabled={sortedStudents.length === 0 || Boolean(classExportProgress)}
               onClick={() => void handleDownloadWholeClassPdf()}
-              className="inline-flex items-center gap-1 rounded-xl bg-[#666B70] px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#555A5F] disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-xl bg-[#6C7278] px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#5B6167] disabled:opacity-50"
             >
               {classExportProgress ? (
                 <>
@@ -502,7 +502,7 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
                   onClick={() => setActiveStudentId(stu.id)}
                   className={`flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold transition lg:w-full ${
                     active
-                      ? 'bg-[#666B70] text-white shadow-2xs'
+                      ? 'bg-[#6C7278] text-white shadow-2xs'
                       : 'bg-white text-[#44403C] ring-1 ring-[#EFE8DB] hover:bg-[#EFE8DB]/60'
                   }`}
                 >
@@ -515,7 +515,7 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
                       active
                         ? 'bg-white/20 text-white'
                         : sum && sum.totalScore !== null
-                          ? 'bg-emerald-50 text-emerald-700'
+                          ? 'bg-[#EDF3EF] text-[#4A6B57]'
                           : 'bg-stone-100 text-stone-500'
                     }`}
                   >
@@ -547,7 +547,7 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
                   {activeStudent.displayName}
                 </span>
                 {activeStudentSummary && activeStudentSummary.totalScore !== null && (
-                  <span className="rounded-lg bg-emerald-50 px-2 py-0.5 text-xs font-extrabold text-emerald-700 ring-1 ring-emerald-200 tabular-nums">
+                  <span className="rounded-lg bg-[#EDF3EF] px-2 py-0.5 text-xs font-extrabold text-[#4A6B57] ring-1 ring-[#CFDCD4] tabular-nums">
                     總分 {activeStudentSummary.totalScore}
                     {activeStudentSummary.maxScore > 0 ? ` / ${activeStudentSummary.maxScore}` : ' 分'}
                   </span>
@@ -578,7 +578,7 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
                       }}
                       className={`rounded-lg px-2.5 py-1 text-xs font-bold transition ${
                         doc.id === activeDoc?.id
-                          ? 'bg-[#666B70] text-white'
+                          ? 'bg-[#6C7278] text-white'
                           : 'bg-[#FAF6EE] text-[#57534E] hover:bg-[#EFE8DB]'
                       }`}
                     >

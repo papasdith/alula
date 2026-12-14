@@ -196,7 +196,7 @@ export function CourseworkGradebookView({
             type="button"
             onClick={() => onExportExcel(activeBundles)}
             disabled={activeBundles.length === 0 || studentRows.length === 0}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-[#23543E] disabled:opacity-40"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#6E8F7B] px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-[#5B7A67] disabled:opacity-40"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" />
             匯出已選功課 Excel（{activeBundles.length} 份）
@@ -215,7 +215,7 @@ export function CourseworkGradebookView({
               <button
                 type="button"
                 onClick={() => setExcludedLessonIds(new Set())}
-                className="text-[#2D6A4F] hover:underline"
+                className="text-[#4A6B57] hover:underline"
               >
                 全選
               </button>
@@ -237,7 +237,7 @@ export function CourseworkGradebookView({
                   key={b.lesson.id}
                   className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-bold transition ${
                     checked
-                      ? 'border-[#666B70]/30 bg-white text-[#1C1917] shadow-2xs'
+                      ? 'border-[#6C7278]/30 bg-white text-[#1C1917] shadow-2xs'
                       : 'border-[#E7DFD1] bg-transparent text-[#8C7A6B] opacity-70 hover:bg-white/60'
                   }`}
                 >
@@ -334,7 +334,7 @@ export function CourseworkGradebookView({
                           ? 'bg-[#FAF6EE] text-[#6E6259] ring-1 ring-[#E7DFD1]'
                           : 'bg-stone-100 text-stone-500'
                         : ratio !== null && ratio >= 0.7
-                          ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                          ? 'bg-[#EDF3EF] text-[#4A6B57] ring-1 ring-[#CFDCD4]'
                           : cell.score > 0
                             ? 'bg-orange-50 text-orange-700 ring-1 ring-orange-200'
                             : 'bg-rose-50 text-rose-700 ring-1 ring-rose-200';

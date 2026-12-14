@@ -351,7 +351,7 @@ export function ClassViewWorkMatrix({
                     active
                       ? chip.id === 'need_help'
                         ? 'bg-amber-500 text-white shadow-2xs'
-                        : 'bg-[#666B70] text-white shadow-2xs'
+                        : 'bg-[#6C7278] text-white shadow-2xs'
                       : 'border border-[#E7DFD1] bg-white text-[#57534E] hover:bg-[#F1E8D8]'
                   }`}
                 >
@@ -393,7 +393,7 @@ export function ClassViewWorkMatrix({
                 title="複製全班一條唯讀查簿專頁連結（/inspect/…），直接發給科主任／副主任即可免登入翻閱全班卷面"
                 className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
               >
-                <Link2 className="h-3.5 w-3.5 text-[#5F87A8]" />
+                <Link2 className="h-3.5 w-3.5 text-[#537B9C]" />
                 <span>全班查簿連結</span>
               </button>
             )}
@@ -415,7 +415,7 @@ export function ClassViewWorkMatrix({
                 title="匯出全班查簿用唯讀連結清單（Word .docx，含可點擊超連結）"
                 className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
               >
-                <Download className="h-3.5 w-3.5 text-[#5F87A8]" />
+                <Download className="h-3.5 w-3.5 text-[#537B9C]" />
                 <span>查簿 Word</span>
               </button>
             )}
@@ -424,7 +424,7 @@ export function ClassViewWorkMatrix({
                 type="button"
                 onClick={onExportLessonExcel}
                 title="匯出此功課多工作表 Excel 成績表（含每題分數、總分與唯讀查簿連結）"
-                className="inline-flex items-center gap-1 rounded-[8px] bg-[#5F87A8] px-3 py-1 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#4F7595] active:scale-[0.99]"
+                className="inline-flex items-center gap-1 rounded-[8px] bg-[#537B9C] px-3 py-1 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#456987] active:scale-[0.99]"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
                 <span>匯出 Excel</span>
@@ -446,7 +446,7 @@ export function ClassViewWorkMatrix({
                   onClick={() => onSelectPageId(entry.page.id)}
                   className={`shrink-0 rounded-xl px-3 py-1 text-xs font-extrabold transition ${
                     active
-                      ? 'bg-[#666B70] text-white shadow-2xs'
+                      ? 'bg-[#6C7278] text-white shadow-2xs'
                       : 'border border-[#E7DFD1] bg-white text-[#44403C] hover:bg-[#EFE7DA]'
                   }`}
                 >
@@ -525,7 +525,7 @@ export function ClassViewWorkMatrix({
                     const stat = pageStatsMap.get(page.id);
                     const pct = Math.round((stat?.avgRatio ?? 0) * 100);
                     const barColor =
-                      pct >= 70 ? 'bg-emerald-500' : pct >= 35 ? 'bg-amber-500' : 'bg-stone-300';
+                      pct >= 70 ? 'bg-[#EDF3EF]0' : pct >= 35 ? 'bg-amber-500' : 'bg-stone-300';
                     return (
                       <th
                         key={page.id}
@@ -582,7 +582,7 @@ export function ClassViewWorkMatrix({
                             <span
                               className={`rounded-lg px-2 py-0.5 text-[11px] font-extrabold tabular-nums ${
                                 meta && meta.totalScore !== null
-                                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                                  ? 'bg-[#EDF3EF] text-[#4A6B57] ring-1 ring-[#CFDCD4]'
                                   : 'bg-stone-100 text-stone-500'
                               }`}
                             >
@@ -622,7 +622,7 @@ export function ClassViewWorkMatrix({
                             >
                               {copiedKey === `${stu.id}:preview` ? (
                                 <>
-                                  <Check className="h-3 w-3 text-emerald-600" />
+                                  <Check className="h-3 w-3 text-[#587865]" />
                                   已複製
                                 </>
                               ) : (
@@ -641,7 +641,7 @@ export function ClassViewWorkMatrix({
                               >
                                 {copiedKey === `${stu.id}:work` ? (
                                   <>
-                                    <Check className="h-3 w-3 text-emerald-600" />
+                                    <Check className="h-3 w-3 text-[#587865]" />
                                     已複製
                                   </>
                                 ) : (
@@ -678,7 +678,7 @@ export function ClassViewWorkMatrix({
                               onClick={() => onJumpToStudentPage(stu.id, page.id)}
                               className={`group block w-40 rounded-xl p-1 text-left transition hover:-translate-y-0.5 hover:shadow-md ${
                                 hasFeedback
-                                  ? 'bg-emerald-50/70 ring-1 ring-emerald-200'
+                                  ? 'bg-[#EDF3EF] ring-1 ring-[#CFDCD4]'
                                   : hasStudentWork
                                     ? 'bg-[#FAF6EE] ring-1 ring-[#E7DFD1]'
                                     : 'bg-stone-50/70 ring-1 ring-stone-200/70 opacity-75 hover:opacity-100'
@@ -695,7 +695,7 @@ export function ClassViewWorkMatrix({
                                 <span
                                   className={
                                     hasFeedback
-                                      ? 'text-emerald-700'
+                                      ? 'text-[#4A6B57]'
                                       : hasStudentWork
                                         ? 'text-[#CE8461]'
                                         : 'text-stone-400'
@@ -743,7 +743,7 @@ export function ClassViewWorkMatrix({
                           ✋
                         </span>
                       )}
-                      <span className="rounded-md bg-[#FAF6EE] px-2 py-0.5 text-[11px] font-extrabold text-[#2D6A4F] ring-1 ring-[#E7DFD1]">
+                      <span className="rounded-md bg-[#FAF6EE] px-2 py-0.5 text-[11px] font-extrabold text-[#4A6B57] ring-1 ring-[#E7DFD1]">
                         {meta && meta.totalScore !== null
                           ? `${meta.totalScore}/${meta.maxScore}`
                           : '--'}
@@ -771,7 +771,7 @@ export function ClassViewWorkMatrix({
                     <button
                       type="button"
                       onClick={() => onJumpToStudentPage(stu.id, selectedPageEntry.page.id)}
-                      className="rounded-lg bg-[#666B70] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#555A5F]"
+                      className="rounded-lg bg-[#6C7278] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#5B6167]"
                     >
                       紅筆批改 →
                     </button>
@@ -824,7 +824,7 @@ export function ClassViewWorkMatrix({
                             }
                           }
                         }}
-                        className="w-14 rounded-lg border border-[#95D5B2] bg-[#E8F5EE] px-2 py-0.5 text-center text-xs font-extrabold text-[#2D6A4F] outline-none focus:border-[#383B38]"
+                        className="w-14 rounded-lg border border-[#CFDCD4] bg-[#EDF3EF] px-2 py-0.5 text-center text-xs font-extrabold text-[#4A6B57] outline-none focus:border-[#383B38]"
                       />
                       <span className="text-xs font-bold text-[#8C7A6B]">
                         / {selectedZone.maxScore}
@@ -863,7 +863,7 @@ export function ClassViewWorkMatrix({
                             }
                             className={`min-w-7 rounded-lg px-2 py-0.5 text-xs font-extrabold tabular-nums transition ${
                               active
-                                ? 'bg-[#2D6A4F] text-white shadow-2xs'
+                                ? 'bg-[#6E8F7B] text-white shadow-2xs'
                                 : 'border border-[#E7DFD1] bg-[#FAF6EE] text-[#44403C] hover:border-[#383B38] hover:text-[#383B38]'
                             }`}
                           >
@@ -877,7 +877,7 @@ export function ClassViewWorkMatrix({
                       onClick={() =>
                         onJumpToStudentPage(stu.id, selectedZonePage.id, selectedZone.id)
                       }
-                      className="rounded-lg bg-[#666B70] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#555A5F]"
+                      className="rounded-lg bg-[#6C7278] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#5B6167]"
                     >
                       紅筆批改 →
                     </button>

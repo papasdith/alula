@@ -114,7 +114,7 @@ export function StudentSwitcherBar({
                   aria-label={anonymousMode ? '匿名選擇學生' : '選擇學生'}
                   value={activeStudent?.id ?? ''}
                   onChange={(e) => onSelectStudent(e.target.value)}
-                  className="rounded-[8px] bg-[#666B70] px-3 py-1.5 text-xs font-bold text-white outline-none sm:text-sm"
+                  className="rounded-[8px] bg-[#6C7278] px-3 py-1.5 text-xs font-bold text-white outline-none sm:text-sm"
                 >
                   {students.map((stu, idx) => (
                     <option key={stu.id} value={stu.id} className="bg-white text-[#1C2430]">
@@ -155,7 +155,7 @@ export function StudentSwitcherBar({
                         if (Number.isFinite(n) && n >= 0) onManualTotalScoreChange(n);
                       }
                     }}
-                    className="w-12 rounded-[6px] border border-[#CAD8E4] bg-white py-0.5 text-center text-xs font-bold text-[#274157] outline-none focus:border-[#5F87A8]"
+                    className="w-12 rounded-[6px] border border-[#CAD8E4] bg-white py-0.5 text-center text-xs font-bold text-[#274157] outline-none focus:border-[#537B9C]"
                   />
                   {maxScore > 0 && <span className="text-[11px] font-bold text-[#355570]">/ {maxScore}</span>}
                   {onOpenScoringFormula && (
@@ -165,7 +165,7 @@ export function StudentSwitcherBar({
                       title="開啟分項給分器為目前學生計分（全班計分規則請於備課頁或全班總覽設定）"
                       className={`ml-0.5 rounded-[5px] p-1 transition ${
                         hasCustomScoringFormula
-                          ? 'bg-[#5F87A8] text-white'
+                          ? 'bg-[#537B9C] text-white'
                           : 'text-[#355570] hover:bg-white'
                       }`}
                     >
@@ -189,7 +189,7 @@ export function StudentSwitcherBar({
                   onClick={() => onSelectDoc(doc.id)}
                   className={`rounded-[8px] px-2.5 py-1.5 text-xs font-bold transition ${
                     active
-                      ? 'bg-[#666B70] text-white shadow-2xs'
+                      ? 'bg-[#6C7278] text-white shadow-2xs'
                       : 'border border-[#E4E3DD] bg-[#F4F3EF] text-[#383B38] hover:bg-[#EAE9E3]'
                   }`}
                 >
@@ -223,7 +223,7 @@ export function StudentSwitcherBar({
                   onClick={onOpenPageGrid}
                   className="ml-0.5 inline-flex items-center gap-1 rounded-[7px] border border-[#DCDCD5] bg-white px-2 py-1 text-[11px] font-bold text-[#272A27] shadow-2xs hover:bg-[#F4F3EF]"
                 >
-                  <LayoutGrid className="h-3 w-3 text-[#5F87A8]" />
+                  <LayoutGrid className="h-3 w-3 text-[#537B9C]" />
                   總覽
                 </button>
               </div>
@@ -270,11 +270,11 @@ export function StudentSwitcherBar({
                 title="左右欄長駐評分準則面板（換學生／換頁不關閉）"
                 className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition active:scale-[0.99] ${
                   isSplitMarkingOpen
-                    ? 'border-[#5F87A8] bg-[#5F87A8] text-white'
+                    ? 'border-[#537B9C] bg-[#537B9C] text-white'
                     : 'border-[#DCDCD5] bg-white text-[#2F3330] hover:border-[#BDBDB4] hover:bg-[#F7F7F4]'
                 }`}
               >
-                <Columns2 className={`h-3.5 w-3.5 ${isSplitMarkingOpen ? 'text-white' : 'text-[#5F87A8]'}`} />
+                <Columns2 className={`h-3.5 w-3.5 ${isSplitMarkingOpen ? 'text-white' : 'text-[#537B9C]'}`} />
                 <span className="hidden sm:inline">
                   {isSplitMarkingOpen ? '左右欄中' : '左右欄'}
                 </span>
@@ -288,11 +288,11 @@ export function StudentSwitcherBar({
                 title="設定全班計分規則（純加總／DSE 甲乙部比重／折算公式）與分項給分模板"
                 className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition active:scale-[0.99] ${
                   hasCustomScoringFormula
-                    ? 'border-[#5F87A8] bg-[#EEF3F7] text-[#355570]'
+                    ? 'border-[#537B9C] bg-[#EEF3F7] text-[#355570]'
                     : 'border-[#DCDCD5] bg-white text-[#2F3330] hover:border-[#BDBDB4] hover:bg-[#F7F7F4]'
                 }`}
               >
-                <Calculator className="h-3.5 w-3.5 text-[#5F87A8]" />
+                <Calculator className="h-3.5 w-3.5 text-[#537B9C]" />
                 <span className="hidden sm:inline">全班計分規則</span>
               </button>
             )}
@@ -306,7 +306,7 @@ export function StudentSwitcherBar({
                     ? '批次匯出全班高清已批改 PDF（支援合併單檔或 ZIP 每人獨立一份）'
                     : '匯出此學生高清已批改 PDF（多選項）'
                 }
-                className="inline-flex items-center gap-1 rounded-[8px] bg-[#666B70] px-3 py-1.5 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#555A5F] active:scale-[0.99]"
+                className="inline-flex items-center gap-1 rounded-[8px] bg-[#6C7278] px-3 py-1.5 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#5B6167] active:scale-[0.99]"
               >
                 <Download className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">
@@ -565,7 +565,7 @@ export function WorksheetPaneOverlays({
               : `${activeStudent?.studentNo ?? ''} ${activeStudent?.displayName ?? ''}`}
           </span>
           {badge.hasScore && (
-            <span className="rounded-full bg-[#E8F5EE] px-2 py-0.5 text-[11px] text-[#2D6A4F]">
+            <span className="rounded-full bg-[#EDF3EF] px-2 py-0.5 text-[11px] text-[#4A6B57]">
               {badge.text}
             </span>
           )}
@@ -613,7 +613,7 @@ export function WorksheetPaneOverlays({
           <button
             type="button"
             onClick={onToggleFullscreen}
-            className="ml-1 inline-flex items-center gap-1 rounded-full bg-[#666B70] px-2.5 py-1 text-[11px] text-white hover:bg-[#555A5F]"
+            className="ml-1 inline-flex items-center gap-1 rounded-full bg-[#6C7278] px-2.5 py-1 text-[11px] text-white hover:bg-[#5B6167]"
           >
             <Minimize2 className="h-3 w-3" />
             退出全螢幕
@@ -798,7 +798,7 @@ export function WorksheetPaneOverlays({
                         }}
                         className={`mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold transition last:mb-0 ${
                           isCurrent
-                            ? 'bg-[#666B70] text-white'
+                            ? 'bg-[#6C7278] text-white'
                             : 'text-[#1C1917] hover:bg-[#FAF6EE]'
                         }`}
                       >
@@ -808,7 +808,7 @@ export function WorksheetPaneOverlays({
                             isCurrent
                               ? 'bg-white/20 text-white'
                               : q.earnedScore !== null
-                                ? 'bg-emerald-50 text-emerald-700'
+                                ? 'bg-[#EDF3EF] text-[#4A6B57]'
                                 : 'bg-[#F6F2EA] text-[#8C7A6B]'
                           }`}
                         >
@@ -829,7 +829,7 @@ export function WorksheetPaneOverlays({
                         }}
                         className={`mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold transition last:mb-0 ${
                           isCurrent
-                            ? 'bg-[#666B70] text-white'
+                            ? 'bg-[#6C7278] text-white'
                             : 'text-[#1C1917] hover:bg-[#FAF6EE]'
                         }`}
                       >
@@ -881,7 +881,7 @@ export function WorksheetPaneOverlays({
                     }}
                     className={`mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold transition last:mb-0 ${
                       isCurrent
-                        ? 'bg-[#666B70] text-white shadow-xs'
+                        ? 'bg-[#6C7278] text-white shadow-xs'
                         : 'text-[#1C2430] hover:bg-[#F2F3F0]'
                     }`}
                   >

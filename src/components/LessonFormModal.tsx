@@ -194,7 +194,7 @@ export function LessonFormModal({
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-xl bg-[#666B70] px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#555A5F] disabled:opacity-50"
+              className="rounded-xl bg-[#6C7278] px-5 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-[#5B6167] disabled:opacity-50"
             >
               {submitting ? '處理中...' : mode === 'create' ? '建立並進入備課' : '儲存變更'}
             </button>

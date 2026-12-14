@@ -194,7 +194,7 @@ export function LessonFilesModal({
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#666B70]/45 p-4 backdrop-blur-xs">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#6C7278]/45 p-4 backdrop-blur-xs">
       <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[#E7DFD1] bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-[#EFE8DB] bg-[#FAF6EE] px-6 py-4">
           <div className="flex items-center gap-2.5">
@@ -225,7 +225,7 @@ export function LessonFilesModal({
                   type="text"
                   value={lessonTitle}
                   onChange={(e) => setLessonTitle(e.target.value)}
-                  className="w-full rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 text-sm outline-none focus:border-[#666B70]"
+                  className="w-full rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 text-sm outline-none focus:border-[#6C7278]"
                 />
               </div>
               <div className="sm:col-span-4">
@@ -234,13 +234,13 @@ export function LessonFilesModal({
                   type="text"
                   value={workCode}
                   onChange={(e) => setWorkCode(e.target.value.toUpperCase())}
-                  className="w-full rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 font-mono text-sm font-bold text-[#1C1917] uppercase outline-none focus:border-[#666B70]"
+                  className="w-full rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 font-mono text-sm font-bold text-[#1C1917] uppercase outline-none focus:border-[#6C7278]"
                 />
               </div>
               <div className="flex items-end sm:col-span-2">
                 <button
                   type="submit"
-                  className="w-full rounded-xl bg-[#666B70] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#555A5F]"
+                  className="w-full rounded-xl bg-[#6C7278] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#5B6167]"
                 >
                   儲存
                 </button>
@@ -280,7 +280,7 @@ export function LessonFilesModal({
                 <button
                   type="button"
                   onClick={() => void handleCopyJoinUrl()}
-                  className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#5F87A8] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#4F7595]"
+                  className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#537B9C] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#456987]"
                 >
                   {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
                   {copiedLink ? '已複製連結' : '複製入座連結'}
@@ -316,7 +316,7 @@ export function LessonFilesModal({
                       type="button"
                       disabled={batchAddProgress !== null}
                       onClick={() => batchAddInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#666B70] px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#555A5F] disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#6C7278] px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#5B6167] disabled:opacity-50"
                     >
                       <Upload className="h-3.5 w-3.5" />
                       選擇學生答卷補加
@@ -413,7 +413,7 @@ export function LessonFilesModal({
                 type="button"
                 disabled={progress !== null}
                 onClick={() => newDocFileInputRef.current?.click()}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#666B70] px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#555A5F] disabled:opacity-50"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#6C7278] px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#5B6167] disabled:opacity-50"
               >
                 <Upload className="h-4 w-4" />
                 選擇檔案上載
@@ -477,7 +477,7 @@ export function LessonFilesModal({
                                 await onRenameDocument(doc.id, editingDocTitle);
                                 setEditingDocId(null);
                               }}
-                              className="rounded-lg bg-[#666B70] p-1.5 text-white hover:bg-[#555A5F]"
+                              className="rounded-lg bg-[#6C7278] p-1.5 text-white hover:bg-[#5B6167]"
                             >
                               <Check className="h-3.5 w-3.5" />
                             </button>
@@ -545,7 +545,7 @@ export function LessonFilesModal({
                     : `已入座學生名單（共 ${students.length} 位學生）`}
                 </h3>
                 {lesson.mode === 'batch' && (
-                  <span className="rounded-full bg-[#666B70]/10 px-2 py-0.5 text-[10px] font-extrabold text-[#383B38]">
+                  <span className="rounded-full bg-[#6C7278]/10 px-2 py-0.5 text-[10px] font-extrabold text-[#383B38]">
                     批次掃描卷模式
                   </span>
                 )}
@@ -574,7 +574,7 @@ export function LessonFilesModal({
                           </span>
                           <div className="flex shrink-0 items-center gap-1">
                             {lesson.mode === 'batch' && (
-                              <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700 tabular-nums">
+                              <span className="rounded-md bg-[#EDF3EF] px-1.5 py-0.5 text-[10px] font-extrabold text-[#4A6B57] tabular-nums">
                                 {uploadedPages} 頁
                               </span>
                             )}
@@ -626,7 +626,7 @@ export function LessonFilesModal({
             type="button"
             disabled={progress !== null}
             onClick={onClose}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#666B70] px-5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#555A5F] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#6C7278] px-5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#5B6167] disabled:opacity-50"
           >
             <Check className="h-3.5 w-3.5" />
             確定並進入工作紙

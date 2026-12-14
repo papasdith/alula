@@ -272,7 +272,7 @@ export function StudentToolDock({
           title="書寫筆（再點可調筆色與粗幼）"
           className={`relative flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
             activeTool === 'pen'
-              ? 'bg-[#666B70] text-white shadow-xs'
+              ? 'bg-[#6C7278] text-white shadow-xs'
               : 'text-[#44403C] hover:bg-[#EFE8DB]'
           }`}
         >
@@ -291,7 +291,7 @@ export function StudentToolDock({
           title="螢光筆（再點可調顏色與粗幼）"
           className={`relative flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
             activeTool === 'highlighter'
-              ? 'bg-[#666B70] text-white shadow-xs'
+              ? 'bg-[#6C7278] text-white shadow-xs'
               : 'text-[#44403C] hover:bg-[#EFE8DB]'
           }`}
         >
@@ -310,7 +310,7 @@ export function StudentToolDock({
           title="文字輸入（點紙張即可打字作答）"
           className={`flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
             activeTool === 'text'
-              ? 'bg-[#666B70] text-white shadow-xs'
+              ? 'bg-[#6C7278] text-white shadow-xs'
               : 'text-[#44403C] hover:bg-[#EFE8DB]'
           }`}
         >
@@ -325,7 +325,7 @@ export function StudentToolDock({
           title="橡皮擦"
           className={`flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
             activeTool === 'eraser'
-              ? 'bg-[#666B70] text-white shadow-xs'
+              ? 'bg-[#6C7278] text-white shadow-xs'
               : 'text-[#44403C] hover:bg-[#EFE8DB]'
           }`}
         >
@@ -340,7 +340,7 @@ export function StudentToolDock({
           title="捲動與縮放頁面（免誤觸寫字）"
           className={`flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold transition ${
             activeTool === 'hand'
-              ? 'bg-[#666B70] text-white shadow-xs'
+              ? 'bg-[#6C7278] text-white shadow-xs'
               : 'text-[#44403C] hover:bg-[#EFE8DB]'
           }`}
         >
@@ -379,7 +379,7 @@ export function StudentToolDock({
           title={applePencilOnly ? '已開啟防誤觸（僅觸控筆書寫，手指負責捲動）' : '點擊開啟防誤觸模式'}
           className={`flex h-10 items-center gap-1 rounded-full px-2.5 text-xs font-bold transition ${
             applePencilOnly
-              ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+              ? 'bg-[#EDF3EF] text-[#4A6B57] ring-1 ring-[#CFDCD4]'
               : 'text-slate-500 hover:bg-slate-100'
           }`}
         >

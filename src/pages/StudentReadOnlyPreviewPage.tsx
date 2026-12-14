@@ -250,7 +250,7 @@ export function StudentReadOnlyPreviewPage({
               <Lock className="h-3 w-3" />
               唯讀查簿
             </span>
-            <span className="inline-flex shrink-0 items-center rounded-xl bg-[#666B70] px-2.5 py-1 text-xs font-extrabold text-white">
+            <span className="inline-flex shrink-0 items-center rounded-xl bg-[#6C7278] px-2.5 py-1 text-xs font-extrabold text-white">
               {student.studentKey}
             </span>
             <h1 className="truncate text-sm font-extrabold text-[#1C1917]">
@@ -279,7 +279,7 @@ export function StudentReadOnlyPreviewPage({
                   onClick={item.toggle}
                   className={`rounded-lg px-2 py-1 transition ${
                     item.active
-                      ? 'bg-[#666B70] text-white'
+                      ? 'bg-[#6C7278] text-white'
                       : 'text-[#8C7A6B] hover:bg-[#F6F2EA] hover:text-[#1C1917]'
                   }`}
                 >
@@ -307,9 +307,9 @@ export function StudentReadOnlyPreviewPage({
                 <button
                   type="button"
                   onClick={() => setShowScoreBreakdown((v) => !v)}
-                  className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100"
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#CFDCD4] bg-[#EDF3EF] px-2.5 py-1.5 text-xs font-extrabold text-[#365141] transition hover:bg-[#E2ECE6]"
                 >
-                  <Award className="h-3.5 w-3.5 text-emerald-600" />
+                  <Award className="h-3.5 w-3.5 text-[#587865]" />
                   <span>
                     {studentScoreSummary.totalScore ?? 0}
                     {studentScoreSummary.maxScore > 0 ? ` / ${studentScoreSummary.maxScore}` : ' 分'}
@@ -319,7 +319,7 @@ export function StudentReadOnlyPreviewPage({
                   <div className="absolute top-full right-0 z-40 mt-2 w-60 rounded-2xl border border-[#E7DFD1] bg-white p-3 shadow-xl">
                     <div className="mb-2 flex items-center justify-between border-b border-[#F2EBE0] pb-1.5">
                       <span className="text-xs font-extrabold text-[#1C1917]">各題得分明細</span>
-                      <span className="text-xs font-black text-emerald-700">
+                      <span className="text-xs font-black text-[#4A6B57]">
                         {studentScoreSummary.totalScore ?? 0} / {studentScoreSummary.maxScore}
                       </span>
                     </div>
@@ -372,7 +372,7 @@ export function StudentReadOnlyPreviewPage({
               type="button"
               onClick={() => void handleExportPdf()}
               disabled={Boolean(exportProgress)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#666B70] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#555A5F] disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#6C7278] px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-[#5B6167] disabled:opacity-60"
             >
               {exportProgress ? (
                 <>
@@ -403,7 +403,7 @@ export function StudentReadOnlyPreviewPage({
                   onClick={() => handleSwitchDoc(doc.id)}
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1 text-xs font-bold transition ${
                     isCurrent
-                      ? 'bg-[#666B70] text-white shadow-xs'
+                      ? 'bg-[#6C7278] text-white shadow-xs'
                       : 'bg-white text-[#57534E] ring-1 ring-[#E7DFD1] hover:bg-[#F1E8D8]'
                   }`}
                 >

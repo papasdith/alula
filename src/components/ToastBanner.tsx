@@ -9,7 +9,7 @@ export interface ToastBannerProps {
 export function ToastBanner({ message, tone, onClose }: ToastBannerProps) {
   const toneStyle =
     tone === 'success'
-      ? 'bg-[#666B70]/95 text-white border-[#335780]'
+      ? 'bg-[#6C7278]/95 text-white border-[#335780]'
       : tone === 'error'
         ? 'bg-[#B55647]/95 text-white border-[#F5B5A9]/40'
         : 'bg-[#1C2430]/92 text-white border-slate-700';

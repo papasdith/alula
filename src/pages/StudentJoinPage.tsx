@@ -234,7 +234,7 @@ export function StudentJoinPage({
                   />
                   <button
                     type="submit"
-                    className="rounded-2xl bg-[#666B70] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#555A5F]"
+                    className="rounded-2xl bg-[#6C7278] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#5B6167]"
                   >
                     前往
                   </button>
@@ -263,25 +263,25 @@ export function StudentJoinPage({
                 <button
                   type="button"
                   onClick={() => onEnterWorkspace(lessonInfo.workCode, savedHint.studentKey)}
-                  className="flex w-full items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50/80 px-4 py-3 text-left transition hover:bg-emerald-100/70"
+                  className="flex w-full items-center justify-between rounded-2xl border border-[#CFDCD4] bg-[#EDF3EF] px-4 py-3 text-left transition hover:bg-[#E2ECE6]"
                 >
                   <div>
-                    <p className="text-[11px] font-bold text-emerald-700">上次使用紀錄</p>
-                    <p className="text-sm font-extrabold text-emerald-950">
+                    <p className="text-[11px] font-bold text-[#4A6B57]">上次使用紀錄</p>
+                    <p className="text-sm font-extrabold text-[#365141]">
                       繼續以「{savedHint.studentKey}」作答
                     </p>
                   </div>
-                  <ArrowRight className="h-4 w-4 text-emerald-700" />
+                  <ArrowRight className="h-4 w-4 text-[#4A6B57]" />
                 </button>
               )}
 
               {/* 學校 Google 帳號一鍵入座（支援共用 iPad 登出換人，亦可直接手動填名作答） */}
               {cloudEnabled &&
                 (googleStudent ? (
-                  <div className="flex items-center justify-between gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/75 px-3.5 py-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#CFDCD4] bg-[#EDF3EF] px-3.5 py-2.5 text-xs">
                     <div className="min-w-0">
-                      <p className="font-bold text-emerald-800">已登入 Google 帳號</p>
-                      <p className="truncate font-semibold text-emerald-950">
+                      <p className="font-bold text-[#365141]">已登入 Google 帳號</p>
+                      <p className="truncate font-semibold text-[#365141]">
                         {googleStudent.name}（{googleStudent.email}）
                       </p>
                     </div>
@@ -289,7 +289,7 @@ export function StudentJoinPage({
                       type="button"
                       onClick={() => void handleSignOutGoogleStudent()}
                       title="登出 Google 帳號（共用 iPad 換人適用）"
-                      className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-emerald-300 bg-white px-2.5 py-1 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100/60"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[#C5D6CC] bg-white px-2.5 py-1 text-[11px] font-bold text-[#365141] hover:bg-[#E2ECE6]"
                     >
                       <LogOut className="h-3 w-3" />
                       換帳號
@@ -389,7 +389,7 @@ export function StudentJoinPage({
                 <button
                   type="submit"
                   disabled={submitting || !displayName.trim()}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#666B70] px-5 py-3.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#555A5F] disabled:opacity-45"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#6C7278] px-5 py-3.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#5B6167] disabled:opacity-45"
                 >
                   {submitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" />

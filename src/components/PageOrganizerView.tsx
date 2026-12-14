@@ -75,7 +75,7 @@ export function PageOrganizerView({
                     loading="lazy"
                     className="h-full w-full object-contain"
                   />
-                  <span className="absolute top-1.5 left-1.5 rounded-md bg-[#666B70]/90 px-2 py-0.5 text-[11px] font-bold text-white">
+                  <span className="absolute top-1.5 left-1.5 rounded-md bg-[#6C7278]/90 px-2 py-0.5 text-[11px] font-bold text-white">
                     P.{idx + 1}
                   </span>
                 </button>

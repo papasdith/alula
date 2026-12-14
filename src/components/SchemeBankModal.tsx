@@ -379,7 +379,7 @@ export function SchemeBankModal({
                 tab === 'edit' ? 'bg-white text-[#383B38] shadow-2xs' : 'text-slate-600'
               }`}
             >
-              <Pencil className="h-3.5 w-3.5 text-[#2D6A4F]" />
+              <Pencil className="h-3.5 w-3.5 text-[#4A6B57]" />
               2. 編輯各題（{items.length} 題）
             </button>
             <button
@@ -402,7 +402,7 @@ export function SchemeBankModal({
                   onClick={() => void handleCopyPrompt()}
                   className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
                     copiedPrompt
-                      ? 'border-[#95D5B2] bg-[#E8F5EE] text-[#2D6A4F]'
+                      ? 'border-[#CFDCD4] bg-[#EDF3EF] text-[#4A6B57]'
                       : 'border-[#383B38]/25 bg-[#F2F3F0] text-[#383B38] hover:bg-[#E8EAE5]'
                   }`}
                 >
@@ -443,7 +443,7 @@ export function SchemeBankModal({
                 <button
                   type="button"
                   onClick={() => setTab('import')}
-                  className="rounded-xl bg-[#666B70] px-4 py-2 text-xs font-bold text-white hover:bg-[#555A5F]"
+                  className="rounded-xl bg-[#6C7278] px-4 py-2 text-xs font-bold text-white hover:bg-[#5B6167]"
                 >
                   前往貼上 AI 評分表
                 </button>
@@ -457,7 +457,7 @@ export function SchemeBankModal({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
                       <div className="flex items-center gap-2">
-                        <span className="rounded-lg bg-[#666B70] px-2.5 py-0.5 text-xs font-extrabold text-white">
+                        <span className="rounded-lg bg-[#6C7278] px-2.5 py-0.5 text-xs font-extrabold text-white">
                           {entry.label}
                         </span>
                         <span className="rounded-md bg-[#FEF6E7] px-2 py-0.5 text-xs font-bold text-[#9A5B13] ring-1 ring-[#F3D299]">
@@ -478,8 +478,8 @@ export function SchemeBankModal({
                       <p className="text-xs italic text-slate-400">（尚未填寫評分標準）</p>
                     )}
                     {entry.modelAnswer && (
-                      <div className="rounded-xl border border-[#95D5B2]/60 bg-[#F4FAF6] p-3">
-                        <p className="mb-1 text-[11px] font-extrabold text-[#2D6A4F]">老師參考答案</p>
+                      <div className="rounded-xl border border-[#CFDCD4]/60 bg-[#F3F7F4] p-3">
+                        <p className="mb-1 text-[11px] font-extrabold text-[#4A6B57]">老師參考答案</p>
                         <MarkdownRenderer content={entry.modelAnswer} />
                       </div>
                     )}
@@ -525,13 +525,13 @@ export function SchemeBankModal({
                 <div
                   className={`rounded-2xl border p-4 text-xs space-y-3 ${
                     parsedPreview.ok
-                      ? 'border-[#95D5B2] bg-[#F4FAF6] text-[#1C2430]'
+                      ? 'border-[#CFDCD4] bg-[#F3F7F4] text-[#1C2430]'
                       : 'border-[#F5B5A9] bg-[#FDECE9] text-[#9E473A]'
                   }`}
                 >
                   {parsedPreview.ok ? (
                     <>
-                      <span className="block font-extrabold text-[#2D6A4F]">
+                      <span className="block font-extrabold text-[#4A6B57]">
                         已自動偵測到 {parsedPreview.entries.length} 題（
                         {parsedPreview.entries[0]?.label}
                         {parsedPreview.entries.length > 1
@@ -549,7 +549,7 @@ export function SchemeBankModal({
                               className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ring-1 ${
                                 isDup
                                   ? 'bg-[#FEF6E7] text-[#9A5B13] ring-[#F3D299]'
-                                  : 'bg-white text-[#383B38] ring-[#95D5B2]/70'
+                                  : 'bg-white text-[#383B38] ring-[#CFDCD4]/70'
                               }`}
                             >
                               {e.label} · {e.maxScore ?? 4}分
@@ -579,7 +579,7 @@ export function SchemeBankModal({
                           <button
                             type="button"
                             onClick={() => handleApplyImport('replace')}
-                            className="rounded-xl bg-[#2D6A4F] px-4 py-2 text-xs font-bold text-white hover:bg-[#22543D]"
+                            className="rounded-xl bg-[#6E8F7B] px-4 py-2 text-xs font-bold text-white hover:bg-[#5B7A67]"
                           >
                             匯入這 {parsedPreview.entries.length} 題並檢視修訂
                           </button>
@@ -590,7 +590,7 @@ export function SchemeBankModal({
                             <button
                               type="button"
                               onClick={() => handleApplyImport('append_skip_dup')}
-                              className="rounded-xl bg-[#2D6A4F] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#22543D]"
+                              className="rounded-xl bg-[#6E8F7B] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#5B7A67]"
                             >
                               僅追加新題目（+{conflictInfo.newOnlyCount} 題，保留舊題）
                             </button>
@@ -651,7 +651,7 @@ export function SchemeBankModal({
               <button
                 type="button"
                 onClick={() => setTab('import')}
-                className="rounded-xl bg-[#666B70] px-4 py-2 text-xs font-bold text-white hover:bg-[#555A5F]"
+                className="rounded-xl bg-[#6C7278] px-4 py-2 text-xs font-bold text-white hover:bg-[#5B6167]"
               >
                 前往貼上 AI 評分表
               </button>
@@ -659,12 +659,12 @@ export function SchemeBankModal({
           ) : (
             <div className="space-y-2.5">
               {importNotice && (
-                <div className="flex items-center justify-between rounded-xl border border-[#95D5B2] bg-[#F4FAF6] px-3.5 py-2 text-xs font-bold text-[#2D6A4F]">
+                <div className="flex items-center justify-between rounded-xl border border-[#CFDCD4] bg-[#F3F7F4] px-3.5 py-2 text-xs font-bold text-[#4A6B57]">
                   <span>{importNotice}</span>
                   <button
                     type="button"
                     onClick={() => setImportNotice(null)}
-                    className="rounded p-0.5 hover:bg-[#E8F5EE]"
+                    className="rounded p-0.5 hover:bg-[#EDF3EF]"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -683,7 +683,7 @@ export function SchemeBankModal({
                     {/* 精簡題目標題列 */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-lg bg-[#666B70] px-2 py-0.5 text-[11px] font-bold text-white">
+                        <span className="rounded-lg bg-[#6C7278] px-2 py-0.5 text-[11px] font-bold text-white">
                           #{idx + 1}
                         </span>
                         <span className="text-xs font-extrabold text-[#383B38]">{item.label}</span>
@@ -691,7 +691,7 @@ export function SchemeBankModal({
                           {item.maxScore} 分
                         </span>
                         {item.modelAnswer?.trim() && (
-                          <span className="rounded-md bg-[#E8F5EE] px-2 py-0.5 text-[10px] font-bold text-[#2D6A4F]">
+                          <span className="rounded-md bg-[#EDF3EF] px-2 py-0.5 text-[10px] font-bold text-[#4A6B57]">
                             含參考答案
                           </span>
                         )}
@@ -706,7 +706,7 @@ export function SchemeBankModal({
                           }}
                           className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition ${
                             isEditing
-                              ? 'bg-[#666B70] text-white'
+                              ? 'bg-[#6C7278] text-white'
                               : 'bg-white text-[#383B38] ring-1 ring-slate-200 hover:bg-[#F2F3F0]'
                           }`}
                         >
@@ -801,7 +801,7 @@ export function SchemeBankModal({
                                   maxScore: Number.isFinite(v) && v >= 0 ? v : 0,
                                 });
                               }}
-                              className="w-18 rounded-lg border border-slate-300 bg-white px-2 py-1 text-right text-xs font-extrabold text-[#2D6A4F] outline-none focus:border-[#383B38]"
+                              className="w-18 rounded-lg border border-slate-300 bg-white px-2 py-1 text-right text-xs font-extrabold text-[#4A6B57] outline-none focus:border-[#383B38]"
                             />
                             分
                           </label>
@@ -857,7 +857,7 @@ export function SchemeBankModal({
               type="button"
               disabled={saving}
               onClick={() => void handleSave()}
-              className="rounded-xl bg-[#666B70] px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#555A5F] disabled:opacity-40"
+              className="rounded-xl bg-[#6C7278] px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-[#5B6167] disabled:opacity-40"
             >
               {saving ? '儲存中...' : `儲存並同步（${items.length} 題）`}
             </button>

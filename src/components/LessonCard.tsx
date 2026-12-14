@@ -131,8 +131,8 @@ export function LessonCard({
             onClick={() => onOpenGrading(lesson.id)}
             className={`inline-flex items-center justify-center gap-1.5 rounded-[8px] px-3 py-2 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition active:scale-[0.99] ${
               isBatch
-                ? 'bg-[#666B70] hover:bg-[#555A5F]'
-                : 'bg-[#5F87A8] hover:bg-[#4F7595]'
+                ? 'bg-[#6C7278] hover:bg-[#5B6167]'
+                : 'bg-[#537B9C] hover:bg-[#456987]'
             }`}
           >
             <PenTool className="h-3.5 w-3.5" />
@@ -143,7 +143,7 @@ export function LessonCard({
             onClick={() => onOpenPrep(lesson.id)}
             className="inline-flex items-center justify-center gap-1.5 rounded-[8px] border border-[#DCDCD5] bg-white px-3 py-2 text-xs font-bold text-[#272A27] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
           >
-            <SlidersHorizontal className="h-3.5 w-3.5 text-[#5F87A8]" />
+            <SlidersHorizontal className="h-3.5 w-3.5 text-[#537B9C]" />
             備課與框題
           </button>
         </div>
@@ -173,7 +173,7 @@ export function LessonCard({
             title="匯出此功課 Excel 成績表"
             className="inline-flex items-center justify-center gap-1 rounded-[7px] border border-[#E4E3DD] bg-[#F8F9F7] px-2 py-1.5 text-xs font-medium text-[#383B38] transition hover:border-[#BDBDB4] hover:bg-white"
           >
-            <FileSpreadsheet className="h-3.5 w-3.5 text-[#5F87A8]" />
+            <FileSpreadsheet className="h-3.5 w-3.5 text-[#537B9C]" />
             Excel
           </button>
         </div>

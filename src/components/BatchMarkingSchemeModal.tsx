@@ -105,7 +105,7 @@ export function BatchMarkingSchemeModal({
 
           {preview && (
             <div className="space-y-2 rounded-2xl border border-slate-200 bg-[#F2F2F7]/70 p-4 text-xs">
-              <div className="flex items-center gap-1.5 font-bold text-[#2D6A4F]">
+              <div className="flex items-center gap-1.5 font-bold text-[#4A6B57]">
                 <CheckCircle2 className="h-4 w-4" />
                 成功配對 {preview.matched.length} 個答題區：
                 {preview.matched.map((m) => m.zone.label).join('、') || '（無）'}
@@ -132,7 +132,7 @@ export function BatchMarkingSchemeModal({
             type="button"
             disabled={applying || !preview || preview.matched.length === 0}
             onClick={handleApply}
-            className="rounded-xl bg-[#666B70] px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#555A5F] disabled:opacity-40"
+            className="rounded-xl bg-[#6C7278] px-5 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#5B6167] disabled:opacity-40"
           >
             {applying ? '套用中...' : `確認套用（${preview?.matched.length ?? 0} 題）`}
           </button>

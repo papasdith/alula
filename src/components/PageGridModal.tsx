@@ -117,7 +117,7 @@ export function PageGridModal({
                             />
                             <span
                               className={`absolute top-1.5 left-1.5 rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                                isActive ? 'bg-[#666B70] text-white' : 'bg-[#1C2430]/75 text-white'
+                                isActive ? 'bg-[#6C7278] text-white' : 'bg-[#1C2430]/75 text-white'
                               }`}
                             >
                               第 {index + 1} 頁
