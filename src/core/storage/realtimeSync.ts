@@ -1,0 +1,466 @@
+import type { RealtimeChannel } from '@supabase/supabase-js';
+import type {
+  Page,
+  ScoreRecord,
+  StickerItem,
+  Stroke,
+  StudentDoc,
+  StudentPageData,
+  TextBox,
+} from '../types';
+import { getSupabaseClient, isSupabaseConfigured } from './supabaseClient';
+
+// ---------------------------------------------------------------------------
+// 1. 裝置識別碼（防止自己收到自己的 Broadcast 回音）
+// ---------------------------------------------------------------------------
+
+const SYNC_CLIENT_ID = `cli_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+
+export function getSyncClientId(): string {
+  return SYNC_CLIENT_ID;
+}
+
+// ---------------------------------------------------------------------------
+// 2. Latest-Wins 序列化寫入佇列（杜絕快速連筆時舊請求覆蓋新筆跡）
+// ---------------------------------------------------------------------------
+
+interface QueueSlot {
+  inFlight: boolean;
+  pendingTask: (() => Promise<void>) | null;
+  pendingResolvers: Array<{ resolve: () => void; reject: (err: unknown) => void }>;
+  lastWriteAt: number;
+}
+
+const writeQueues = new Map<string, QueueSlot>();
+
+/**
+ * 針對同一 key（例如 `student-layer:${studentDocId}:${pageId}`）保證最多只有 1 個進行中的雲端寫入：
+ * - 若寫入進行中又有新筆跡，只保留最新一份快照，待當前請求完成後立刻送出
+ * - 徹底解決慢速 Wi-Fi 下「先發後至」導致舊快照覆蓋新筆跡的問題
+ */
+export function enqueueLatestWrite(key: string, task: () => Promise<void>): Promise<void> {
+  let slot = writeQueues.get(key);
+  if (!slot) {
+    slot = {
+      inFlight: false,
+      pendingTask: null,
+      pendingResolvers: [],
+      lastWriteAt: 0,
+    };
+    writeQueues.set(key, slot);
+  }
+  slot.lastWriteAt = Date.now();
+
+  return new Promise<void>((resolve, reject) => {
+    slot!.pendingTask = task;
+    slot!.pendingResolvers.push({ resolve, reject });
+    if (!slot!.inFlight) {
+      void drainQueueSlot(key, slot!);
+    }
+  });
+}
+
+async function drainQueueSlot(key: string, slot: QueueSlot): Promise<void> {
+  slot.inFlight = true;
+  while (slot.pendingTask) {
+    const currentTask = slot.pendingTask;
+    const resolvers = slot.pendingResolvers;
+    slot.pendingTask = null;
+    slot.pendingResolvers = [];
+    slot.lastWriteAt = Date.now();
+    try {
+      await currentTask();
+      slot.lastWriteAt = Date.now();
+      for (const r of resolvers) r.resolve();
+    } catch (err) {
+      for (const r of resolvers) r.reject(err);
+    }
+  }
+  slot.inFlight = false;
+  // 保留 lastWriteAt 供短時間內的回音保護使用，不立即刪除 slot
+  if (!writeQueues.has(key)) {
+    writeQueues.set(key, slot);
+  }
+}
+
+/**
+ * 檢查指定 key 是否正在寫入或剛於 graceMs 內寫入過。
+ * 用於保護本地剛畫的新筆跡不被延遲到達的 DB `postgres_changes` 舊快照覆蓋。
+ */
+export function isLocalWriteFresh(key: string, graceMs = 2600): boolean {
+  const slot = writeQueues.get(key);
+  if (!slot) return false;
+  if (slot.inFlight || slot.pendingTask !== null) return true;
+  return Date.now() - slot.lastWriteAt < graceMs;
+}
+
+/** 供單元測試重置佇列狀態 */
+export function resetWriteQueueForTest(): void {
+  writeQueues.clear();
+}
+
+// ---------------------------------------------------------------------------
+// 3. 跨裝置超低延遲 Broadcast 訊息協定（繞過 Postgres WAL，~30–80ms 送達）
+// ---------------------------------------------------------------------------
+
+export type LessonBroadcastPayload =
+  | {
+      type: 'student_layer';
+      senderId: string;
+      sentAt: number;
+      studentDocId: string;
+      pageId: string;
+      studentStrokes: Stroke[];
+      studentTexts: TextBox[];
+    }
+  | {
+      type: 'feedback_layer';
+      senderId: string;
+      sentAt: number;
+      studentDocId: string;
+      pageId: string;
+      feedbackStrokes: Stroke[];
+      feedbackTexts: TextBox[];
+      stickers: StickerItem[];
+    }
+  | {
+      type: 'master_layer';
+      senderId: string;
+      sentAt: number;
+      pageId: string;
+      masterStrokes: Stroke[];
+      masterTexts: TextBox[];
+    }
+  | {
+      type: 'score_record';
+      senderId: string;
+      sentAt: number;
+      record: ScoreRecord;
+    }
+  | {
+      type: 'student_doc';
+      senderId: string;
+      sentAt: number;
+      studentDocId: string;
+      patch: Partial<Pick<StudentDoc, 'needHelp' | 'manualTotalScore' | 'displayName'>>;
+    }
+  | {
+      type: 'resync_needed';
+      senderId: string;
+      sentAt: number;
+      reason: string;
+    };
+
+export type RealtimeConnectionState = 'connecting' | 'connected' | 'reconnecting';
+
+export interface LessonRealtimeHandlers {
+  onPageChange?: (page: Page) => void;
+  onMasterLayerBroadcast?: (msg: {
+    pageId: string;
+    masterStrokes: Stroke[];
+    masterTexts: TextBox[];
+  }) => void;
+  onStudentDocChange?: (student: StudentDoc) => void;
+  onStudentDocPatchBroadcast?: (msg: {
+    studentDocId: string;
+    patch: Partial<Pick<StudentDoc, 'needHelp' | 'manualTotalScore' | 'displayName'>>;
+  }) => void;
+  onStudentPageDataChange?: (pageData: StudentPageData) => void;
+  onStudentLayerBroadcast?: (msg: {
+    studentDocId: string;
+    pageId: string;
+    studentStrokes: Stroke[];
+    studentTexts: TextBox[];
+  }) => void;
+  onFeedbackLayerBroadcast?: (msg: {
+    studentDocId: string;
+    pageId: string;
+    feedbackStrokes: Stroke[];
+    feedbackTexts: TextBox[];
+    stickers: StickerItem[];
+  }) => void;
+  onScoreRecordChange?: (record: ScoreRecord) => void;
+  /** 當斷線重連成功，或收到其他裝置的 resync_needed（例如新增答題區／大筆跡頁）時觸發 */
+  onNeedResync?: () => void;
+  onConnectionStateChange?: (state: RealtimeConnectionState) => void;
+}
+
+// 每個 lessonId 共用一個即時 Broadcast 房間，讓任何寫入函式都能即時廣播而無需層層傳遞 channel
+interface BroadcastRoom {
+  channel: RealtimeChannel;
+  ready: boolean;
+  refCount: number;
+  listeners: Set<(payload: LessonBroadcastPayload) => void>;
+}
+
+const activeBroadcastRooms = new Map<string, BroadcastRoom>();
+const MAX_BROADCAST_BYTES = 120_000;
+
+function acquireBroadcastRoom(
+  lessonId: string,
+  onMessage: (payload: LessonBroadcastPayload) => void,
+  onReconnect: () => void,
+): () => void {
+  const sb = getSupabaseClient();
+  if (!sb) return () => {};
+
+  let room = activeBroadcastRooms.get(lessonId);
+  if (!room) {
+    let hasConnectedOnce = false;
+    const channel = sb.channel(`alula-live:${lessonId}`, {
+      config: {
+        broadcast: { self: false, ack: false },
+      },
+    });
+
+    const newRoom: BroadcastRoom = {
+      channel,
+      ready: false,
+      refCount: 0,
+      listeners: new Set(),
+    };
+    activeBroadcastRooms.set(lessonId, newRoom);
+    room = newRoom;
+
+    channel
+      .on('broadcast', { event: 'sync' }, (envelope) => {
+        const msg = envelope.payload as LessonBroadcastPayload | undefined;
+        if (!msg || typeof msg !== 'object' || msg.senderId === SYNC_CLIENT_ID) return;
+        newRoom.listeners.forEach((fn) => fn(msg));
+      })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          newRoom.ready = true;
+          if (hasConnectedOnce) {
+            onReconnect();
+          }
+          hasConnectedOnce = true;
+        } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          newRoom.ready = false;
+        }
+      });
+  }
+
+  room.refCount += 1;
+  room.listeners.add(onMessage);
+
+  return () => {
+    const current = activeBroadcastRooms.get(lessonId);
+    if (!current) return;
+    current.listeners.delete(onMessage);
+    current.refCount -= 1;
+    if (current.refCount <= 0) {
+      activeBroadcastRooms.delete(lessonId);
+      void sb.removeChannel(current.channel);
+    }
+  };
+}
+
+/**
+ * 透過 Supabase Realtime Broadcast 即時推送更新至同功課的其他裝置（~30–80ms）。
+ * 若單次資料過大（>120KB）則自動改發輕量 `resync_needed` 訊號，通知對方即時補拉。
+ */
+export function broadcastLessonEvent(
+  lessonId: string | null | undefined,
+  payload: LessonBroadcastPayload,
+): void {
+  if (!lessonId || !isSupabaseConfigured()) return;
+  const room = activeBroadcastRooms.get(lessonId);
+  if (!room || !room.ready) return;
+
+  let outgoing: LessonBroadcastPayload = payload;
+  try {
+    const serialized = JSON.stringify(payload);
+    if (serialized.length > MAX_BROADCAST_BYTES) {
+      outgoing = {
+        type: 'resync_needed',
+        senderId: SYNC_CLIENT_ID,
+        sentAt: Date.now(),
+        reason: payload.type,
+      };
+    }
+  } catch {
+    return;
+  }
+
+  void room.channel.send({
+    type: 'broadcast',
+    event: 'sync',
+    payload: outgoing,
+  });
+}
+
+/**
+ * 雙軌即時同步訂閱器：
+ * - 軌道 1：Supabase Broadcast（毫秒級直達其他裝置，免等資料庫 WAL）
+ * - 軌道 2：Supabase Postgres Changes（資料庫持久化最終一致性，並內建斷線自動重連與補拉）
+ */
+export function createDualTrackLessonSubscription(
+  lessonId: string,
+  handlers: LessonRealtimeHandlers,
+  mappers: {
+    mapPage: (row: Record<string, unknown>) => Page;
+    mapStudentDoc: (row: Record<string, unknown>) => StudentDoc;
+    mapStudentPageData: (row: Record<string, unknown>) => StudentPageData;
+    mapScoreRecord: (row: Record<string, unknown>) => ScoreRecord;
+  },
+): () => void {
+  if (!isSupabaseConfigured()) return () => {};
+  const sb = getSupabaseClient();
+  if (!sb) return () => {};
+
+  let disposed = false;
+  let dbChannel: RealtimeChannel | null = null;
+  let reconnectTimer: number | null = null;
+  let reconnectAttempt = 0;
+  let hasSubscribedDbOnce = false;
+
+  const handleBroadcast = (msg: LessonBroadcastPayload) => {
+    if (disposed) return;
+    switch (msg.type) {
+      case 'student_layer':
+        handlers.onStudentLayerBroadcast?.({
+          studentDocId: msg.studentDocId,
+          pageId: msg.pageId,
+          studentStrokes: msg.studentStrokes,
+          studentTexts: msg.studentTexts,
+        });
+        break;
+      case 'feedback_layer':
+        handlers.onFeedbackLayerBroadcast?.({
+          studentDocId: msg.studentDocId,
+          pageId: msg.pageId,
+          feedbackStrokes: msg.feedbackStrokes,
+          feedbackTexts: msg.feedbackTexts,
+          stickers: msg.stickers,
+        });
+        break;
+      case 'master_layer':
+        handlers.onMasterLayerBroadcast?.({
+          pageId: msg.pageId,
+          masterStrokes: msg.masterStrokes,
+          masterTexts: msg.masterTexts,
+        });
+        break;
+      case 'score_record':
+        handlers.onScoreRecordChange?.(msg.record);
+        break;
+      case 'student_doc':
+        handlers.onStudentDocPatchBroadcast?.({
+          studentDocId: msg.studentDocId,
+          patch: msg.patch,
+        });
+        break;
+      case 'resync_needed':
+        handlers.onNeedResync?.();
+        break;
+    }
+  };
+
+  const releaseBroadcast = acquireBroadcastRoom(lessonId, handleBroadcast, () => {
+    if (!disposed) handlers.onNeedResync?.();
+  });
+
+  const connectDbChannel = () => {
+    if (disposed) return;
+    if (dbChannel) {
+      void sb.removeChannel(dbChannel);
+      dbChannel = null;
+    }
+
+    handlers.onConnectionStateChange?.(hasSubscribedDbOnce ? 'reconnecting' : 'connecting');
+
+    const ch = sb
+      .channel(`lesson-db-${lessonId}-${Math.random().toString(36).slice(2, 8)}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'pages', filter: `lesson_id=eq.${lessonId}` },
+        (payload) => {
+          if (payload.new && typeof payload.new === 'object' && 'id' in payload.new) {
+            handlers.onPageChange?.(mappers.mapPage(payload.new as Record<string, unknown>));
+          }
+        },
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'student_docs', filter: `lesson_id=eq.${lessonId}` },
+        (payload) => {
+          if (payload.new && typeof payload.new === 'object' && 'id' in payload.new) {
+            handlers.onStudentDocChange?.(
+              mappers.mapStudentDoc(payload.new as Record<string, unknown>),
+            );
+          }
+        },
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'student_page_data',
+          filter: `lesson_id=eq.${lessonId}`,
+        },
+        (payload) => {
+          if (payload.new && typeof payload.new === 'object' && 'id' in payload.new) {
+            handlers.onStudentPageDataChange?.(
+              mappers.mapStudentPageData(payload.new as Record<string, unknown>),
+            );
+          }
+        },
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'student_zone_scores',
+          filter: `lesson_id=eq.${lessonId}`,
+        },
+        (payload) => {
+          if (payload.new && typeof payload.new === 'object' && 'id' in payload.new) {
+            handlers.onScoreRecordChange?.(
+              mappers.mapScoreRecord(payload.new as Record<string, unknown>),
+            );
+          }
+        },
+      )
+      .subscribe((status) => {
+        if (disposed) return;
+        if (status === 'SUBSCRIBED') {
+          reconnectAttempt = 0;
+          handlers.onConnectionStateChange?.('connected');
+          if (hasSubscribedDbOnce) {
+            handlers.onNeedResync?.();
+          }
+          hasSubscribedDbOnce = true;
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          handlers.onConnectionStateChange?.('reconnecting');
+          if (reconnectTimer === null) {
+            const delay = Math.min(8000, 1200 * Math.pow(1.6, reconnectAttempt));
+            reconnectAttempt += 1;
+            reconnectTimer = window.setTimeout(() => {
+              reconnectTimer = null;
+              connectDbChannel();
+            }, delay);
+          }
+        }
+      });
+
+    dbChannel = ch;
+  };
+
+  connectDbChannel();
+
+  return () => {
+    disposed = true;
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    releaseBroadcast();
+    if (dbChannel) {
+      void sb.removeChannel(dbChannel);
+      dbChannel = null;
+    }
+  };
+}

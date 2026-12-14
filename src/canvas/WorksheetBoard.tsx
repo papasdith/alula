@@ -20,7 +20,8 @@ import {
   type ToolType,
 } from '@/core';
 import { AnswerZoneOverlay } from './AnswerZoneOverlay';
-import { renderLayerStrokes } from './LayerRenderer';
+import { renderLayerStrokes, renderLiveStrokeOnly } from './LayerRenderer';
+import { LiveStrokeSmoother, simplifyStrokePoints } from './strokeSmoothing';
 import { StickerLayer } from './StickerLayer';
 import { StrokeEraser } from './StrokeEraser';
 import { TextBoxLayer } from './TextBoxLayer';
@@ -158,6 +159,9 @@ export function WorksheetBoard({
   const masterCanvasRef = useRef<HTMLCanvasElement>(null);
   const studentCanvasRef = useRef<HTMLCanvasElement>(null);
   const feedbackCanvasRef = useRef<HTMLCanvasElement>(null);
+  const liveCanvasRef = useRef<HTMLCanvasElement>(null);
+  const liveSmootherRef = useRef(new LiveStrokeSmoother());
+  const liveRafRef = useRef<number | null>(null);
 
   const [viewportWidth, setViewportWidth] = useState(960);
   const [draftZoneRect, setDraftZoneRect] = useState<NormalizedRect | null>(null);
@@ -428,17 +432,46 @@ export function WorksheetBoard({
   const actualPaperWidth = Math.round(baseFitWidth * zoom);
   const aspectRatio = page.height / Math.max(1, page.width);
 
+  // 確保畫布像素解像度足夠高清（即使原圖較細或放大至 200%，筆跡依然銳利順滑）
+  const canvasBackingWidth = Math.min(2400, Math.max(page.width, 1600));
+  const canvasBackingHeight = Math.max(1, Math.round(canvasBackingWidth * aspectRatio));
+
+  const scheduleLiveStrokeRender = useCallback(() => {
+    if (liveRafRef.current !== null) return;
+    liveRafRef.current = window.requestAnimationFrame(() => {
+      liveRafRef.current = null;
+      renderLiveStrokeOnly(liveCanvasRef.current, activeStrokeRef.current);
+    });
+  }, []);
+
+  const clearLiveStrokeCanvas = useCallback(() => {
+    if (liveRafRef.current !== null) {
+      window.cancelAnimationFrame(liveRafRef.current);
+      liveRafRef.current = null;
+    }
+    renderLiveStrokeOnly(liveCanvasRef.current, null);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (liveRafRef.current !== null) {
+        window.cancelAnimationFrame(liveRafRef.current);
+        liveRafRef.current = null;
+      }
+    };
+  }, []);
+
   useEffect(() => {
     renderLayerStrokes(masterCanvasRef.current, page.masterStrokes);
-  }, [page.id, page.masterStrokes, page.width, page.height]);
+  }, [page.id, page.masterStrokes, canvasBackingWidth, canvasBackingHeight]);
 
   useEffect(() => {
     renderLayerStrokes(studentCanvasRef.current, studentStrokes);
-  }, [page.id, studentStrokes, page.width, page.height]);
+  }, [page.id, studentStrokes, canvasBackingWidth, canvasBackingHeight]);
 
   useEffect(() => {
     renderLayerStrokes(feedbackCanvasRef.current, feedbackStrokes);
-  }, [page.id, feedbackStrokes, page.width, page.height]);
+  }, [page.id, feedbackStrokes, canvasBackingWidth, canvasBackingHeight]);
 
   const selectionSummary = useMemo(() => {
     const rects: NormalizedRect[] = [];
@@ -496,7 +529,7 @@ export function WorksheetBoard({
     activePointerTypeRef.current = null;
     if (activeStrokeRef.current) {
       activeStrokeRef.current = null;
-      renderLayerStrokes(activeCanvasRef.current, activeStrokes, null);
+      clearLiveStrokeCanvas();
     }
     if (eraserRef.current.isActive()) {
       eraserRef.current.end();
@@ -805,16 +838,18 @@ export function WorksheetBoard({
       activePointerIdRef.current = e.pointerId;
       activePointerTypeRef.current = e.pointerType;
       const isHighlight = activeTool === 'highlighter';
+      const startPt = liveSmootherRef.current.reset({ ...pt, pressure: e.pressure });
       activeStrokeRef.current = {
         id: `stk_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         kind: isHighlight ? 'highlighter' : 'pen',
         color,
         widthRatio: isHighlight ? highlighterWidthRatio : penWidthRatio,
         opacity: isHighlight ? 0.34 : 1,
-        points: [{ ...pt, pressure: e.pressure }],
+        points: [startPt],
         createdAt: Date.now(),
       };
-      renderLayerStrokes(activeCanvasRef.current, activeStrokes, activeStrokeRef.current);
+      // 落筆即時渲染到獨立 Live Canvas（O(1) 零延遲）
+      renderLiveStrokeOnly(liveCanvasRef.current, activeStrokeRef.current);
       return;
     }
 
@@ -878,17 +913,31 @@ export function WorksheetBoard({
       const nativeEv = e.nativeEvent as PointerEvent;
       const coalesced =
         typeof nativeEv.getCoalescedEvents === 'function' ? nativeEv.getCoalescedEvents() : [];
+      let addedAny = false;
       if (coalesced.length > 0) {
         for (const ce of coalesced) {
-          activeStrokeRef.current.points.push({
+          const smoothed = liveSmootherRef.current.push({
             ...toNormalized(ce.clientX, ce.clientY),
             pressure: ce.pressure,
           });
+          if (smoothed) {
+            activeStrokeRef.current.points.push(smoothed);
+            addedAny = true;
+          }
         }
       } else {
-        activeStrokeRef.current.points.push({ ...toNormalized(e.clientX, e.clientY), pressure: e.pressure });
+        const smoothed = liveSmootherRef.current.push({
+          ...toNormalized(e.clientX, e.clientY),
+          pressure: e.pressure,
+        });
+        if (smoothed) {
+          activeStrokeRef.current.points.push(smoothed);
+          addedAny = true;
+        }
       }
-      renderLayerStrokes(activeCanvasRef.current, activeStrokes, activeStrokeRef.current);
+      if (addedAny) {
+        scheduleLiveStrokeRender();
+      }
       return;
     }
 
@@ -978,11 +1027,21 @@ export function WorksheetBoard({
       return;
     }
     if (activeStrokeRef.current) {
-      const finished = activeStrokeRef.current;
+      const rawFinished = activeStrokeRef.current;
       activeStrokeRef.current = null;
+      if (!isCancel) {
+        const tailPt = liveSmootherRef.current.finish({
+          ...toNormalized(e.clientX, e.clientY),
+          pressure: e.pressure,
+        });
+        if (tailPt) {
+          rawFinished.points.push(tailPt);
+        }
+      }
+      clearLiveStrokeCanvas();
 
       // 畫筆／螢光筆模式下：若僅係極短輕點並精準命中現有貼紙，改為選取顯示「×」或雙擊即時刪除（不留紅點）
-      const pts = finished.points;
+      const pts = rawFinished.points;
       let maxSpan = 0;
       if (pts.length > 0) {
         const p0 = pts[0];
@@ -992,10 +1051,14 @@ export function WorksheetBoard({
         }
       }
       if (!isCancel && maxSpan < 0.008 && findStickerIdAt(e.clientX, e.clientY)) {
-        renderLayerStrokes(activeCanvasRef.current, activeStrokes, null);
         tryStickerTapAt(e.clientX, e.clientY);
         return;
       }
+
+      const finished: Stroke = {
+        ...rawFinished,
+        points: simplifyStrokePoints(rawFinished.points),
+      };
 
       onCommitStrokes(
         activeStrokes,
@@ -1060,8 +1123,8 @@ export function WorksheetBoard({
 
             <canvas
               ref={masterCanvasRef}
-              width={page.width}
-              height={page.height}
+              width={canvasBackingWidth}
+              height={canvasBackingHeight}
               onPointerDown={editableLayer === 'master' ? handleCanvasPointerDown : undefined}
               onPointerMove={editableLayer === 'master' ? handleCanvasPointerMove : undefined}
               onPointerUp={editableLayer === 'master' ? handleCanvasPointerUp : undefined}
@@ -1092,8 +1155,8 @@ export function WorksheetBoard({
               <>
                 <canvas
                   ref={studentCanvasRef}
-                  width={page.width}
-                  height={page.height}
+                  width={canvasBackingWidth}
+                  height={canvasBackingHeight}
                   onPointerDown={editableLayer === 'student' ? handleCanvasPointerDown : undefined}
                   onPointerMove={editableLayer === 'student' ? handleCanvasPointerMove : undefined}
                   onPointerUp={editableLayer === 'student' ? handleCanvasPointerUp : undefined}
@@ -1128,8 +1191,8 @@ export function WorksheetBoard({
                 />
                 <canvas
                   ref={feedbackCanvasRef}
-                  width={page.width}
-                  height={page.height}
+                  width={canvasBackingWidth}
+                  height={canvasBackingHeight}
                   onPointerDown={editableLayer === 'feedback' ? handleCanvasPointerDown : undefined}
                   onPointerMove={editableLayer === 'feedback' ? handleCanvasPointerMove : undefined}
                   onPointerUp={editableLayer === 'feedback' ? handleCanvasPointerUp : undefined}
@@ -1195,6 +1258,14 @@ export function WorksheetBoard({
                 />
               </>
             )}
+
+            {/* 獨立即時書寫疊層（O(1) 渲染，不重繪整頁既有筆跡） */}
+            <canvas
+              ref={liveCanvasRef}
+              width={canvasBackingWidth}
+              height={canvasBackingHeight}
+              className="pointer-events-none absolute inset-0 z-13 h-full w-full"
+            />
 
             {/* 框選拖曳中虛線選取框 */}
             {marqueeRect && (marqueeRect.w > 0.005 || marqueeRect.h > 0.005) && (

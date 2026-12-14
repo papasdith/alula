@@ -26,11 +26,14 @@ import type { LessonWorkspaceBundle } from './lessonRepo';
 import type { LoadedPageImage } from './pdfLoader';
 import {
   ensureStudentAnonSession,
-  getSupabaseClient,
   isSupabaseConfigured,
   requireSupabase,
   uploadPageDataUrlToStorage,
 } from './supabaseClient';
+import {
+  createDualTrackLessonSubscription,
+  type LessonRealtimeHandlers,
+} from './realtimeSync';
 
 // ---------------------------------------------------------------------------
 // Row -> Domain Mappers
@@ -1196,87 +1199,20 @@ export const cloudStudentRepo = {
 };
 
 // ---------------------------------------------------------------------------
-// Supabase Realtime 即時同步訂閱（免 F5 雙向即時見筆跡與舉手狀態）
+// Supabase Realtime 雙軌即時同步訂閱（Broadcast 毫秒級推送 + Postgres Changes 雙保險）
 // ---------------------------------------------------------------------------
 
-export interface LessonRealtimeCallbacks {
-  onPageChange?: (page: Page) => void;
-  onStudentDocChange?: (student: StudentDoc) => void;
-  onStudentPageDataChange?: (pageData: StudentPageData) => void;
-  onScoreRecordChange?: (record: ScoreRecord) => void;
-}
+export type LessonRealtimeCallbacks = LessonRealtimeHandlers;
 
 export function subscribeLessonRealtime(
   lessonId: string,
   callbacks: LessonRealtimeCallbacks,
 ): () => void {
   if (!isSupabaseConfigured()) return () => {};
-  const sb = getSupabaseClient();
-  if (!sb) return () => {};
-
-  const channel = sb
-    .channel(`lesson-live-${lessonId}-${Math.random().toString(36).slice(2, 8)}`)
-    .on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'pages',
-        filter: `lesson_id=eq.${lessonId}`,
-      },
-      (payload) => {
-        if (payload.new && typeof payload.new === 'object' && 'id' in payload.new) {
-          callbacks.onPageChange?.(mapPage(payload.new as PageRow));
-        }
-      },
-    )
-    .on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'student_docs',
-        filter: `lesson_id=eq.${lessonId}`,
-      },
-      (payload) => {
-        if (payload.new && typeof payload.new === 'object' && 'id' in payload.new) {
-          callbacks.onStudentDocChange?.(mapStudentDoc(payload.new as StudentDocRow));
-        }
-      },
-    )
-    .on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'student_page_data',
-        filter: `lesson_id=eq.${lessonId}`,
-      },
-      (payload) => {
-        if (payload.new && typeof payload.new === 'object' && 'id' in payload.new) {
-          callbacks.onStudentPageDataChange?.(
-            mapStudentPageData(payload.new as StudentPageDataRow),
-          );
-        }
-      },
-    )
-    .on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'student_zone_scores',
-        filter: `lesson_id=eq.${lessonId}`,
-      },
-      (payload) => {
-        if (payload.new && typeof payload.new === 'object' && 'id' in payload.new) {
-          callbacks.onScoreRecordChange?.(mapScoreRecord(payload.new as ScoreRow));
-        }
-      },
-    )
-    .subscribe();
-
-  return () => {
-    void sb.removeChannel(channel);
-  };
+  return createDualTrackLessonSubscription(lessonId, callbacks, {
+    mapPage: (row) => mapPage(row as unknown as PageRow),
+    mapStudentDoc: (row) => mapStudentDoc(row as unknown as StudentDocRow),
+    mapStudentPageData: (row) => mapStudentPageData(row as unknown as StudentPageDataRow),
+    mapScoreRecord: (row) => mapScoreRecord(row as unknown as ScoreRow),
+  });
 }

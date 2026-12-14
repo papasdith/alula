@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Upload } from 'lucide-react';
 import {
   createCommand,
@@ -11,12 +11,18 @@ import {
   type TextBox,
 } from '@/core';
 import {
+  broadcastLessonEvent,
   createBlankPageImage,
   documentRepo,
+  enqueueLatestWrite,
+  getSyncClientId,
+  isLocalWriteFresh,
   lessonRepo,
   loadWorksheetFiles,
+  subscribeLessonRealtime,
   zoneRepo,
   type PdfLoadProgress,
+  type RealtimeConnectionState,
 } from '@/core/storage';
 import { WorksheetBoard } from '@/canvas/WorksheetBoard';
 import { BatchMarkingSchemeModal } from '@/components/BatchMarkingSchemeModal';
@@ -60,6 +66,7 @@ export function PrepPage() {
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isSchemeBankOpen, setIsSchemeBankOpen] = useState(false);
   const [focusZoneState, setFocusZoneState] = useState<{ zoneId: string; nonce: number } | null>(null);
+  const [realtimeState, setRealtimeState] = useState<RealtimeConnectionState>('connecting');
   const { isFullscreen, toggleFullscreen } = useRealFullscreen();
 
   const store = useWorkspaceStore();
@@ -145,6 +152,87 @@ export function PrepPage() {
   const scopeKey = `${lesson?.id ?? 'none'}:${activePage?.id ?? 'none'}:prep`;
   useCanvasKeyboardShortcuts(scopeKey);
 
+  // 背景安全補拉（保護本地剛畫的母版筆跡不被覆蓋）
+  const syncLatestPrepWorkspace = useCallback(async () => {
+    const lessonId = lesson?.id;
+    if (!lessonId) return;
+    const fresh = await lessonRepo.getLessonWorkspace(lessonId);
+    if (!fresh) return;
+    const current = useWorkspaceStore.getState();
+    const localPageMap = new Map(current.pages.map((p) => [p.id, p]));
+    const mergedPages = fresh.pages.map((remotePage) => {
+      const localPage = localPageMap.get(remotePage.id);
+      if (localPage && isLocalWriteFresh(`master-layer:${remotePage.id}`)) {
+        return {
+          ...remotePage,
+          masterStrokes: localPage.masterStrokes,
+          masterTexts: localPage.masterTexts,
+        };
+      }
+      return remotePage;
+    });
+    current.refreshWorkspaceBundle({
+      ...fresh,
+      pages: mergedPages,
+    });
+  }, [lesson?.id]);
+
+  // 備課頁雙軌即時同步（例如 iPad 手寫母版解題 + 電腦投屏同步顯示，免 F5）
+  useEffect(() => {
+    const lessonId = lesson?.id;
+    if (!lessonId) return;
+    return subscribeLessonRealtime(lessonId, {
+      onConnectionStateChange: setRealtimeState,
+      onNeedResync: () => {
+        void syncLatestPrepWorkspace();
+      },
+      onPageChange: (updatedPage) => {
+        if (isLocalWriteFresh(`master-layer:${updatedPage.id}`)) return;
+        useWorkspaceStore.setState((s) => ({
+          pages: s.pages.map((p) => (p.id === updatedPage.id ? updatedPage : p)),
+        }));
+      },
+      onMasterLayerBroadcast: ({ pageId, masterStrokes, masterTexts }) => {
+        if (isLocalWriteFresh(`master-layer:${pageId}`)) return;
+        useWorkspaceStore.setState((s) => ({
+          pages: s.pages.map((p) =>
+            p.id === pageId ? { ...p, masterStrokes, masterTexts } : p,
+          ),
+        }));
+      },
+    });
+  }, [lesson?.id, syncLatestPrepWorkspace]);
+
+  // 切回分頁／喚醒／恢復連線自動補拉
+  useEffect(() => {
+    if (!lesson?.id) return;
+    const onFocus = () => void syncLatestPrepWorkspace();
+    const onOnline = () => void syncLatestPrepWorkspace();
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void syncLatestPrepWorkspace();
+    };
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('online', onOnline);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('online', onOnline);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [lesson?.id, syncLatestPrepWorkspace]);
+
+  // 保底輪詢：Realtime 重連期間每 5 秒、穩定後每 15 秒核對一次
+  useEffect(() => {
+    if (!lesson?.id) return;
+    const intervalMs = realtimeState === 'connected' ? 15000 : 5000;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void syncLatestPrepWorkspace();
+      }
+    }, intervalMs);
+    return () => window.clearInterval(timer);
+  }, [lesson?.id, realtimeState, syncLatestPrepWorkspace]);
+
   if (!lesson) return null;
 
   const handleChangeSubMode = (next: PrepSubMode) => {
@@ -159,6 +247,12 @@ export function PrepPage() {
   const reloadBundle = async () => {
     const bundle = await lessonRepo.getLessonWorkspace(lesson.id);
     if (bundle) store.refreshWorkspaceBundle(bundle);
+    broadcastLessonEvent(lesson.id, {
+      type: 'resync_needed',
+      senderId: getSyncClientId(),
+      sentAt: Date.now(),
+      reason: 'prep_structure_changed',
+    });
   };
 
   const applyMasterLayer = (pageId: string, strokes: Stroke[], texts: TextBox[]) => {
@@ -167,7 +261,17 @@ export function PrepPage() {
         p.id === pageId ? { ...p, masterStrokes: strokes, masterTexts: texts } : p,
       ),
     }));
-    void documentRepo.saveMasterLayer(pageId, strokes, texts);
+    broadcastLessonEvent(lesson.id, {
+      type: 'master_layer',
+      senderId: getSyncClientId(),
+      sentAt: Date.now(),
+      pageId,
+      masterStrokes: strokes,
+      masterTexts: texts,
+    });
+    void enqueueLatestWrite(`master-layer:${pageId}`, async () => {
+      await documentRepo.saveMasterLayer(pageId, strokes, texts);
+    });
   };
 
   const handleCommitMasterStrokes = (
@@ -336,6 +440,12 @@ export function PrepPage() {
       zones: [...s.zones, created],
       selectedZoneId: created.id,
     }));
+    broadcastLessonEvent(lesson.id, {
+      type: 'resync_needed',
+      senderId: getSyncClientId(),
+      sentAt: Date.now(),
+      reason: 'zone_created',
+    });
     setSubMode('zones');
     if (autoItem) {
       store.showToast(`已自動配對 ${autoItem.label}（${autoItem.maxScore}分）`, 'success');

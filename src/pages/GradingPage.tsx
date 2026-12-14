@@ -10,7 +10,16 @@ import {
   type TextBox,
   type ZoneScoreResult,
 } from '@/core';
-import { lessonRepo, studentRepo, subscribeLessonRealtime } from '@/core/storage';
+import {
+  broadcastLessonEvent,
+  enqueueLatestWrite,
+  getSyncClientId,
+  isLocalWriteFresh,
+  lessonRepo,
+  studentRepo,
+  subscribeLessonRealtime,
+  type RealtimeConnectionState,
+} from '@/core/storage';
 import { WorksheetBoard } from '@/canvas/WorksheetBoard';
 import { exportGradedPdf } from '@/canvas/exportStudentPdf';
 import { FloatingToolDock } from '@/components/FloatingToolDock';
@@ -67,6 +76,7 @@ export function GradingPage() {
     return 370;
   });
   const [focusZoneState, setFocusZoneState] = useState<{ zoneId: string; nonce: number } | null>(null);
+  const [realtimeState, setRealtimeState] = useState<RealtimeConnectionState>('connecting');
   const { isFullscreen, toggleFullscreen } = useRealFullscreen();
 
   const store = useWorkspaceStore();
@@ -189,14 +199,78 @@ export function GradingPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, [students, activeStudent, store]);
 
-  // 進入批改頁、切換回分頁或等待首名學生入座時，自動向雲端拉取最新學生名單與作答筆跡
+  // 進入批改頁、切回分頁、斷線重連或保底輪詢時，向雲端拉取最新資料（同時保護本機剛畫的批改層不被舊快照覆蓋）
   const syncLatestWorkspace = useCallback(async () => {
     const lessonId = lesson?.id;
     if (!lessonId) return;
     const fresh = await lessonRepo.getLessonWorkspace(lessonId);
-    if (fresh) {
-      useWorkspaceStore.getState().refreshWorkspaceBundle(fresh);
+    if (!fresh) return;
+
+    const current = useWorkspaceStore.getState();
+    const localPdMap = new Map(
+      current.studentPageData.map((pd) => [`${pd.studentDocId}:${pd.pageId}`, pd]),
+    );
+    const mergedPageData = fresh.studentPageData.map((remotePd) => {
+      const localPd = localPdMap.get(`${remotePd.studentDocId}:${remotePd.pageId}`);
+      if (localPd && isLocalWriteFresh(`feedback-layer:${remotePd.studentDocId}:${remotePd.pageId}`)) {
+        return {
+          ...remotePd,
+          feedbackStrokes: localPd.feedbackStrokes,
+          feedbackTexts: localPd.feedbackTexts,
+          stickers: localPd.stickers,
+        };
+      }
+      return remotePd;
+    });
+    for (const localPd of current.studentPageData) {
+      if (
+        !mergedPageData.some(
+          (pd) => pd.studentDocId === localPd.studentDocId && pd.pageId === localPd.pageId,
+        ) &&
+        isLocalWriteFresh(`feedback-layer:${localPd.studentDocId}:${localPd.pageId}`)
+      ) {
+        mergedPageData.push(localPd);
+      }
     }
+
+    const localScoreMap = new Map(
+      current.scoreRecords.map((r) => [`${r.studentDocId}:${r.zoneId}`, r]),
+    );
+    const mergedScores = fresh.scoreRecords.map((remoteScore) => {
+      const key = `score:${remoteScore.studentDocId}:${remoteScore.zoneId}`;
+      const localScore = localScoreMap.get(`${remoteScore.studentDocId}:${remoteScore.zoneId}`);
+      return localScore && isLocalWriteFresh(key) ? localScore : remoteScore;
+    });
+    for (const localScore of current.scoreRecords) {
+      if (
+        !mergedScores.some(
+          (r) => r.studentDocId === localScore.studentDocId && r.zoneId === localScore.zoneId,
+        ) &&
+        isLocalWriteFresh(`score:${localScore.studentDocId}:${localScore.zoneId}`)
+      ) {
+        mergedScores.push(localScore);
+      }
+    }
+
+    const localStudentMap = new Map(current.students.map((s) => [s.id, s]));
+    const mergedStudents = fresh.students.map((remoteStu) => {
+      const localStu = localStudentMap.get(remoteStu.id);
+      if (localStu && isLocalWriteFresh(`student-doc:${remoteStu.id}`)) {
+        return {
+          ...remoteStu,
+          needHelp: localStu.needHelp,
+          manualTotalScore: localStu.manualTotalScore,
+        };
+      }
+      return remoteStu;
+    });
+
+    current.refreshWorkspaceBundle({
+      ...fresh,
+      students: mergedStudents,
+      studentPageData: mergedPageData,
+      scoreRecords: mergedScores,
+    });
   }, [lesson?.id]);
 
   useEffect(() => {
@@ -205,37 +279,70 @@ export function GradingPage() {
 
   useEffect(() => {
     const onFocus = () => void syncLatestWorkspace();
+    const onOnline = () => void syncLatestWorkspace();
     const onVisibility = () => {
       if (document.visibilityState === 'visible') void syncLatestWorkspace();
     };
     window.addEventListener('focus', onFocus);
+    window.addEventListener('online', onOnline);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [syncLatestWorkspace]);
 
-  // 若尚無學生入座，每 5 秒自動補查一次作為 Realtime 的雙重保險
+  // 雙重保險輪詢：無學生或 Realtime 重連期間每 4 秒補拉；連線穩定後每 12 秒靜默核對一次
   useEffect(() => {
-    if (!lesson?.id || students.length > 0) return;
+    if (!lesson?.id) return;
+    const intervalMs = students.length === 0 || realtimeState !== 'connected' ? 4000 : 12000;
     const timer = window.setInterval(() => {
-      void syncLatestWorkspace();
-    }, 5000);
+      if (document.visibilityState === 'visible') {
+        void syncLatestWorkspace();
+      }
+    }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [lesson?.id, students.length, syncLatestWorkspace]);
+  }, [lesson?.id, students.length, realtimeState, syncLatestWorkspace]);
 
-  // Supabase Realtime：免 F5 即時接收新入座學生、舉手狀態、學生新筆跡與分數變動
+  // Supabase 雙軌 Realtime（Broadcast 毫秒級直送 + Postgres Changes 雙保險）
   useEffect(() => {
     const lessonId = lesson?.id;
     if (!lessonId) return;
 
     return subscribeLessonRealtime(lessonId, {
+      onConnectionStateChange: setRealtimeState,
+      onNeedResync: () => {
+        void syncLatestWorkspace();
+      },
+      onPageChange: (updatedPage) => {
+        useWorkspaceStore.setState((s) => ({
+          pages: s.pages.map((p) => (p.id === updatedPage.id ? updatedPage : p)),
+        }));
+      },
+      onMasterLayerBroadcast: ({ pageId, masterStrokes, masterTexts }) => {
+        useWorkspaceStore.setState((s) => ({
+          pages: s.pages.map((p) =>
+            p.id === pageId ? { ...p, masterStrokes, masterTexts } : p,
+          ),
+        }));
+      },
       onStudentDocChange: (updatedStu) => {
+        const isLocalDirty = isLocalWriteFresh(`student-doc:${updatedStu.id}`);
         useWorkspaceStore.setState((s) => {
           const exists = s.students.some((stu) => stu.id === updatedStu.id);
           const nextStudents = exists
-            ? s.students.map((stu) => (stu.id === updatedStu.id ? updatedStu : stu))
+            ? s.students.map((stu) =>
+                stu.id === updatedStu.id
+                  ? isLocalDirty
+                    ? {
+                        ...updatedStu,
+                        needHelp: stu.needHelp,
+                        manualTotalScore: stu.manualTotalScore,
+                      }
+                    : updatedStu
+                  : stu,
+              )
             : [...s.students, updatedStu].sort((a, b) =>
                 a.studentKey.localeCompare(b.studentKey, 'zh-Hant'),
               );
@@ -245,7 +352,93 @@ export function GradingPage() {
           };
         });
       },
+      onStudentDocPatchBroadcast: ({ studentDocId, patch }) => {
+        useWorkspaceStore.setState((s) => ({
+          students: s.students.map((stu) =>
+            stu.id === studentDocId ? { ...stu, ...patch } : stu,
+          ),
+        }));
+      },
+      onStudentLayerBroadcast: ({ studentDocId, pageId, studentStrokes, studentTexts }) => {
+        useWorkspaceStore.setState((s) => {
+          const idx = s.studentPageData.findIndex(
+            (pd) => pd.studentDocId === studentDocId && pd.pageId === pageId,
+          );
+          if (idx >= 0) {
+            return {
+              studentPageData: s.studentPageData.map((pd, i) =>
+                i === idx ? { ...pd, studentStrokes, studentTexts } : pd,
+              ),
+            };
+          }
+          return {
+            studentPageData: [
+              ...s.studentPageData,
+              {
+                id: `live_${studentDocId}_${pageId}`,
+                studentDocId,
+                pageId,
+                studentStrokes,
+                studentTexts,
+                feedbackStrokes: [],
+                feedbackTexts: [],
+                stickers: [],
+                pageThumbUrl: null,
+                updatedAt: new Date().toISOString(),
+              },
+            ],
+          };
+        });
+      },
+      onFeedbackLayerBroadcast: ({
+        studentDocId,
+        pageId,
+        feedbackStrokes: remoteStrokes,
+        feedbackTexts: remoteTexts,
+        stickers: remoteStickers,
+      }) => {
+        if (isLocalWriteFresh(`feedback-layer:${studentDocId}:${pageId}`)) return;
+        useWorkspaceStore.setState((s) => {
+          const idx = s.studentPageData.findIndex(
+            (pd) => pd.studentDocId === studentDocId && pd.pageId === pageId,
+          );
+          if (idx >= 0) {
+            return {
+              studentPageData: s.studentPageData.map((pd, i) =>
+                i === idx
+                  ? {
+                      ...pd,
+                      feedbackStrokes: remoteStrokes,
+                      feedbackTexts: remoteTexts,
+                      stickers: remoteStickers,
+                    }
+                  : pd,
+              ),
+            };
+          }
+          return {
+            studentPageData: [
+              ...s.studentPageData,
+              {
+                id: `live_${studentDocId}_${pageId}`,
+                studentDocId,
+                pageId,
+                studentStrokes: [],
+                studentTexts: [],
+                feedbackStrokes: remoteStrokes,
+                feedbackTexts: remoteTexts,
+                stickers: remoteStickers,
+                pageThumbUrl: null,
+                updatedAt: new Date().toISOString(),
+              },
+            ],
+          };
+        });
+      },
       onStudentPageDataChange: (updatedPd) => {
+        const isFeedbackDirty = isLocalWriteFresh(
+          `feedback-layer:${updatedPd.studentDocId}:${updatedPd.pageId}`,
+        );
         useWorkspaceStore.setState((s) => {
           const idx = s.studentPageData.findIndex(
             (pd) => pd.studentDocId === updatedPd.studentDocId && pd.pageId === updatedPd.pageId,
@@ -258,6 +451,13 @@ export function GradingPage() {
                       ...pd,
                       studentStrokes: updatedPd.studentStrokes,
                       studentTexts: updatedPd.studentTexts,
+                      ...(isFeedbackDirty
+                        ? {}
+                        : {
+                            feedbackStrokes: updatedPd.feedbackStrokes,
+                            feedbackTexts: updatedPd.feedbackTexts,
+                            stickers: updatedPd.stickers,
+                          }),
                       pageThumbUrl: updatedPd.pageThumbUrl,
                       customBaseImageUrl: updatedPd.customBaseImageUrl,
                     }
@@ -269,6 +469,7 @@ export function GradingPage() {
         });
       },
       onScoreRecordChange: (updatedScore) => {
+        if (isLocalWriteFresh(`score:${updatedScore.studentDocId}:${updatedScore.zoneId}`)) return;
         useWorkspaceStore.setState((s) => {
           const idx = s.scoreRecords.findIndex(
             (r) => r.studentDocId === updatedScore.studentDocId && r.zoneId === updatedScore.zoneId,
@@ -282,7 +483,7 @@ export function GradingPage() {
         });
       },
     });
-  }, [lesson?.id]);
+  }, [lesson?.id, syncLatestWorkspace]);
 
   if (!lesson) return null;
 
@@ -367,12 +568,27 @@ export function GradingPage() {
       };
     });
 
-    void studentRepo.saveFeedbackLayer({
+    // 1. 毫秒級廣播批改紅筆與貼紙至學生裝置與其他老師裝置
+    broadcastLessonEvent(lesson.id, {
+      type: 'feedback_layer',
+      senderId: getSyncClientId(),
+      sentAt: Date.now(),
       studentDocId,
       pageId,
       feedbackStrokes: nextStrokes,
       feedbackTexts: nextTexts,
       stickers: nextStickers,
+    });
+
+    // 2. 經由 Latest-Wins 序列化佇列寫入雲端資料庫
+    void enqueueLatestWrite(`feedback-layer:${studentDocId}:${pageId}`, async () => {
+      await studentRepo.saveFeedbackLayer({
+        studentDocId,
+        pageId,
+        feedbackStrokes: nextStrokes,
+        feedbackTexts: nextTexts,
+        stickers: nextStickers,
+      });
     });
   };
 
@@ -534,42 +750,89 @@ export function GradingPage() {
     // 永遠只儲存非負數分數（>= 0），避免先貼貼紙再清頁引發負分異常
     const numericScore =
       targetScore === null ? null : Math.max(0, Math.round(targetScore * 100) / 100);
-
-    const saved = await studentRepo.saveZoneNumericScore({
-      studentDocId: activeStudent.id,
+    const stuId = activeStudent.id;
+    const optimisticRecord = {
+      id: `score_${stuId}_${zoneId}`,
+      studentDocId: stuId,
       zoneId,
       numericScore,
-    });
+      zoneThumbUrl: null,
+      status: 'confirmed' as const,
+      updatedAt: new Date().toISOString(),
+    };
+
+    // 1. 樂觀更新本機畫面 + 立即廣播至學生端與其他裝置
     useWorkspaceStore.setState((s) => {
       const exists = s.scoreRecords.some(
-        (r) => r.studentDocId === saved.studentDocId && r.zoneId === saved.zoneId,
+        (r) => r.studentDocId === stuId && r.zoneId === zoneId,
       );
       return {
         scoreRecords: exists
           ? s.scoreRecords.map((r) =>
-              r.studentDocId === saved.studentDocId && r.zoneId === saved.zoneId ? saved : r,
+              r.studentDocId === stuId && r.zoneId === zoneId ? optimisticRecord : r,
             )
-          : [...s.scoreRecords, saved],
+          : [...s.scoreRecords, optimisticRecord],
       };
+    });
+
+    broadcastLessonEvent(lesson.id, {
+      type: 'score_record',
+      senderId: getSyncClientId(),
+      sentAt: Date.now(),
+      record: optimisticRecord,
+    });
+
+    // 2. 序列化寫入資料庫
+    await enqueueLatestWrite(`score:${stuId}:${zoneId}`, async () => {
+      const saved = await studentRepo.saveZoneNumericScore({
+        studentDocId: stuId,
+        zoneId,
+        numericScore,
+      });
+      useWorkspaceStore.setState((s) => ({
+        scoreRecords: s.scoreRecords.map((r) =>
+          r.studentDocId === saved.studentDocId && r.zoneId === saved.zoneId ? saved : r,
+        ),
+      }));
     });
   };
 
   const handleManualTotalScoreChange = (score: number | null) => {
+    const stuId = activeStudent.id;
     useWorkspaceStore.setState((s) => ({
       students: s.students.map((stu) =>
-        stu.id === activeStudent.id ? { ...stu, manualTotalScore: score } : stu,
+        stu.id === stuId ? { ...stu, manualTotalScore: score } : stu,
       ),
     }));
-    void studentRepo.saveManualTotalScore(activeStudent.id, score);
+    broadcastLessonEvent(lesson.id, {
+      type: 'student_doc',
+      senderId: getSyncClientId(),
+      sentAt: Date.now(),
+      studentDocId: stuId,
+      patch: { manualTotalScore: score },
+    });
+    void enqueueLatestWrite(`student-doc:${stuId}`, async () => {
+      await studentRepo.saveManualTotalScore(stuId, score);
+    });
   };
 
   const handleClearHand = () => {
+    const stuId = activeStudent.id;
     useWorkspaceStore.setState((s) => ({
       students: s.students.map((stu) =>
-        stu.id === activeStudent.id ? { ...stu, needHelp: false } : stu,
+        stu.id === stuId ? { ...stu, needHelp: false } : stu,
       ),
     }));
-    void studentRepo.toggleStudentNeedHelp(activeStudent.id, false);
+    broadcastLessonEvent(lesson.id, {
+      type: 'student_doc',
+      senderId: getSyncClientId(),
+      sentAt: Date.now(),
+      studentDocId: stuId,
+      patch: { needHelp: false },
+    });
+    void enqueueLatestWrite(`student-doc:${stuId}`, async () => {
+      await studentRepo.toggleStudentNeedHelp(stuId, false);
+    });
     store.showToast(`已消除 ${activeStudent.displayName} 的舉手狀態`, 'success');
   };
 
