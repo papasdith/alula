@@ -30,6 +30,7 @@ import {
   assignLessonRoster,
   formatRosterLabel,
   loadRosterRegistry,
+  pullRosterRegistryFromCloud,
   removeRosterFolder,
   renameRosterFolder,
   toggleRosterArchived,
@@ -114,6 +115,9 @@ export function DashboardPage() {
     if (!sb) return;
     void sb.auth.getUser().then(({ data }) => {
       setTeacherEmail(data.user?.email ?? null);
+    });
+    void pullRosterRegistryFromCloud().then((merged) => {
+      setRosterRegistry(merged);
     });
   }, [cloudEnabled]);
 

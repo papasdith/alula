@@ -60,7 +60,7 @@ export function PrepTopBar({
   if (isFullscreen) {
     return (
       <div className="safe-top-offset fixed right-3 z-40 flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/95 px-3 py-1.5 text-xs font-bold text-[#1E3A5F] shadow-xl backdrop-blur-xl">
-        {documents.length > 1 && (
+        {lesson.mode !== 'batch' && documents.length > 1 && (
           <>
             <select
               aria-label="切換文件"
@@ -183,36 +183,46 @@ export function PrepTopBar({
         </div>
       </div>
 
-      {/* 第 2 行：文件分頁 ＋ 3 個清爽子模式 ＋ 精簡頁碼（還原雛形順手佈局） */}
+      {/* 第 2 行：文件分頁（批次模式僅顯示 Control 卷徽章）＋ 子模式 ＋ 精簡頁碼 */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
         <div className="flex flex-wrap items-center gap-1.5">
-          {documents.map((doc) => {
-            const active = activeDocId === doc.id;
-            return (
-              <button
-                key={doc.id}
-                type="button"
-                onClick={() => onSelectDoc(doc.id)}
-                className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                  active
-                    ? 'bg-[#1E3A5F] text-white shadow-2xs'
-                    : 'bg-[#EFE8DB]/70 text-[#57534E] hover:bg-[#E7DFD1]'
-                }`}
-              >
-                {doc.title}
-              </button>
-            );
-          })}
+          {lesson.mode === 'batch' ? (
+            <span className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E3A5F] px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs">
+              📑 Control 卷（基準框題範本）
+            </span>
+          ) : (
+            documents.map((doc) => {
+              const active = activeDocId === doc.id;
+              return (
+                <button
+                  key={doc.id}
+                  type="button"
+                  onClick={() => onSelectDoc(doc.id)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    active
+                      ? 'bg-[#1E3A5F] text-white shadow-2xs'
+                      : 'bg-[#EFE8DB]/70 text-[#57534E] hover:bg-[#E7DFD1]'
+                  }`}
+                >
+                  {doc.title}
+                </button>
+              );
+            })
+          )}
         </div>
 
-        {/* 3 大備課子模式：母版解題（全寬無遮擋）/ 框選答題區 / 頁面整理 */}
+        {/* 備課子模式：批次模式僅需「框選答題區／頁面整理」，隱藏「母版解題」防誤畫至全班 */}
         <div className="flex items-center rounded-xl border border-[#E7DFD1] bg-[#EFE8DB]/70 p-1">
-          {(
-            [
-              { id: 'teach', label: '✏️ 母版解題' },
-              { id: 'zones', label: '🔲 框選答題區' },
-              { id: 'pages', label: '📑 頁面整理' },
-            ] as const
+          {(lesson.mode === 'batch'
+            ? ([
+                { id: 'zones', label: '🔲 框選答題區' },
+                { id: 'pages', label: '📑 頁面整理' },
+              ] as const)
+            : ([
+                { id: 'teach', label: '✏️ 母版解題' },
+                { id: 'zones', label: '🔲 框選答題區' },
+                { id: 'pages', label: '📑 頁面整理' },
+              ] as const)
           ).map((item) => (
             <button
               key={item.id}

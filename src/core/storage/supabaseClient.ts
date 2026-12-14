@@ -33,11 +33,48 @@ export function requireSupabase(): SupabaseClient {
   return client;
 }
 
-/** 檢查是否為已登入的正式老師帳號（排除學生匿名 Session） */
+const TEACHER_ALLOWLIST_RAW =
+  (import.meta.env.VITE_TEACHER_EMAIL_ALLOWLIST as string | undefined)?.trim() ?? '';
+
+/** 檢查電郵是否符合可選之老師白名單（若未設定 VITE_TEACHER_EMAIL_ALLOWLIST 則容許所有正式註冊電郵） */
+export function isTeacherEmailAllowed(email: string | null | undefined): boolean {
+  if (!email) return false;
+  if (!TEACHER_ALLOWLIST_RAW) return true;
+  const clean = email.trim().toLowerCase();
+  const rules = TEACHER_ALLOWLIST_RAW.split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  if (rules.length === 0) return true;
+  return rules.some((rule) => (rule.startsWith('@') ? clean.endsWith(rule) : clean === rule));
+}
+
+/** 檢查是否為已登入的正式老師帳號（排除學生匿名 Session，並尊重老師電郵白名單） */
 export function isTeacherUser(user: User | null | undefined): boolean {
   if (!user) return false;
   if (user.is_anonymous) return false;
-  return Boolean(user.email);
+  if (!user.email) return false;
+  return isTeacherEmailAllowed(user.email);
+}
+
+/** 呼叫 Supabase Google OAuth 一鍵登入（強制顯示選取帳號視窗，照顧學校共用 iPad） */
+export async function signInWithGoogleOAuth(redirectTo?: string): Promise<void> {
+  const sb = requireSupabase();
+  const { error } = await sb.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: redirectTo || window.location.href,
+      queryParams: {
+        prompt: 'select_account',
+      },
+    },
+  });
+  if (error) {
+    throw new Error(
+      error.message.includes('provider is not enabled')
+        ? '尚未於 Supabase 後台 Authentication → Providers 開啟 Google 登入。'
+        : `Google 登入失敗：${error.message}`,
+    );
+  }
 }
 
 /**
@@ -91,6 +128,29 @@ export async function uploadPageDataUrlToStorage(
     throw new Error(`上載工作紙底圖至雲端失敗：${error.message}`);
   }
 
+  const { data: pub } = sb.storage.from('lesson-pages').getPublicUrl(path);
+  return pub.publicUrl;
+}
+
+/**
+ * 模式 B 極速直傳原始檔案（如學生整份 PDF）至 Supabase Storage 並回傳公開連結：
+ * 跳過逐頁轉圖與 base64 編碼，30 份 11 頁大卷僅需 30 次上傳而非 330 次。
+ */
+export async function uploadRawFileToStorage(
+  lessonId: string,
+  fileKey: string,
+  file: File,
+): Promise<string> {
+  const sb = requireSupabase();
+  const ext = file.name.split('.').pop()?.toLowerCase() || 'pdf';
+  const path = `${lessonId}/${fileKey}.${ext}`;
+  const { error } = await sb.storage.from('lesson-pages').upload(path, file, {
+    contentType: file.type || 'application/pdf',
+    upsert: true,
+  });
+  if (error) {
+    throw new Error(`直傳檔案至雲端失敗：${error.message}`);
+  }
   const { data: pub } = sb.storage.from('lesson-pages').getPublicUrl(path);
   return pub.publicUrl;
 }

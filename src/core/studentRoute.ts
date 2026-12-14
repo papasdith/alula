@@ -14,7 +14,8 @@ export type AppRouteMatch =
   | { kind: 'teacher-lesson'; lessonId: string; view: 'prep' | 'grading' }
   | { kind: 'student-join'; workCode: string }
   | { kind: 'student-work'; workCode: string; studentKey: string }
-  | { kind: 'student-preview'; workCode: string; studentKey: string };
+  | { kind: 'student-preview'; workCode: string; studentKey: string }
+  | { kind: 'class-inspect'; workCode: string; token: string };
 
 function safeDecode(segment: string): string {
   try {
@@ -49,6 +50,14 @@ export function parseAppRoute(pathname: string): AppRouteMatch {
     }
   }
 
+  if (parts[0] === 'inspect' && parts.length >= 3) {
+    const workCode = safeDecode(parts[1]).trim();
+    const token = safeDecode(parts[2]).trim().toLowerCase();
+    if (workCode && token) {
+      return { kind: 'class-inspect', workCode, token };
+    }
+  }
+
   if (parts[0] === 'lesson' && parts.length >= 2) {
     const lessonId = safeDecode(parts[1]).trim();
     if (lessonId) {
@@ -74,6 +83,19 @@ export function buildStudentWorkPath(workCode: string, studentKey: string): stri
 
 export function buildStudentPreviewPath(workCode: string, studentKey: string): string {
   return `/v/${encodeURIComponent(workCode.trim())}/${encodeURIComponent(studentKey.trim())}`;
+}
+
+/** 依功課 ID 產生 8 碼查簿安全存取碼（防只知 Work Code 的學生猜到全班查簿網址） */
+export function buildClassInspectToken(lessonId: string): string {
+  const cleaned = lessonId.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+  return (cleaned.slice(0, 8) || 'inspect0').padEnd(8, '0');
+}
+
+/** 產生全班一條連結唯讀查簿專頁路徑（/inspect/:workCode/:token） */
+export function buildClassInspectPath(workCode: string, lessonId: string): string {
+  return `/inspect/${encodeURIComponent(workCode.trim())}/${encodeURIComponent(
+    buildClassInspectToken(lessonId),
+  )}`;
 }
 
 /**

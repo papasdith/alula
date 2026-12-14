@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AnswerZone, Page, StickerItem, Stroke } from '@/core';
 import { renderStroke } from './LayerRenderer';
+import { useResolvedPageImageUrl } from './pdfPageCache';
 
 export interface LivePageThumbnailProps {
   page: Page;
+  /** 模式 B：該生獨立掃描頁底圖（支援圖片或 .pdf#page=N 按需縮圖渲染） */
+  baseImageUrlOverride?: string | null;
   studentStrokes?: readonly Stroke[];
   feedbackStrokes?: readonly Stroke[];
   stickers?: readonly StickerItem[];
@@ -19,13 +22,42 @@ export interface LivePageThumbnailProps {
  */
 export function LivePageThumbnail({
   page,
+  baseImageUrlOverride = null,
   studentStrokes = [],
   feedbackStrokes = [],
   stickers = [],
   cropZone = null,
   className = '',
 }: LivePageThumbnailProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [isVisible, setIsVisible] = useState(false);
+
+  // 僅當縮圖捲動到可視範圍附近（±250px）才觸發 PDF 按需渲染，徹底避免 30×11 頁同時搶佔主執行緒
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setIsVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setIsVisible(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '250px' },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const { resolvedUrl: resolvedThumbUrl } = useResolvedPageImageUrl(
+    baseImageUrlOverride || page.baseImageUrl,
+    380,
+    { enabled: isVisible, priority: 'low' },
+  );
   const [naturalSize, setNaturalSize] = useState<{ w: number; h: number }>({
     w: Math.max(1, page.width),
     h: Math.max(1, page.height),
@@ -99,12 +131,13 @@ export function LivePageThumbnail({
 
   return (
     <div
+      ref={containerRef}
       style={cropZone ? { aspectRatio: `${thumbW} / ${thumbH}` } : undefined}
       className={`relative w-full overflow-hidden rounded-lg bg-white ring-1 ring-[#E7DFD1] ${className}`}
     >
       {cropImgStyle ? (
         <img
-          src={page.baseImageUrl}
+          src={resolvedThumbUrl || page.baseImageUrl}
           alt="題目作答縮圖"
           loading="lazy"
           draggable={false}
@@ -119,7 +152,7 @@ export function LivePageThumbnail({
         />
       ) : (
         <img
-          src={page.baseImageUrl}
+          src={resolvedThumbUrl || page.baseImageUrl}
           alt="頁面縮圖"
           loading="lazy"
           draggable={false}

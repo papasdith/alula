@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  buildClassInspectPath,
   buildStudentPreviewPath,
   buildStudentWorkPath,
   calculateStudentLessonScore,
@@ -32,6 +33,7 @@ import {
 } from '@/core/storage';
 import { WorksheetBoard } from '@/canvas/WorksheetBoard';
 import { exportClassGradedPdf, exportGradedPdf } from '@/canvas/exportStudentPdf';
+import { prewarmPdfPageImage } from '@/canvas/pdfPageCache';
 import { ClassExportPdfModal } from '@/components/ClassExportPdfModal';
 import { ClassViewWorkMatrix } from '@/components/ClassViewWorkMatrix';
 import { FloatingToolDock } from '@/components/FloatingToolDock';
@@ -106,10 +108,10 @@ export function GradingPage() {
     [students, activeStudentId],
   );
 
-  const activeDoc = useMemo(
-    () => documents.find((d) => d.id === activeDocId) ?? documents[0] ?? null,
-    [documents, activeDocId],
-  );
+  const activeDoc = useMemo(() => {
+    if (lesson?.mode === 'batch') return documents[0] ?? null;
+    return documents.find((d) => d.id === activeDocId) ?? documents[0] ?? null;
+  }, [lesson?.mode, documents, activeDocId]);
 
   const docPages = useMemo(
     () =>
@@ -209,6 +211,40 @@ export function GradingPage() {
 
   const scopeKey = `${lesson?.id ?? 'none'}:${activeStudent?.id ?? 'none'}:${activePage?.id ?? 'none'}:grading`;
   useCanvasKeyboardShortcuts(scopeKey);
+
+  // 批改頁低優先級背景預載（同時支援互動模式圖片與批次模式 PDF）：預先解碼「上下頁」與「前後 2 位學生」，換頁換人 0ms 秒出
+  useEffect(() => {
+    if (!activeStudent || !activePage) return;
+    const timer = window.setTimeout(() => {
+      const stuId = activeStudent.id;
+      const resolveUrl = (targetStuId: string, targetPage: typeof activePage) => {
+        const pd = studentPageData.find(
+          (p) => p.studentDocId === targetStuId && p.pageId === targetPage.id,
+        );
+        return pd?.customBaseImageUrl || targetPage.baseImageUrl;
+      };
+
+      const adjPages = [
+        docPages[activePageIndex + 1],
+        docPages[activePageIndex + 2],
+        docPages[activePageIndex - 1],
+      ];
+      for (const p of adjPages) {
+        if (p) prewarmPdfPageImage(resolveUrl(stuId, p), 1400);
+      }
+
+      const stuIdx = students.findIndex((s) => s.id === stuId);
+      const adjStudents = [
+        stuIdx >= 0 ? students[stuIdx + 1] : null,
+        stuIdx >= 0 ? students[stuIdx + 2] : null,
+        stuIdx > 0 ? students[stuIdx - 1] : null,
+      ];
+      for (const s of adjStudents) {
+        if (s) prewarmPdfPageImage(resolveUrl(s.id, activePage), 1400);
+      }
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [activeStudent?.id, activePage?.id, activePageIndex, docPages, students]);
 
   // 電腦鍵盤快捷鍵（依批改模式自動切換 — 左右鍵永遠係該模式最高頻動作）：
   // - 單人批改（single）：←/→ 切題目（無框切頁）；PageUp/PageDown 換學生
@@ -1083,6 +1119,19 @@ export function GradingPage() {
     });
   };
 
+  const handleCopyClassInspectLink = () => {
+    const path = buildClassInspectPath(lesson.workCode, lesson.id);
+    const url = `${window.location.origin}${path}`;
+    void copyUrlToClipboard(url).then((ok) => {
+      store.showToast(
+        ok
+          ? `已複製「${lesson.title}」全班唯讀查簿專頁連結（一條連結即可翻閱全班卷面）`
+          : `全班查簿連結：${url}`,
+        ok ? 'success' : 'info',
+      );
+    });
+  };
+
   const handleExportCurrentLessonExcel = async () => {
     try {
       await exportLessonExcelReport(
@@ -1605,7 +1654,7 @@ export function GradingPage() {
         earnedScore={studentScoreSummary?.totalScore ?? null}
         maxScore={studentScoreSummary?.maxScore ?? 0}
         anonymousMode={anonymousMode}
-        documents={documents}
+        documents={lesson.mode === 'batch' ? documents.slice(0, 1) : documents}
         activeDocId={activeDoc?.id ?? null}
         activePageIndex={activePageIndex}
         pageCount={docPages.length}
@@ -1634,7 +1683,7 @@ export function GradingPage() {
       {gradingViewMode === 'matrix' ? (
         <ClassViewWorkMatrix
           initialSubView="matrix"
-          documents={documents}
+          documents={lesson.mode === 'batch' ? documents.slice(0, 1) : documents}
           pages={pages}
           zones={zones}
           orderedZones={orderedZones}
@@ -1662,6 +1711,7 @@ export function GradingPage() {
           onExportLessonExcel={() => void handleExportCurrentLessonExcel()}
           onExportInspectionPdf={() => void handleExportCurrentLessonInspection('pdf')}
           onExportInspectionDocx={() => void handleExportCurrentLessonInspection('docx')}
+          onCopyClassInspectLink={handleCopyClassInspectLink}
           onCopyStudentPreviewLink={handleCopyStudentPreviewLink}
           onCopyStudentWorkLink={handleCopyStudentWorkLink}
         />
@@ -1763,7 +1813,7 @@ export function GradingPage() {
             earnedScore={studentScoreSummary?.totalScore ?? null}
             maxScore={studentScoreSummary?.maxScore ?? 0}
             anonymousMode={anonymousMode}
-            documents={documents}
+            documents={lesson.mode === 'batch' ? documents.slice(0, 1) : documents}
             activeDocId={activeDoc?.id ?? null}
             onSelectDoc={store.setActiveDocId}
             activePageIndex={activePageIndex}
@@ -2055,7 +2105,7 @@ export function GradingPage() {
 
       {isPageGridOpen && (
         <PageGridModal
-          documents={documents}
+          documents={lesson.mode === 'batch' ? documents.slice(0, 1) : documents}
           pages={pages}
           activeDocId={activeDoc?.id ?? null}
           activePageId={activePage?.id ?? null}

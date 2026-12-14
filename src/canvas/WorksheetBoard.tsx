@@ -22,6 +22,7 @@ import {
 import { AnswerZoneOverlay } from './AnswerZoneOverlay';
 import { renderLayerStrokes, renderLiveStrokeOnly } from './LayerRenderer';
 import { LiveStrokeSmoother } from './strokeSmoothing';
+import { useResolvedPageImageUrl } from './pdfPageCache';
 import { StickerLayer } from './StickerLayer';
 import { StrokeEraser } from './StrokeEraser';
 import { TextBoxLayer } from './TextBoxLayer';
@@ -167,6 +168,10 @@ export function WorksheetBoard({
 }: WorksheetBoardProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const paperRef = useRef<HTMLDivElement>(null);
+  const { resolvedUrl: resolvedBaseImageUrl, isRenderingPdf } = useResolvedPageImageUrl(
+    baseImageUrlOverride || page.baseImageUrl,
+    1450,
+  );
   const masterCanvasRef = useRef<HTMLCanvasElement>(null);
   const studentCanvasRef = useRef<HTMLCanvasElement>(null);
   const feedbackCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -1249,9 +1254,9 @@ export function WorksheetBoard({
             style={{ width: `${actualPaperWidth}px` }}
             className="paper-no-select relative shrink-0 overflow-visible rounded-xl bg-white shadow-[0_8px_30px_rgba(30,58,95,0.10)] ring-1 ring-slate-300/70"
           >
-            <div className="overflow-hidden rounded-xl">
+            <div className="relative overflow-hidden rounded-xl">
               <img
-                src={baseImageUrlOverride || page.baseImageUrl}
+                src={resolvedBaseImageUrl || page.baseImageUrl}
                 alt="工作紙底圖"
                 draggable={false}
                 style={
@@ -1263,6 +1268,11 @@ export function WorksheetBoard({
                 }
                 className="pointer-events-none block h-auto w-full select-none rounded-xl transition-transform duration-100"
               />
+              {isRenderingPdf && (
+                <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#FAF6EE]/75 text-xs font-bold text-[#6E6259]">
+                  正在高清渲染此頁 PDF…
+                </div>
+              )}
             </div>
 
             <canvas

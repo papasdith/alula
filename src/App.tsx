@@ -15,6 +15,7 @@ import {
 } from '@/core/storage';
 import { TeacherAuthGate } from '@/components/TeacherAuthGate';
 import { ToastBanner } from '@/components/ToastBanner';
+import { ClassInspectionPage } from '@/pages/ClassInspectionPage';
 import { DashboardPage } from '@/pages/DashboardPage';
 import { GradingPage } from '@/pages/GradingPage';
 import { PrepPage } from '@/pages/PrepPage';
@@ -94,7 +95,8 @@ export function App() {
     if (
       route.kind === 'student-join' ||
       route.kind === 'student-work' ||
-      route.kind === 'student-preview'
+      route.kind === 'student-preview' ||
+      route.kind === 'class-inspect'
     ) {
       return;
     }
@@ -206,7 +208,9 @@ export function App() {
 
   return (
     <>
-      {route.kind === 'student-preview' ? (
+      {route.kind === 'class-inspect' ? (
+        <ClassInspectionPage workCode={route.workCode} token={route.token} />
+      ) : route.kind === 'student-preview' ? (
         <StudentReadOnlyPreviewPage
           workCode={route.workCode}
           studentKey={route.studentKey}

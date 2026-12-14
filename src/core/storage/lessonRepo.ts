@@ -1,4 +1,5 @@
 import { generateWorkCode, normalizeWorkCode } from '../constants';
+import { buildClassInspectToken } from '../studentRoute';
 import type {
   AnswerZone,
   Lesson,
@@ -141,6 +142,22 @@ export const lessonRepo = {
     const scoreRecords = data.scoreRecords.filter((sr) => studentIds.has(sr.studentDocId));
 
     return { lesson, documents, pages, zones, students, studentPageData, scoreRecords };
+  },
+
+  /** 全班一條連結唯讀查簿專頁查詢（核對 Work Code ＋ 8 碼安全存取碼） */
+  async getClassInspectionBundle(
+    rawWorkCode: string,
+    rawToken: string,
+  ): Promise<LessonWorkspaceBundle | null> {
+    if (isSupabaseConfigured()) {
+      return cloudLessonRepo.getClassInspectionBundle(rawWorkCode, rawToken);
+    }
+    const bundle = await this.getLessonWorkspaceByWorkCode(rawWorkCode);
+    if (!bundle) return null;
+    if (buildClassInspectToken(bundle.lesson.id) !== rawToken.trim().toLowerCase()) {
+      return null;
+    }
+    return bundle;
   },
 
   /** 學生入座頁公開資訊查詢（雲端走 RPC、本機讀 IndexedDB，皆不暴露全班名單） */

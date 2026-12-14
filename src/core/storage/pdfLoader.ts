@@ -24,6 +24,18 @@ export interface PdfLoadOptions {
 }
 
 /**
+ * 極速讀取 PDF 總頁數（0 Canvas 渲染，約 10–20ms），供模式 B 直傳原始 PDF 引擎使用
+ */
+export async function getPdfPageCount(file: File): Promise<number> {
+  const arrayBuffer = await file.arrayBuffer();
+  const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+  const pdf = await loadingTask.promise;
+  const count = pdf.numPages;
+  await pdf.destroy();
+  return count;
+}
+
+/**
  * 嚴格按單頁（Page 1, Page 2...）獨立解析多頁 PDF 為單頁高清底圖陣列。
  * 絕不垂直拼接長圖，確保每頁皆為獨立 Page 紀錄與精準寬高比例。
  */

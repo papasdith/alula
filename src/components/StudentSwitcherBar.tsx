@@ -157,10 +157,10 @@ export function StudentSwitcherBar({
             )}
           </div>
 
-          {/* 中：文件切換 + 精簡換頁 + 總覽（非全班總覽矩陣時顯示） */}
+          {/* 中：文件切換（僅多於 1 份文件時顯示）+ 精簡換頁 + 總覽（非全班總覽矩陣時顯示） */}
           {gradingViewMode !== 'matrix' && (
           <div className="flex flex-wrap items-center gap-1.5">
-            {documents.map((doc) => {
+            {documents.length > 1 && documents.map((doc) => {
               const active = doc.id === activeDocId;
               return (
                 <button

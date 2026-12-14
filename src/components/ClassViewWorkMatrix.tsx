@@ -51,6 +51,7 @@ export interface ClassViewWorkMatrixProps {
   onExportLessonExcel?: () => void;
   onExportInspectionPdf?: () => void;
   onExportInspectionDocx?: () => void;
+  onCopyClassInspectLink?: () => void;
   onCopyStudentPreviewLink: (student: StudentDoc) => void;
   onCopyStudentWorkLink?: (student: StudentDoc) => void;
 }
@@ -81,6 +82,7 @@ export function ClassViewWorkMatrix({
   onExportLessonExcel,
   onExportInspectionPdf,
   onExportInspectionDocx,
+  onCopyClassInspectLink,
   onCopyStudentPreviewLink,
   onCopyStudentWorkLink,
 }: ClassViewWorkMatrixProps) {
@@ -384,6 +386,17 @@ export function ClassViewWorkMatrix({
               <option value="score_desc">總分由高至低</option>
               <option value="updated_desc">最近作答</option>
             </select>
+            {onCopyClassInspectLink && (
+              <button
+                type="button"
+                onClick={onCopyClassInspectLink}
+                title="複製全班一條唯讀查簿專頁連結（/inspect/…），直接發給科主任／副主任即可免登入翻閱全班卷面"
+                className="inline-flex items-center gap-1 rounded-xl border border-[#CE8461]/50 bg-[#FEF6E7] px-2.5 py-1 text-xs font-extrabold text-[#9A5B13] transition hover:bg-[#FCECC8]"
+              >
+                <Link2 className="h-3.5 w-3.5" />
+                <span>全班查簿連結</span>
+              </button>
+            )}
             {onExportInspectionPdf && (
               <button
                 type="button"
@@ -673,6 +686,7 @@ export function ClassViewWorkMatrix({
                             >
                               <LivePageThumbnail
                                 page={page}
+                                baseImageUrlOverride={pd?.customBaseImageUrl}
                                 studentStrokes={pd?.studentStrokes}
                                 feedbackStrokes={pd?.feedbackStrokes}
                                 stickers={pd?.stickers}

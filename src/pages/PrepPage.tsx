@@ -11,6 +11,7 @@ import {
   type TextBox,
 } from '@/core';
 import {
+  appendBatchStudentsToExistingLesson,
   broadcastLessonEvent,
   createBlankPageImage,
   documentRepo,
@@ -26,6 +27,7 @@ import {
   type RealtimeConnectionState,
 } from '@/core/storage';
 import { WorksheetBoard } from '@/canvas/WorksheetBoard';
+import { prewarmPdfPageImage } from '@/canvas/pdfPageCache';
 import { BatchMarkingSchemeModal } from '@/components/BatchMarkingSchemeModal';
 import { FloatingToolDock } from '@/components/FloatingToolDock';
 import { LessonFilesModal } from '@/components/LessonFilesModal';
@@ -65,8 +67,9 @@ export function PrepPage() {
   const isBatchSchemeModalOpen = useWorkspaceStore((s) => s.isBatchSchemeModalOpen);
 
   const [subMode, setSubMode] = useState<PrepSubMode>(() =>
-    selectedZoneId ? 'zones' : 'teach',
+    selectedZoneId || lesson?.mode === 'batch' ? 'zones' : 'teach',
   );
+  const [controlStudentId, setControlStudentId] = useState<string | null>(null);
   const [airplaySchemeZoneId, setAirplaySchemeZoneId] = useState<string | null>(null);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isSchemeBankOpen, setIsSchemeBankOpen] = useState(false);
@@ -79,10 +82,10 @@ export function PrepPage() {
   const store = useWorkspaceStore();
   const tool = useToolStore();
 
-  const activeDoc = useMemo(
-    () => documents.find((d) => d.id === activeDocId) ?? documents[0] ?? null,
-    [documents, activeDocId],
-  );
+  const activeDoc = useMemo(() => {
+    if (lesson?.mode === 'batch') return documents[0] ?? null;
+    return documents.find((d) => d.id === activeDocId) ?? documents[0] ?? null;
+  }, [lesson?.mode, documents, activeDocId]);
   const docPages = useMemo(
     () =>
       activeDoc
@@ -789,6 +792,37 @@ export function PrepPage() {
     setFocusZoneState({ zoneId, nonce: Date.now() });
   };
 
+  const controlBaseImageOverride = useMemo(() => {
+    if (lesson?.mode !== 'batch' || !activePage || !controlStudentId) return null;
+    const pd = studentPageData.find(
+      (item) => item.studentDocId === controlStudentId && item.pageId === activePage.id,
+    );
+    return pd?.customBaseImageUrl ?? null;
+  }, [lesson?.mode, activePage, controlStudentId, studentPageData]);
+
+  // 備課頁背景預載相鄰前後頁底圖，翻頁即刻秒出零等待
+  useEffect(() => {
+    if (!activePage) return;
+    const timer = window.setTimeout(() => {
+      const targets = [
+        docPages[activePageIndex + 1],
+        docPages[activePageIndex + 2],
+        docPages[activePageIndex - 1],
+      ];
+      for (const p of targets) {
+        if (!p) continue;
+        const override =
+          lesson?.mode === 'batch' && controlStudentId
+            ? studentPageData.find(
+                (pd) => pd.studentDocId === controlStudentId && pd.pageId === p.id,
+              )?.customBaseImageUrl
+            : null;
+        prewarmPdfPageImage(override || p.baseImageUrl, 1400);
+      }
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [activePage?.id, activePageIndex, docPages, lesson?.mode, controlStudentId, studentPageData]);
+
   const showZonesSidebar = !isFullscreen && subMode === 'zones';
 
   return (
@@ -831,9 +865,34 @@ export function PrepPage() {
 
       {lesson.mode === 'batch' && !isFullscreen && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E7DFD1] bg-[#EEF3F9] px-4 py-1.5 text-xs font-bold text-[#1E3A5F]">
-          <span>
-            📑 批次掃描卷任務：已成功匯入 <span className="font-black underline">{students.length} 位學生</span> · 範本共 {pages.length} 頁（目前顯示基準卷供拉題框套用全班）
-          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span>
+              📑 批次掃描卷：已匯入 <span className="font-black underline">{students.length} 位學生</span> · 共 {pages.length} 頁
+            </span>
+            {students.length > 0 && (
+              <label className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E3A5F]/25 bg-white px-2 py-0.5 text-[11px] font-bold text-[#1C1917]">
+                <span className="text-[#6E6259]">基準卷（Control 卷）：</span>
+                <select
+                  value={controlStudentId ?? ''}
+                  onChange={(e) => setControlStudentId(e.target.value || null)}
+                  className="bg-transparent font-extrabold text-[#1E3A5F] outline-none"
+                >
+                  <option value="">原始基準卷</option>
+                  {students
+                    .slice()
+                    .sort((a, b) =>
+                      a.studentKey.localeCompare(b.studentKey, 'zh-Hant', { numeric: true }),
+                    )
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.studentNo ? `${s.studentNo} ` : ''}
+                        {s.displayName}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+          </div>
           <button
             type="button"
             onClick={() => store.setView('grading')}
@@ -862,6 +921,7 @@ export function PrepPage() {
           {activePage ? (
             <WorksheetBoard
               page={activePage}
+              baseImageUrlOverride={controlBaseImageOverride}
               editableLayer="master"
               activeTool={subMode === 'zones' ? 'zone' : tool.activeTool}
               color={tool.activeTool === 'highlighter' ? tool.highlighterColor : tool.color}
@@ -1063,6 +1123,20 @@ export function PrepPage() {
             await studentRepo.deleteStudentDoc(studentDocId);
             await reloadBundle();
             store.showToast(`已刪除學生「${label}」的答卷`, 'info');
+          }}
+          onAppendBatchStudents={async (files, onProgress) => {
+            const res = await appendBatchStudentsToExistingLesson({
+              lessonId: lesson.id,
+              files,
+              onProgress,
+            });
+            await reloadBundle();
+            store.showToast(
+              res.failedCount > 0
+                ? `已補加 ${res.addedCount} 位學生答卷（失敗 ${res.failedCount} 份）`
+                : `已成功補加 ${res.addedCount} 位學生答卷！`,
+              'success',
+            );
           }}
           onClose={() => store.setFilesModalOpen(false)}
         />

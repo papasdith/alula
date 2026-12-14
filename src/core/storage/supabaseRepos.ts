@@ -1,6 +1,6 @@
 import { generateWorkCode, normalizeWorkCode } from '../constants';
 import { normalizeZoneLabelKey, type ParsedSchemeEntry } from '../markingScheme';
-import { buildStudentKey } from '../studentRoute';
+import { buildClassInspectToken, buildStudentKey } from '../studentRoute';
 import type {
   AnswerZone,
   CustomBookmarkTag,
@@ -484,6 +484,59 @@ export const cloudLessonRepo = {
       studentPageData,
       scoreRecords,
     };
+  },
+
+  /** 全班一條連結唯讀查簿專頁查詢（優先走安全 RPC 供未登入科主任檢視，若未安裝 RPC 則退回已登入老師查詢） */
+  async getClassInspectionBundle(
+    rawWorkCode: string,
+    rawToken: string,
+  ): Promise<LessonWorkspaceBundle | null> {
+    const code = normalizeWorkCode(rawWorkCode);
+    const token = rawToken.trim().toLowerCase();
+    if (!code || !token) return null;
+
+    const sb = requireSupabase();
+    const { data: rpcData, error: rpcError } = await sb.rpc('get_class_inspection_bundle', {
+      p_work_code: code,
+      p_token: token,
+    });
+
+    if (!rpcError && rpcData && typeof rpcData === 'object') {
+      const payload = rpcData as {
+        lesson?: LessonRow;
+        documents?: DocumentRow[];
+        pages?: PageRow[];
+        zones?: ZoneRow[];
+        students?: StudentDocRow[];
+        studentPageData?: StudentPageDataRow[];
+        scoreRecords?: ScoreRow[];
+      };
+      if (payload.lesson) {
+        const documents = (payload.documents ?? []).map(mapDocument);
+        const pages = (payload.pages ?? []).map(mapPage);
+        const pageDocMap = new Map(pages.map((p) => [p.id, p.documentId]));
+        const zones = (payload.zones ?? []).map((z) => mapZone(z, pageDocMap));
+        return {
+          lesson: mapLesson(payload.lesson),
+          documents,
+          pages,
+          zones,
+          students: (payload.students ?? []).map(mapStudentDoc),
+          studentPageData: (payload.studentPageData ?? []).map(mapStudentPageData),
+          scoreRecords: (payload.scoreRecords ?? []).map(mapScoreRecord),
+        };
+      }
+    }
+
+    // 保底：若目前為已登入老師帳號，直接查閱並核對安全碼
+    const { data: lessonRow } = await sb
+      .from('lessons')
+      .select('id')
+      .ilike('work_code', code)
+      .maybeSingle();
+    if (!lessonRow?.id) return null;
+    if (buildClassInspectToken(lessonRow.id as string) !== token) return null;
+    return this.getLessonWorkspace(lessonRow.id as string);
   },
 
   async suggestUniqueWorkCode(prefix = 'CHI'): Promise<string> {

@@ -4,6 +4,8 @@
  * - 支援封存舊學年資料夾，確保同一批學生年年升班時，跨功課成績總表依然清爽不變長
  */
 
+import { getSupabaseClient, isSupabaseConfigured } from './storage/supabaseClient';
+
 export interface RosterFolder {
   id: string;
   /** 學年，例如 '25-26'、'26-27' */
@@ -60,6 +62,74 @@ export function loadRosterRegistry(): RosterRegistry {
   }
 }
 
+let cloudSyncTimer: number | null = null;
+
+function scheduleCloudRosterSync(registry: RosterRegistry): void {
+  if (!isSupabaseConfigured() || typeof window === 'undefined') return;
+  if (cloudSyncTimer) window.clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = window.setTimeout(() => {
+    cloudSyncTimer = null;
+    const sb = getSupabaseClient();
+    if (!sb) return;
+    void sb.auth
+      .updateUser({
+        data: {
+          alula_rosters_v1: {
+            rosters: registry.rosters,
+            lessonRosterMap: registry.lessonRosterMap,
+            updatedAt: new Date().toISOString(),
+          },
+        },
+      })
+      .catch(() => {
+        // 離線或未登入時靜默忽略，本機 localStorage 仍完整保留
+      });
+  }, 450);
+}
+
+/** 從老師 Supabase 帳號 user_metadata 拉取雲端班別設定並與本機合併（免新增資料表，Mac ↔ iPad 即時同步） */
+export async function pullRosterRegistryFromCloud(): Promise<RosterRegistry> {
+  const local = loadRosterRegistry();
+  if (!isSupabaseConfigured()) return local;
+  const sb = getSupabaseClient();
+  if (!sb) return local;
+  try {
+    const { data } = await sb.auth.getUser();
+    const remote = data.user?.user_metadata?.alula_rosters_v1 as
+      | { rosters?: RosterFolder[]; lessonRosterMap?: Record<string, string> }
+      | undefined;
+    if (!remote || !Array.isArray(remote.rosters)) {
+      if (local.rosters.length > 0) scheduleCloudRosterSync(local);
+      return local;
+    }
+
+    // 合併本機與雲端（以雲端為主，保留本機獨有項目與 dummy 標記）
+    const byId = new Map<string, RosterFolder>();
+    for (const r of local.rosters) byId.set(r.id, r);
+    for (const r of remote.rosters) byId.set(r.id, r);
+
+    const merged: RosterRegistry = {
+      rosters: Array.from(byId.values()),
+      lessonRosterMap: {
+        ...local.lessonRosterMap,
+        ...(remote.lessonRosterMap ?? {}),
+      },
+      dummyLessonIds: local.dummyLessonIds,
+      dummyRosterIds: local.dummyRosterIds,
+    };
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+      } catch {
+        // 忽略
+      }
+    }
+    return merged;
+  } catch {
+    return local;
+  }
+}
+
 export function saveRosterRegistry(registry: RosterRegistry): RosterRegistry {
   if (typeof window !== 'undefined') {
     try {
@@ -68,6 +138,7 @@ export function saveRosterRegistry(registry: RosterRegistry): RosterRegistry {
       // 忽略私密瀏覽配額限制
     }
   }
+  scheduleCloudRosterSync(registry);
   return registry;
 }
 

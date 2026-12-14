@@ -92,6 +92,8 @@ export interface WorkspaceStoreState {
 
   activeDocId: string | null;
   activePageId: string | null;
+  /** 記憶每份文件最後停留的頁碼，跨文件穿梭返回時停在原頁不跳回第 1 頁 */
+  lastPageIdByDoc: Record<string, string>;
   activeStudentId: string | null;
   selectedZoneId: string | null;
   viewingSchemeZoneId: string | null;
@@ -173,6 +175,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
 
   activeDocId: null,
   activePageId: null,
+  lastPageIdByDoc: {},
   activeStudentId: null,
   selectedZoneId: null,
   viewingSchemeZoneId: null,
@@ -273,6 +276,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
       scoreRecords: [],
       activeDocId: null,
       activePageId: null,
+      lastPageIdByDoc: {},
       activeStudentId: null,
       selectedZoneId: null,
       viewingSchemeZoneId: null,
@@ -299,14 +303,23 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
   setGradingViewMode: (gradingViewMode) => set({ gradingViewMode }),
 
   setActiveDocId: (docId) => {
-    const pages = get()
-      .pages.filter((p) => p.documentId === docId)
+    const state = get();
+    const nextMap = { ...state.lastPageIdByDoc };
+    if (state.activeDocId && state.activePageId) {
+      nextMap[state.activeDocId] = state.activePageId;
+    }
+    const pages = state.pages
+      .filter((p) => p.documentId === docId)
       .sort((a, b) => a.sortOrder - b.sortOrder);
-    const nextPageId = pages[0]?.id ?? null;
-    saveLessonPos(get().activeLesson?.id, { docId, pageId: nextPageId });
+    const rememberedId = docId ? nextMap[docId] : undefined;
+    const nextPageId =
+      (rememberedId && pages.some((p) => p.id === rememberedId) ? rememberedId : pages[0]?.id) ??
+      null;
+    saveLessonPos(state.activeLesson?.id, { docId, pageId: nextPageId });
     set({
       activeDocId: docId,
       activePageId: nextPageId,
+      lastPageIdByDoc: nextMap,
       selectedZoneId: null,
       viewingSchemeZoneId: null,
       zoom: 1,
@@ -314,9 +327,16 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
   },
 
   setActivePageId: (pageId) => {
-    saveLessonPos(get().activeLesson?.id, { pageId });
+    const state = get();
+    const targetPage = pageId ? state.pages.find((p) => p.id === pageId) : null;
+    const nextMap =
+      targetPage && pageId
+        ? { ...state.lastPageIdByDoc, [targetPage.documentId]: pageId }
+        : state.lastPageIdByDoc;
+    saveLessonPos(state.activeLesson?.id, { pageId });
     set({
       activePageId: pageId,
+      lastPageIdByDoc: nextMap,
       selectedZoneId: null,
       viewingSchemeZoneId: null,
       zoom: 1,

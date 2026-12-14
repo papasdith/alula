@@ -422,6 +422,8 @@ export function StudentReadOnlyPreviewPage({
           <WorksheetBoard
             page={displayPage}
             baseImageUrlOverride={activeStudentPageData?.customBaseImageUrl}
+            pageOffsetX={activeStudentPageData?.pageOffsetX ?? 0}
+            pageOffsetY={activeStudentPageData?.pageOffsetY ?? 0}
             editableLayer="student"
             activeTool="hand"
             color="#1C1917"

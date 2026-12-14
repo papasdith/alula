@@ -9,6 +9,7 @@ import {
   type TextBox,
 } from '@/core';
 import { renderStroke } from './LayerRenderer';
+import { resolveRenderablePageImageUrl } from './pdfPageCache';
 
 function loadHtmlImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -287,7 +288,8 @@ async function loadCachedImage(
 ): Promise<HTMLImageElement> {
   const existing = cache.get(url);
   if (existing) return existing;
-  const loaded = await loadHtmlImage(url);
+  const resolvedUrl = await resolveRenderablePageImageUrl(url, 1500);
+  const loaded = await loadHtmlImage(resolvedUrl);
   cache.set(url, loaded);
   return loaded;
 }
