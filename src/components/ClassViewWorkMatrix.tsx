@@ -49,6 +49,8 @@ export interface ClassViewWorkMatrixProps {
   onClearHandForStudent: (studentId: string) => void;
   onExportStudentPdf: (studentId: string) => void;
   onExportLessonExcel?: () => void;
+  onExportInspectionPdf?: () => void;
+  onExportInspectionDocx?: () => void;
   onCopyStudentPreviewLink: (student: StudentDoc) => void;
   onCopyStudentWorkLink?: (student: StudentDoc) => void;
 }
@@ -77,6 +79,8 @@ export function ClassViewWorkMatrix({
   onClearHandForStudent,
   onExportStudentPdf,
   onExportLessonExcel,
+  onExportInspectionPdf,
+  onExportInspectionDocx,
   onCopyStudentPreviewLink,
   onCopyStudentWorkLink,
 }: ClassViewWorkMatrixProps) {
@@ -380,6 +384,28 @@ export function ClassViewWorkMatrix({
               <option value="score_desc">總分由高至低</option>
               <option value="updated_desc">最近作答</option>
             </select>
+            {onExportInspectionPdf && (
+              <button
+                type="button"
+                onClick={onExportInspectionPdf}
+                title="匯出全班查簿用唯讀連結清單（PDF，含可點擊超連結）"
+                className="inline-flex items-center gap-1 rounded-xl border border-[#E7DFD1] bg-white px-2.5 py-1 text-xs font-bold text-[#1C1917] transition hover:bg-[#EFE7DA]"
+              >
+                <Download className="h-3.5 w-3.5 text-[#D9381E]" />
+                <span>查簿 PDF</span>
+              </button>
+            )}
+            {onExportInspectionDocx && (
+              <button
+                type="button"
+                onClick={onExportInspectionDocx}
+                title="匯出全班查簿用唯讀連結清單（Word .docx，含可點擊超連結）"
+                className="inline-flex items-center gap-1 rounded-xl border border-[#E7DFD1] bg-white px-2.5 py-1 text-xs font-bold text-[#1C1917] transition hover:bg-[#EFE7DA]"
+              >
+                <Download className="h-3.5 w-3.5 text-[#1E3A5F]" />
+                <span>查簿 Word</span>
+              </button>
+            )}
             {onExportLessonExcel && (
               <button
                 type="button"

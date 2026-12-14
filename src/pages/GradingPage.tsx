@@ -15,6 +15,10 @@ import {
 } from '@/core';
 import { exportLessonExcelReport } from '@/core/exportExcel';
 import {
+  exportInspectionListDocx,
+  exportInspectionListPdf,
+} from '@/core/exportInspectionList';
+import {
   broadcastLessonEvent,
   enqueueLatestWrite,
   getSyncClientId,
@@ -1099,6 +1103,29 @@ export function GradingPage() {
     }
   };
 
+  const handleExportCurrentLessonInspection = async (format: 'pdf' | 'docx') => {
+    const bundle = {
+      lesson,
+      documents,
+      pages,
+      zones,
+      students,
+      studentPageData,
+      scoreRecords,
+    };
+    try {
+      if (format === 'pdf') {
+        await exportInspectionListPdf([bundle], window.location.origin);
+        store.showToast(`已匯出「${lesson.title}」查簿清單 PDF（含可點擊唯讀連結）`, 'success');
+      } else {
+        await exportInspectionListDocx([bundle], window.location.origin);
+        store.showToast(`已匯出「${lesson.title}」查簿清單 Word（.docx，含可點擊唯讀連結）`, 'success');
+      }
+    } catch (err) {
+      store.showToast(err instanceof Error ? err.message : '匯出查簿清單失敗', 'error');
+    }
+  };
+
   const handleManualTotalScoreChange = (score: number | null) => {
     const stuId = activeStudent.id;
     useWorkspaceStore.setState((s) => ({
@@ -1633,6 +1660,8 @@ export function GradingPage() {
             setIsExportModalOpen(true);
           }}
           onExportLessonExcel={() => void handleExportCurrentLessonExcel()}
+          onExportInspectionPdf={() => void handleExportCurrentLessonInspection('pdf')}
+          onExportInspectionDocx={() => void handleExportCurrentLessonInspection('docx')}
           onCopyStudentPreviewLink={handleCopyStudentPreviewLink}
           onCopyStudentWorkLink={handleCopyStudentWorkLink}
         />
@@ -1645,6 +1674,77 @@ export function GradingPage() {
                 ? `🎯 全班逐題批改中：鎖定 ${activeQuestionZone?.label ?? '題目'} · 鍵盤 ← / → 切換全班學生 · PageUp / PageDown 切換上／下一題`
                 : `📄 全班逐頁批改中：鎖定第 ${activePageIndex + 1} 頁 · 鍵盤 ← / → 切換上／下一頁 · PageUp / PageDown 切換全班學生`}
             </span>
+          </div>
+        )}
+        {lesson.mode === 'batch' && activePage && !isFullscreen && (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E7DFD1] bg-[#FAF6EE] px-4 py-1 text-[11px] font-bold text-[#44403C]">
+            <span>
+              📑 批次掃描卷模式 · 本頁對齊微調（X: {Math.round((currentPageData?.pageOffsetX ?? 0) * 100)}%, Y: {Math.round((currentPageData?.pageOffsetY ?? 0) * 100)}%）
+            </span>
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  { label: '←', dx: -0.01, dy: 0 },
+                  { label: '→', dx: 0.01, dy: 0 },
+                  { label: '↑', dx: 0, dy: -0.01 },
+                  { label: '↓', dx: 0, dy: 0.01 },
+                ] as const
+              ).map((btn) => (
+                <button
+                  key={btn.label}
+                  type="button"
+                  onClick={() => {
+                    const nextX = Math.max(-0.2, Math.min(0.2, (currentPageData?.pageOffsetX ?? 0) + btn.dx));
+                    const nextY = Math.max(-0.2, Math.min(0.2, (currentPageData?.pageOffsetY ?? 0) + btn.dy));
+                    const stuId = activeStudent.id;
+                    const pid = activePage.id;
+                    useWorkspaceStore.setState((s) => ({
+                      studentPageData: s.studentPageData.map((pd) =>
+                        pd.studentDocId === stuId && pd.pageId === pid
+                          ? { ...pd, pageOffsetX: nextX, pageOffsetY: nextY }
+                          : pd,
+                      ),
+                    }));
+                    void studentRepo.saveStudentPageBaseAndOffset({
+                      lessonId: lesson.id,
+                      studentDocId: stuId,
+                      pageId: pid,
+                      pageOffsetX: nextX,
+                      pageOffsetY: nextY,
+                    });
+                  }}
+                  className="rounded-lg border border-[#DDD3C3] bg-white px-2 py-0.5 text-[11px] font-extrabold text-[#1C1917] hover:bg-[#EFE8DB]"
+                >
+                  {btn.label}
+                </button>
+              ))}
+              {((currentPageData?.pageOffsetX ?? 0) !== 0 || (currentPageData?.pageOffsetY ?? 0) !== 0) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const stuId = activeStudent.id;
+                    const pid = activePage.id;
+                    useWorkspaceStore.setState((s) => ({
+                      studentPageData: s.studentPageData.map((pd) =>
+                        pd.studentDocId === stuId && pd.pageId === pid
+                          ? { ...pd, pageOffsetX: 0, pageOffsetY: 0 }
+                          : pd,
+                      ),
+                    }));
+                    void studentRepo.saveStudentPageBaseAndOffset({
+                      lessonId: lesson.id,
+                      studentDocId: stuId,
+                      pageId: pid,
+                      pageOffsetX: 0,
+                      pageOffsetY: 0,
+                    });
+                  }}
+                  className="ml-1 rounded-lg border border-[#DDD3C3] bg-white px-2 py-0.5 text-[10px] font-bold text-[#8C7A6B] hover:text-[#1C1917]"
+                >
+                  重設
+                </button>
+              )}
+            </div>
           </div>
         )}
       <div className="flex min-h-0 flex-1 overflow-hidden">
@@ -1714,6 +1814,9 @@ export function GradingPage() {
           {activePage ? (
             <WorksheetBoard
               page={activePage}
+              baseImageUrlOverride={currentPageData?.customBaseImageUrl}
+              pageOffsetX={currentPageData?.pageOffsetX ?? 0}
+              pageOffsetY={currentPageData?.pageOffsetY ?? 0}
               editableLayer="feedback"
               activeTool={tool.activeTool === 'zone' ? 'pen' : tool.activeTool}
               color={tool.activeTool === 'highlighter' ? tool.highlighterColor : tool.color}

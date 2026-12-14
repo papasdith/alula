@@ -19,6 +19,7 @@ import {
   isLocalWriteFresh,
   lessonRepo,
   loadWorksheetFiles,
+  studentRepo,
   subscribeLessonRealtime,
   zoneRepo,
   type PdfLoadProgress,
@@ -52,6 +53,8 @@ export function PrepPage() {
   const documents = useWorkspaceStore((s) => s.documents);
   const pages = useWorkspaceStore((s) => s.pages);
   const zones = useWorkspaceStore((s) => s.zones);
+  const students = useWorkspaceStore((s) => s.students);
+  const studentPageData = useWorkspaceStore((s) => s.studentPageData);
   const activeDocId = useWorkspaceStore((s) => s.activeDocId);
   const activePageId = useWorkspaceStore((s) => s.activePageId);
   const selectedZoneId = useWorkspaceStore((s) => s.selectedZoneId);
@@ -826,6 +829,21 @@ export function PrepPage() {
         onToggleFullscreen={() => void toggleFullscreen()}
       />
 
+      {lesson.mode === 'batch' && !isFullscreen && (
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E7DFD1] bg-[#EEF3F9] px-4 py-1.5 text-xs font-bold text-[#1E3A5F]">
+          <span>
+            📑 批次掃描卷任務：已成功匯入 <span className="font-black underline">{students.length} 位學生</span> · 範本共 {pages.length} 頁（目前顯示基準卷供拉題框套用全班）
+          </span>
+          <button
+            type="button"
+            onClick={() => store.setView('grading')}
+            className="rounded-lg bg-[#1E3A5F] px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-[#162C49]"
+          >
+            進入全班批改總覽 →
+          </button>
+        </div>
+      )}
+
       {subMode === 'pages' && activeDoc ? (
         <PageOrganizerView
           documentTitle={activeDoc.title}
@@ -1018,6 +1036,8 @@ export function PrepPage() {
           lesson={lesson}
           documents={documents}
           pages={pages}
+          students={students}
+          studentPageData={studentPageData}
           onSaveLessonMeta={async (patch) => {
             try {
               await lessonRepo.updateLesson(lesson.id, patch);
@@ -1038,6 +1058,11 @@ export function PrepPage() {
             await documentRepo.deleteDocument(docId);
             await reloadBundle();
             store.showToast('已刪除整份文件', 'info');
+          }}
+          onDeleteStudent={async (studentDocId, label) => {
+            await studentRepo.deleteStudentDoc(studentDocId);
+            await reloadBundle();
+            store.showToast(`已刪除學生「${label}」的答卷`, 'info');
           }}
           onClose={() => store.setFilesModalOpen(false)}
         />

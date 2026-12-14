@@ -497,7 +497,11 @@ export const cloudLessonRepo = {
     return `${prefix}-${Date.now().toString().slice(-4)}`;
   },
 
-  async createLesson(params: { title: string; workCode: string }): Promise<Lesson> {
+  async createLesson(params: {
+    title: string;
+    workCode: string;
+    mode?: LessonMode;
+  }): Promise<Lesson> {
     const sb = requireSupabase();
     const teacherId = await getSignedInTeacherId();
     const title = params.title.trim();
@@ -511,7 +515,7 @@ export const cloudLessonRepo = {
         teacher_id: teacherId,
         work_code: workCode,
         title,
-        mode: 'live',
+        mode: params.mode ?? 'live',
       })
       .select('*')
       .single();
@@ -1163,6 +1167,86 @@ export const cloudStudentRepo = {
       throw new Error(`儲存批改層失敗：${error?.message ?? '未知錯誤'}`);
     }
     return mapStudentPageData(data as StudentPageDataRow);
+  },
+
+  async saveStudentPageBaseAndOffset(params: {
+    lessonId: string;
+    studentDocId: string;
+    pageId: string;
+    customBaseImageUrl?: string | null;
+    pageOffsetX?: number;
+    pageOffsetY?: number;
+  }): Promise<StudentPageData> {
+    const sb = requireSupabase();
+    let resolvedUrl = params.customBaseImageUrl;
+    if (resolvedUrl && resolvedUrl.startsWith('data:image/')) {
+      const pageKey = `batch_${params.studentDocId}_${params.pageId}_${Date.now()}`;
+      resolvedUrl = await uploadPageDataUrlToStorage(params.lessonId, pageKey, resolvedUrl);
+    }
+
+    const payload: Record<string, unknown> = {
+      student_doc_id: params.studentDocId,
+      page_id: params.pageId,
+    };
+    if (resolvedUrl !== undefined) payload.custom_base_image_url = resolvedUrl;
+    if (params.pageOffsetX !== undefined) payload.page_offset_x = params.pageOffsetX;
+    if (params.pageOffsetY !== undefined) payload.page_offset_y = params.pageOffsetY;
+
+    const { data, error } = await sb
+      .from('student_page_data')
+      .upsert(payload, { onConflict: 'student_doc_id,page_id' })
+      .select('*')
+      .single();
+
+    if (error || !data) {
+      throw new Error(`儲存批次卷面底圖失敗：${error?.message ?? '未知錯誤'}`);
+    }
+    return mapStudentPageData(data as StudentPageDataRow);
+  },
+
+  /** 單一位學生一次並行上傳全部頁面底圖 + 單次資料庫批次 upsert（減少 3-6 倍網路來回） */
+  async saveStudentPagesBatchBaseImages(params: {
+    lessonId: string;
+    studentDocId: string;
+    entries: readonly { pageId: string; dataUrl: string }[];
+  }): Promise<void> {
+    if (params.entries.length === 0) return;
+    const sb = requireSupabase();
+    const ts = Date.now();
+
+    const uploaded = await Promise.all(
+      params.entries.map(async (entry, idx) => {
+        const url = entry.dataUrl.startsWith('data:image/')
+          ? await uploadPageDataUrlToStorage(
+              params.lessonId,
+              `batch_${params.studentDocId}_${entry.pageId}_${ts}_${idx}`,
+              entry.dataUrl,
+            )
+          : entry.dataUrl;
+        return {
+          student_doc_id: params.studentDocId,
+          page_id: entry.pageId,
+          custom_base_image_url: url,
+          page_offset_x: 0,
+          page_offset_y: 0,
+        };
+      }),
+    );
+
+    const { error } = await sb
+      .from('student_page_data')
+      .upsert(uploaded, { onConflict: 'student_doc_id,page_id' });
+    if (error) {
+      throw new Error(`批次寫入學生卷面失敗：${error.message}`);
+    }
+  },
+
+  async deleteStudentDoc(studentDocId: string): Promise<void> {
+    const sb = requireSupabase();
+    const { error } = await sb.from('student_docs').delete().eq('id', studentDocId);
+    if (error) {
+      throw new Error(`刪除學生答卷失敗：${error.message}`);
+    }
   },
 
   async saveZoneNumericScore(params: {

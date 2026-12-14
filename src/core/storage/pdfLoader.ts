@@ -18,6 +18,11 @@ export interface PdfLoadProgress {
 
 const TARGET_RENDER_WIDTH_PX = 1600;
 
+export interface PdfLoadOptions {
+  targetWidthPx?: number;
+  jpegQuality?: number;
+}
+
 /**
  * 嚴格按單頁（Page 1, Page 2...）獨立解析多頁 PDF 為單頁高清底圖陣列。
  * 絕不垂直拼接長圖，確保每頁皆為獨立 Page 紀錄與精準寬高比例。
@@ -25,7 +30,10 @@ const TARGET_RENDER_WIDTH_PX = 1600;
 export async function loadPdfFileToImages(
   file: File,
   onProgress?: (progress: PdfLoadProgress) => void,
+  options?: PdfLoadOptions,
 ): Promise<LoadedPageImage[]> {
+  const targetWidth = options?.targetWidthPx ?? TARGET_RENDER_WIDTH_PX;
+  const jpegQuality = options?.jpegQuality ?? 0.9;
   const arrayBuffer = await file.arrayBuffer();
   const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
   const pdf = await loadingTask.promise;
@@ -38,7 +46,7 @@ export async function loadPdfFileToImages(
 
     const page = await pdf.getPage(pageNum);
     const baseViewport = page.getViewport({ scale: 1 });
-    const scale = Math.min(2.6, Math.max(1.4, TARGET_RENDER_WIDTH_PX / baseViewport.width));
+    const scale = Math.min(2.6, Math.max(1.15, targetWidth / baseViewport.width));
     const viewport = page.getViewport({ scale });
 
     const canvas = document.createElement('canvas');
@@ -55,7 +63,7 @@ export async function loadPdfFileToImages(
 
     await page.render({ canvasContext: ctx, viewport }).promise;
 
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    const dataUrl = canvas.toDataURL('image/jpeg', jpegQuality);
     results.push({
       dataUrl,
       width: canvas.width,
@@ -119,6 +127,7 @@ export async function loadImageFile(file: File): Promise<LoadedPageImage> {
 export async function loadWorksheetFiles(
   files: FileList | File[],
   onProgress?: (progress: PdfLoadProgress) => void,
+  options?: PdfLoadOptions,
 ): Promise<LoadedPageImage[]> {
   const list = Array.from(files);
   const allPages: LoadedPageImage[] = [];
@@ -134,7 +143,7 @@ export async function loadWorksheetFiles(
       lower.endsWith('.webp');
 
     if (isPdf) {
-      const pdfPages = await loadPdfFileToImages(file, onProgress);
+      const pdfPages = await loadPdfFileToImages(file, onProgress, options);
       allPages.push(...pdfPages);
     } else if (isImage) {
       onProgress?.({ current: 1, total: 1, fileName: file.name });

@@ -3,6 +3,7 @@ import type {
   AnswerZone,
   Lesson,
   LessonDocument,
+  LessonMode,
   LessonSummary,
   Page,
   SchemeBankItem,
@@ -167,7 +168,11 @@ export const lessonRepo = {
     return `${prefix}-${Date.now().toString().slice(-4)}`;
   },
 
-  async createLesson(params: { title: string; workCode: string }): Promise<Lesson> {
+  async createLesson(params: {
+    title: string;
+    workCode: string;
+    mode?: LessonMode;
+  }): Promise<Lesson> {
     if (isSupabaseConfigured()) return cloudLessonRepo.createLesson(params);
     const data = await loadLocalWorkspaceData();
     const title = params.title.trim();
@@ -180,7 +185,7 @@ export const lessonRepo = {
       teacherId: 'local_teacher',
       workCode,
       title,
-      mode: 'live',
+      mode: params.mode ?? 'live',
       archived: false,
       createdAt: now,
       updatedAt: now,

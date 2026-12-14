@@ -3,6 +3,7 @@ export * from './localWorkspaceStorage';
 export * from './pdfLoader';
 export * from './demoSeed';
 export * from './dummyRosterSeed';
+export * from './batchImport';
 export * from './lessonRepo';
 export * from './documentRepo';
 export * from './zoneRepo';

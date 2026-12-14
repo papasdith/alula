@@ -9,6 +9,7 @@ import {
   Copy,
   Eye,
   FileSpreadsheet,
+  FileStack,
   FolderOpen,
   GraduationCap,
   Hand,
@@ -41,6 +42,10 @@ import {
   exportLessonsExcelZip,
 } from '@/core/exportExcel';
 import {
+  exportInspectionListDocx,
+  exportInspectionListPdf,
+} from '@/core/exportInspectionList';
+import {
   clearCrossYearDummyData,
   getSupabaseClient,
   isSupabaseConfigured,
@@ -48,13 +53,14 @@ import {
   seedCrossYearDummyData,
   type LessonWorkspaceBundle,
 } from '@/core/storage';
+import { BatchImportModal } from '@/components/BatchImportModal';
 import { CourseworkGradebookView } from '@/components/CourseworkGradebookView';
 import { LessonCard } from '@/components/LessonCard';
 import { LessonFormModal, type LessonFormSubmitValues } from '@/components/LessonFormModal';
 import { StudentJoinQrModal } from '@/components/StudentJoinQrModal';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
-type DashboardTab = 'assignments' | 'gradebook';
+type DashboardTab = 'assignments' | 'batch' | 'gradebook';
 
 function formatShortDate(iso: string): string {
   try {
@@ -72,12 +78,14 @@ export function DashboardPage() {
   const setLoading = useWorkspaceStore((s) => s.setLoading);
   const setLessonSummaries = useWorkspaceStore((s) => s.setLessonSummaries);
   const openWorkspaceBundle = useWorkspaceStore((s) => s.openWorkspaceBundle);
+  const setFilesModalOpen = useWorkspaceStore((s) => s.setFilesModalOpen);
   const showToast = useWorkspaceStore((s) => s.showToast);
 
   const [activeTab, setActiveTab] = useState<DashboardTab>('assignments');
   const [search, setSearch] = useState('');
   const [layoutMode, setLayoutMode] = useState<'table' | 'grid'>('table');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isBatchImportOpen, setIsBatchImportOpen] = useState(false);
   const [editingSummary, setEditingSummary] = useState<LessonSummary | null>(null);
   const [qrSummary, setQrSummary] = useState<LessonSummary | null>(null);
   const [teacherEmail, setTeacherEmail] = useState<string | null>(null);
@@ -162,6 +170,7 @@ export function DashboardPage() {
     lessonId: string,
     target: 'prep' | 'grading',
     initialGradingMode?: 'matrix' | 'single',
+    openFilesModal = false,
   ) => {
     setLoading(true);
     try {
@@ -173,6 +182,9 @@ export function DashboardPage() {
       openWorkspaceBundle(bundle, target, {
         ...(initialGradingMode ? { gradingViewMode: initialGradingMode } : {}),
       });
+      if (openFilesModal) {
+        setFilesModalOpen(true);
+      }
     } finally {
       setLoading(false);
     }
@@ -257,6 +269,29 @@ export function DashboardPage() {
       showToast(`已匯出已選 ${list.length} 份功課之 Excel 查簿總表`, 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : '匯出 Excel 失敗', 'error');
+    }
+  };
+
+  const handleExportGradebookInspection = async (
+    format: 'pdf' | 'docx',
+    targetBundles: LessonWorkspaceBundle[],
+  ) => {
+    if (targetBundles.length === 0) {
+      showToast('請先勾選至少一份功課再匯出', 'info');
+      return;
+    }
+    const rosterTitle = activeRosterObj ? `${formatRosterLabel(activeRosterObj)} ` : '';
+    const customTitle = `${rosterTitle}跨功課查簿唯讀連結清單（共 ${targetBundles.length} 份）`;
+    try {
+      if (format === 'pdf') {
+        await exportInspectionListPdf(targetBundles, window.location.origin, customTitle);
+        showToast('已匯出查簿用連結清單（PDF，含可點擊唯讀連結）', 'success');
+      } else {
+        await exportInspectionListDocx(targetBundles, window.location.origin, customTitle);
+        showToast('已匯出查簿用連結清單（Word .docx，含可點擊唯讀連結）', 'success');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '匯出查簿清單失敗', 'error');
     }
   };
 
@@ -415,18 +450,42 @@ export function DashboardPage() {
     [archivedRosters],
   );
 
+  const liveSummaries = useMemo(
+    () => summaries.filter((s) => s.lesson.mode !== 'batch'),
+    [summaries],
+  );
+  const batchSummaries = useMemo(
+    () => summaries.filter((s) => s.lesson.mode === 'batch'),
+    [summaries],
+  );
+
   const rosterFilteredSummaries = useMemo(() => {
+    const modeScoped =
+      activeTab === 'batch'
+        ? batchSummaries
+        : activeTab === 'assignments'
+          ? liveSummaries
+          : summaries;
+
     if (activeRosterId === 'all') {
-      return summaries.filter((s) => {
+      return modeScoped.filter((s) => {
         const rid = rosterRegistry.lessonRosterMap[s.lesson.id];
         return !rid || !archivedRosterIdSet.has(rid);
       });
     }
     if (activeRosterId === 'unassigned') {
-      return summaries.filter((s) => !rosterRegistry.lessonRosterMap[s.lesson.id]);
+      return modeScoped.filter((s) => !rosterRegistry.lessonRosterMap[s.lesson.id]);
     }
-    return summaries.filter((s) => rosterRegistry.lessonRosterMap[s.lesson.id] === activeRosterId);
-  }, [summaries, activeRosterId, rosterRegistry.lessonRosterMap, archivedRosterIdSet]);
+    return modeScoped.filter((s) => rosterRegistry.lessonRosterMap[s.lesson.id] === activeRosterId);
+  }, [
+    summaries,
+    liveSummaries,
+    batchSummaries,
+    activeTab,
+    activeRosterId,
+    rosterRegistry.lessonRosterMap,
+    archivedRosterIdSet,
+  ]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -474,11 +533,13 @@ export function DashboardPage() {
 
           <button
             type="button"
-            onClick={() => setIsCreateOpen(true)}
+            onClick={() =>
+              activeTab === 'batch' ? setIsBatchImportOpen(true) : setIsCreateOpen(true)
+            }
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-3 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-[#292524] lg:hidden"
           >
             <Plus className="h-3.5 w-3.5" />
-            新增功課
+            {activeTab === 'batch' ? '批次匯入' : '新增功課'}
           </button>
         </div>
 
@@ -486,7 +547,10 @@ export function DashboardPage() {
         <nav className="flex gap-1.5 overflow-x-auto px-3 pb-2.5 lg:flex-1 lg:flex-col lg:gap-1 lg:px-3 lg:py-4">
           <button
             type="button"
-            onClick={() => setActiveTab('assignments')}
+            onClick={() => {
+              setActiveTab('assignments');
+              setSelectedLessonIds([]);
+            }}
             className={`inline-flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-extrabold transition lg:w-full ${
               activeTab === 'assignments'
                 ? 'bg-[#1C1917] text-white shadow-2xs'
@@ -495,7 +559,7 @@ export function DashboardPage() {
           >
             <span className="inline-flex items-center gap-2">
               <FolderOpen className="h-4 w-4" />
-              所有功課（Coursework）
+              互動課堂（Live）
             </span>
             <span
               className={`rounded-md px-1.5 py-0.5 text-[10px] font-black tabular-nums ${
@@ -504,7 +568,34 @@ export function DashboardPage() {
                   : 'bg-[#EFE8DB] text-[#6E6259]'
               }`}
             >
-              {summaries.length}
+              {liveSummaries.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('batch');
+              setSelectedLessonIds([]);
+            }}
+            className={`inline-flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-extrabold transition lg:w-full ${
+              activeTab === 'batch'
+                ? 'bg-[#1E3A5F] text-white shadow-2xs'
+                : 'text-[#57534E] hover:bg-[#EFE8DB] hover:text-[#1C1917]'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              <FileStack className="h-4 w-4" />
+              已做卷批次批改（Batch）
+            </span>
+            <span
+              className={`rounded-md px-1.5 py-0.5 text-[10px] font-black tabular-nums ${
+                activeTab === 'batch'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-[#EFE8DB] text-[#6E6259]'
+              }`}
+            >
+              {batchSummaries.length}
             </span>
           </button>
 
@@ -704,6 +795,24 @@ export function DashboardPage() {
                       >
                         <Archive className="h-3 w-3" />
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `確定刪除班別資料夾「${formatRosterLabel(roster)}」？（內裏功課不會被刪，只會變回未分類）`,
+                            )
+                          ) {
+                            setRosterRegistry((prev) => removeRosterFolder(prev, roster.id));
+                            if (activeRosterId === roster.id) setActiveRosterId('all');
+                            showToast(`已刪除班別資料夾「${formatRosterLabel(roster)}」`, 'info');
+                          }
+                        }}
+                        title="刪除此班別資料夾"
+                        className="hidden rounded p-0.5 text-[#8C7A6B] hover:bg-rose-50 hover:text-[#D9381E] group-hover:inline-flex"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
                     </div>
                   </div>
                 );
@@ -852,7 +961,11 @@ export function DashboardPage() {
             <div>
               <h1 className="flex flex-wrap items-center gap-2 text-lg font-black tracking-tight text-[#1C1917]">
                 <span>
-                  {activeTab === 'assignments' ? '所有功課（Coursework）' : '跨功課全學期成績總表'}
+                  {activeTab === 'assignments'
+                    ? '互動課堂功課（Live）'
+                    : activeTab === 'batch'
+                      ? '已做卷批次批改（Batch）'
+                      : '跨功課全學期成績總表'}
                 </span>
                 {activeRosterObj && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#CE8461]/15 px-2.5 py-0.5 text-xs font-extrabold text-[#9A5B3E]">
@@ -863,13 +976,15 @@ export function DashboardPage() {
               </h1>
               <p className="text-xs text-[#8C7A6B]">
                 {activeTab === 'assignments'
-                  ? `共 ${rosterFilteredSummaries.length} 份功課 · 點擊「全班總覽」即時檢視全班縮圖與進度`
-                  : `目前顯示 ${rosterFilteredSummaries.length} 份功課 · 選擇左側學年／班別可獨立查看該班跨功課成績`}
+                  ? `共 ${rosterFilteredSummaries.length} 份互動功課 · 派發 QR 讓學生即時作答並同步批改`
+                  : activeTab === 'batch'
+                    ? `共 ${rosterFilteredSummaries.length} 項批次批改任務 · 一次上載多份已掃描學生 PDF，基準卷套框批改，學生掃碼唯獨查卷`
+                    : `目前顯示 ${rosterFilteredSummaries.length} 份功課 · 選擇左側學年／班別可獨立查看該班跨功課成績`}
               </p>
             </div>
 
             <div className="flex items-center gap-2">
-              {activeTab === 'assignments' && (
+              {(activeTab === 'assignments' || activeTab === 'batch') && (
                 <>
                   <div className="relative hidden sm:block">
                     <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8C7A6B]" />
@@ -910,14 +1025,25 @@ export function DashboardPage() {
                 </>
               )}
 
-              <button
-                type="button"
-                onClick={() => setIsCreateOpen(true)}
-                className="hidden items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#23543E] lg:inline-flex"
-              >
-                <Plus className="h-4 w-4" />
-                建立新功課
-              </button>
+              {activeTab === 'batch' ? (
+                <button
+                  type="button"
+                  onClick={() => setIsBatchImportOpen(true)}
+                  className="hidden items-center gap-1.5 rounded-xl bg-[#1E3A5F] px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#162C49] lg:inline-flex"
+                >
+                  <FileStack className="h-4 w-4" />
+                  批次匯入已做答卷
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsCreateOpen(true)}
+                  className="hidden items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#23543E] lg:inline-flex"
+                >
+                  <Plus className="h-4 w-4" />
+                  建立新功課
+                </button>
+              )}
             </div>
           </div>
         </header>
@@ -930,6 +1056,8 @@ export function DashboardPage() {
               loading={gradebookLoading}
               onRefresh={() => void loadAllGradebookBundles()}
               onExportExcel={(selected) => void handleExportFullGradebookExcel(selected)}
+              onExportInspectionPdf={(selected) => void handleExportGradebookInspection('pdf', selected)}
+              onExportInspectionDocx={(selected) => void handleExportGradebookInspection('docx', selected)}
               onOpenStudentInLesson={(bundle, studentId) => {
                 try {
                   window.sessionStorage.setItem(
@@ -952,15 +1080,34 @@ export function DashboardPage() {
           ) : filtered.length === 0 ? (
             <div className="rounded-3xl border border-dashed border-[#D6CBB8] bg-white p-12 text-center">
               <p className="mb-3 text-sm font-bold text-[#1C1917]">
-                {search ? '找不到符合條件的功課' : '尚未建立任何功課'}
+                {search
+                  ? '找不到符合條件的功課'
+                  : activeTab === 'batch'
+                    ? '尚未建立任何已做卷批次批改任務'
+                    : '尚未建立任何互動功課'}
               </p>
               <button
                 type="button"
-                onClick={() => setIsCreateOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-4 py-2 text-xs font-bold text-white hover:bg-[#292524]"
+                onClick={() =>
+                  activeTab === 'batch' ? setIsBatchImportOpen(true) : setIsCreateOpen(true)
+                }
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white ${
+                  activeTab === 'batch'
+                    ? 'bg-[#1E3A5F] hover:bg-[#162C49]'
+                    : 'bg-[#1C1917] hover:bg-[#292524]'
+                }`}
               >
-                <Plus className="h-4 w-4" />
-                建立第一份功課
+                {activeTab === 'batch' ? (
+                  <>
+                    <FileStack className="h-4 w-4" />
+                    批次匯入已做答卷（PDF / 圖片）
+                  </>
+                ) : (
+                  <>
+                    <Plus className="h-4 w-4" />
+                    建立第一份功課
+                  </>
+                )}
               </button>
             </div>
           ) : layoutMode === 'table' ? (
@@ -972,6 +1119,43 @@ export function DashboardPage() {
                     已勾選 {selectedLessonIds.length} 份功課
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      aria-label="批次指派已勾選功課至學年／班別"
+                      disabled={batchBusy}
+                      value=""
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (!val) return;
+                        const targetRosterId = val === '__unassign__' ? null : val;
+                        setRosterRegistry((prev) => {
+                          let next = prev;
+                          for (const lid of selectedLessonIds) {
+                            next = assignLessonRoster(next, lid, targetRosterId);
+                          }
+                          return next;
+                        });
+                        const targetRoster = rosterRegistry.rosters.find(
+                          (r) => r.id === targetRosterId,
+                        );
+                        showToast(
+                          targetRoster
+                            ? `已將 ${selectedLessonIds.length} 份功課一次歸類至「${formatRosterLabel(targetRoster)}」`
+                            : `已將 ${selectedLessonIds.length} 份功課移出班別（未分類）`,
+                          'success',
+                        );
+                        setSelectedLessonIds([]);
+                      }}
+                      className="rounded-xl border border-[#CE8461]/50 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1C1917] shadow-2xs outline-none hover:border-[#CE8461] disabled:opacity-50"
+                    >
+                      <option value="">📂 批次歸類至學年／班別…</option>
+                      {rosterRegistry.rosters.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {formatRosterLabel(r)}
+                          {r.archived ? '（已封存）' : ''}
+                        </option>
+                      ))}
+                      <option value="__unassign__">移出班別（變回未分類）</option>
+                    </select>
                     <button
                       type="button"
                       disabled={batchBusy}
@@ -1157,6 +1341,16 @@ export function DashboardPage() {
                           </button>
                           <button
                             type="button"
+                            onClick={() =>
+                              void openLesson(summary.lesson.id, 'prep', undefined, true)
+                            }
+                            title="文件與功課設定管理（上載／刪改文件、管理學生答卷與 QR Code）"
+                            className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#9A5B3E] transition hover:bg-[#FAF6EE] hover:text-[#1C1917]"
+                          >
+                            <FolderOpen className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => void handleDuplicate(summary.lesson.id)}
                             title="複製功課"
                             className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#8C7A6B] transition hover:bg-[#FAF6EE] hover:text-[#1C1917]"
@@ -1224,6 +1418,37 @@ export function DashboardPage() {
           onRequestCode={() => lessonRepo.suggestUniqueWorkCode('CHI')}
           onSubmit={(vals) => handleEdit(editingSummary.lesson.id, vals)}
           onClose={() => setEditingSummary(null)}
+        />
+      )}
+
+      {isBatchImportOpen && (
+        <BatchImportModal
+          rosters={rosterRegistry.rosters}
+          initialRosterId={
+            activeRosterId !== 'all' && activeRosterId !== 'unassigned' ? activeRosterId : null
+          }
+          onRequestCode={() => lessonRepo.suggestUniqueWorkCode('BAT')}
+          onSuccess={async (res) => {
+            if (res.newRoster) {
+              setRosterRegistry((prev) => {
+                const { registry, created } = addRosterFolder(
+                  prev,
+                  res.newRoster!.academicYear,
+                  res.newRoster!.className,
+                );
+                return assignLessonRoster(registry, res.lessonId, created.id);
+              });
+            } else if (res.rosterId) {
+              setRosterRegistry((prev) => assignLessonRoster(prev, res.lessonId, res.rosterId));
+            }
+            await refreshSummaries();
+            showToast(
+              `已匯入 ${res.studentCount} 份已做答卷（每份最多 ${res.maxPages} 頁）！現在可於基準卷拉題框套用全班。`,
+              'success',
+            );
+            await openLesson(res.lessonId, 'prep');
+          }}
+          onClose={() => setIsBatchImportOpen(false)}
         />
       )}
 

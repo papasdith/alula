@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   FileSpreadsheet,
+  FileText,
   Hand,
   Loader2,
   RefreshCw,
@@ -14,6 +15,8 @@ export interface CourseworkGradebookViewProps {
   loading: boolean;
   onRefresh: () => void;
   onExportExcel: (selectedBundles: LessonWorkspaceBundle[]) => void;
+  onExportInspectionPdf?: (selectedBundles: LessonWorkspaceBundle[]) => void;
+  onExportInspectionDocx?: (selectedBundles: LessonWorkspaceBundle[]) => void;
   onOpenStudentInLesson: (bundle: LessonWorkspaceBundle, studentId: string) => void;
   onOpenLessonMatrix: (bundle: LessonWorkspaceBundle) => void;
 }
@@ -28,6 +31,8 @@ export function CourseworkGradebookView({
   loading,
   onRefresh,
   onExportExcel,
+  onExportInspectionPdf,
+  onExportInspectionDocx,
   onOpenStudentInLesson,
   onOpenLessonMatrix,
 }: CourseworkGradebookViewProps) {
@@ -163,6 +168,30 @@ export function CourseworkGradebookView({
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             重新整理
           </button>
+          {onExportInspectionPdf && (
+            <button
+              type="button"
+              onClick={() => onExportInspectionPdf(activeBundles)}
+              disabled={activeBundles.length === 0 || studentRows.length === 0}
+              title="匯出查簿用唯讀連結清單（PDF，含可點擊超連結）"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7DFD1] bg-white px-3 py-2 text-xs font-bold text-[#1C1917] transition hover:bg-[#FAF6EE] disabled:opacity-40"
+            >
+              <FileText className="h-3.5 w-3.5 text-[#D9381E]" />
+              查簿 PDF
+            </button>
+          )}
+          {onExportInspectionDocx && (
+            <button
+              type="button"
+              onClick={() => onExportInspectionDocx(activeBundles)}
+              disabled={activeBundles.length === 0 || studentRows.length === 0}
+              title="匯出查簿用唯讀連結清單（Word .docx，含可點擊超連結）"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7DFD1] bg-white px-3 py-2 text-xs font-bold text-[#1C1917] transition hover:bg-[#FAF6EE] disabled:opacity-40"
+            >
+              <FileText className="h-3.5 w-3.5 text-[#1E3A5F]" />
+              查簿 Word
+            </button>
+          )}
           <button
             type="button"
             onClick={() => onExportExcel(activeBundles)}

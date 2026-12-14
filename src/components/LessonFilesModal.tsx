@@ -19,6 +19,8 @@ import {
   type Lesson,
   type LessonDocument,
   type Page,
+  type StudentDoc,
+  type StudentPageData,
 } from '@/core';
 import type { PdfLoadProgress } from '@/core/storage';
 import { StudentJoinQrModal } from './StudentJoinQrModal';
@@ -29,6 +31,8 @@ export interface LessonFilesModalProps {
   lesson: Lesson;
   documents: LessonDocument[];
   pages: Page[];
+  students?: StudentDoc[];
+  studentPageData?: StudentPageData[];
   onSaveLessonMeta: (patch: { title: string; workCode: string }) => Promise<void>;
   onUploadNewDocument: (
     files: FileList,
@@ -42,6 +46,7 @@ export interface LessonFilesModalProps {
   ) => Promise<boolean>;
   onRenameDocument: (documentId: string, newTitle: string) => Promise<void>;
   onDeleteDocument: (documentId: string) => Promise<void>;
+  onDeleteStudent?: (studentDocId: string, label: string) => Promise<void>;
   onClose: () => void;
 }
 
@@ -49,11 +54,14 @@ export function LessonFilesModal({
   lesson,
   documents,
   pages,
+  students = [],
+  studentPageData = [],
   onSaveLessonMeta,
   onUploadNewDocument,
   onAppendFiles,
   onRenameDocument,
   onDeleteDocument,
+  onDeleteStudent,
   onClose,
 }: LessonFilesModalProps) {
   const [lessonTitle, setLessonTitle] = useState(lesson.title);
@@ -428,14 +436,93 @@ export function LessonFilesModal({
               </div>
             )}
           </div>
+
+          {/* 若為模式 B 批次匯入（或已有學生入座），清楚列出已匯入學生人數與每人頁數 */}
+          {(lesson.mode === 'batch' || students.length > 0) && (
+            <div className="rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE]/55 p-4">
+              <div className="mb-2.5 flex items-center justify-between">
+                <h3 className="text-xs font-extrabold text-[#1C1917]">
+                  {lesson.mode === 'batch'
+                    ? `已匯入學生答卷名單（共 ${students.length} 位學生）`
+                    : `已入座學生名單（共 ${students.length} 位學生）`}
+                </h3>
+                {lesson.mode === 'batch' && (
+                  <span className="rounded-full bg-[#1E3A5F]/10 px-2 py-0.5 text-[10px] font-extrabold text-[#1E3A5F]">
+                    批次掃描卷模式
+                  </span>
+                )}
+              </div>
+              {students.length === 0 ? (
+                <p className="text-xs text-[#8C7A6B]">目前未有學生答卷。</p>
+              ) : (
+                <div className="grid max-h-40 grid-cols-2 gap-1.5 overflow-y-auto sm:grid-cols-3">
+                  {students
+                    .slice()
+                    .sort((a, b) =>
+                      a.studentKey.localeCompare(b.studentKey, 'zh-Hant', { numeric: true }),
+                    )
+                    .map((stu) => {
+                      const uploadedPages = studentPageData.filter(
+                        (pd) => pd.studentDocId === stu.id && Boolean(pd.customBaseImageUrl),
+                      ).length;
+                      const label = `${stu.studentNo ? `${stu.studentNo} ` : ''}${stu.displayName}`.trim();
+                      return (
+                        <div
+                          key={stu.id}
+                          className="group flex items-center justify-between gap-1.5 rounded-xl border border-[#EFE8DB] bg-white px-2.5 py-1.5 text-xs"
+                        >
+                          <span className="truncate font-bold text-[#1C1917]" title={label}>
+                            {label}
+                          </span>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {lesson.mode === 'batch' && (
+                              <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-extrabold text-emerald-700 tabular-nums">
+                                {uploadedPages} 頁
+                              </span>
+                            )}
+                            {onDeleteStudent && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (
+                                    window.confirm(
+                                      `確定刪除學生「${label}」的整份答卷、批改與分數紀錄嗎？此操作無法還原。`,
+                                    )
+                                  ) {
+                                    void onDeleteStudent(stu.id, label);
+                                  }
+                                }}
+                                title={`刪除 ${label} 的答卷`}
+                                className="rounded-md p-0.5 text-[#8C7A6B] transition hover:bg-rose-50 hover:text-[#D9381E]"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* 底部確認列：上載／追加／刪除完文件後，由老師主動點擊「確定並進入工作紙」 */}
         <div className="flex items-center justify-between border-t border-[#EFE8DB] bg-[#FAF6EE]/80 px-6 py-3.5">
           <p className="text-xs font-semibold text-[#6E6259]">
-            已上載 <span className="font-extrabold text-[#1C1917]">{documents.length}</span> 份文件 · 共{' '}
-            <span className="font-extrabold text-[#1C1917]">{pages.length}</span> 頁
-            {progress ? '（正在上載解析中…）' : '（可繼續上載或刪改）'}
+            {lesson.mode === 'batch' ? (
+              <>
+                已匯入 <span className="font-extrabold text-[#1E3A5F]">{students.length}</span> 位學生 · 基準範本{' '}
+                <span className="font-extrabold text-[#1C1917]">{pages.length}</span> 頁
+              </>
+            ) : (
+              <>
+                已上載 <span className="font-extrabold text-[#1C1917]">{documents.length}</span> 份文件 · 共{' '}
+                <span className="font-extrabold text-[#1C1917]">{pages.length}</span> 頁
+                {progress ? '（正在上載解析中…）' : '（可繼續上載或刪改）'}
+              </>
+            )}
           </p>
           <button
             type="button"

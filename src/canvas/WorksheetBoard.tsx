@@ -32,6 +32,9 @@ export interface WorksheetBoardProps {
   page: Page;
   /** 預留欄位（模式 B）：個別學生獨立底圖覆蓋連結 */
   baseImageUrlOverride?: string | null;
+  /** 模式 B：整頁位移微調比例（例如 0.01 代表向右／向下微移 1%） */
+  pageOffsetX?: number;
+  pageOffsetY?: number;
   editableLayer: EditableLayer;
   activeTool: ToolType;
   color: string;
@@ -118,6 +121,8 @@ function getStrokeBounds(stroke: Stroke): NormalizedRect | null {
 export function WorksheetBoard({
   page,
   baseImageUrlOverride,
+  pageOffsetX = 0,
+  pageOffsetY = 0,
   editableLayer,
   activeTool,
   color,
@@ -1244,12 +1249,21 @@ export function WorksheetBoard({
             style={{ width: `${actualPaperWidth}px` }}
             className="paper-no-select relative shrink-0 overflow-visible rounded-xl bg-white shadow-[0_8px_30px_rgba(30,58,95,0.10)] ring-1 ring-slate-300/70"
           >
-            <img
-              src={baseImageUrlOverride || page.baseImageUrl}
-              alt="工作紙底圖"
-              draggable={false}
-              className="pointer-events-none block h-auto w-full select-none rounded-xl"
-            />
+            <div className="overflow-hidden rounded-xl">
+              <img
+                src={baseImageUrlOverride || page.baseImageUrl}
+                alt="工作紙底圖"
+                draggable={false}
+                style={
+                  pageOffsetX !== 0 || pageOffsetY !== 0
+                    ? {
+                        transform: `translate(${(pageOffsetX * 100).toFixed(2)}%, ${(pageOffsetY * 100).toFixed(2)}%)`,
+                      }
+                    : undefined
+                }
+                className="pointer-events-none block h-auto w-full select-none rounded-xl transition-transform duration-100"
+              />
+            </div>
 
             <canvas
               ref={masterCanvasRef}
