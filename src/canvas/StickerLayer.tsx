@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, MessageSquareText, Trash2, X } from 'lucide-react';
 import { clamp01, getStickerDefinition, type StickerItem } from '@/core';
 
 interface StickerLayerProps {
@@ -8,6 +8,10 @@ interface StickerLayerProps {
   allowDrag: boolean;
   selectedStickerId: string | null;
   selectedStickerIds?: readonly string[];
+  /** 剛釘下但尚未輸入完成的氣泡註解 ID（僅本機編輯，確認後才同步） */
+  editingPinId?: string | null;
+  onStartEditPin?: (id: string | null) => void;
+  onUpdatePinComment?: (stickerId: string, nextText: string) => void;
   onSelect: (id: string | null) => void;
   onMoveCommit: (prev: StickerItem[], next: StickerItem[]) => void;
   onDeleteSticker: (stickerId: string) => void;
@@ -26,12 +30,47 @@ export function StickerLayer({
   allowDrag,
   selectedStickerId,
   selectedStickerIds = [],
+  editingPinId = null,
+  onStartEditPin,
+  onUpdatePinComment,
   onSelect,
   onMoveCommit,
   onDeleteSticker,
   getPaperRect,
 }: StickerLayerProps) {
   const [draggingItem, setDraggingItem] = useState<StickerItem | null>(null);
+  const [openReadPinId, setOpenReadPinId] = useState<string | null>(null);
+  const [pinDraftText, setPinDraftText] = useState('');
+  const pinTextareaRef = useRef<HTMLTextAreaElement>(null);
+
+  // 為本頁所有氣泡註解（pin）依建立順序編配 ①、②、③ 編號
+  const pinNumberMap = useMemo(() => {
+    const map = new Map<string, number>();
+    let n = 0;
+    for (const s of stickers) {
+      if (s.category === 'pin') {
+        n += 1;
+        map.set(s.id, n);
+      }
+    }
+    return map;
+  }, [stickers]);
+
+  useEffect(() => {
+    if (!editingPinId) return;
+    const target = stickers.find((s) => s.id === editingPinId);
+    if (!target) return;
+    setPinDraftText(target.label);
+    const raf = window.requestAnimationFrame(() => {
+      const el = pinTextareaRef.current;
+      if (el) {
+        el.focus();
+        const len = el.value.length;
+        el.setSelectionRange(len, len);
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [editingPinId]);
   const dragRef = useRef<{
     origin: StickerItem;
     startX: number;
@@ -124,10 +163,160 @@ export function StickerLayer({
     <div className="pointer-events-none absolute inset-0 z-25">
       {stickers.map((raw) => {
         const item = draggingItem && draggingItem.id === raw.id ? draggingItem : raw;
-        const def = getStickerDefinition(item.presetId);
         const isSingleSelected = editable && selectedStickerId === item.id;
         const isMultiSelected = editable && selectedStickerIds.includes(item.id);
         const isSelected = isSingleSelected || isMultiSelected;
+
+        // 獨立渲染：氣泡註解（Pin Comment ① ② ③），零遮字且支援長評語展開與編輯
+        if (item.category === 'pin') {
+          const pinNo = pinNumberMap.get(item.id) ?? 1;
+          const isEditingPin = editable && editingPinId === item.id;
+          const isReadOpen = !editable && openReadPinId === item.id;
+          // 若氣泡靠右半邊，展開卡片自動向左靠齊以免超出紙張右邊界
+          const alignRight = item.x > 0.58;
+          // 唯讀端（學生）絕不顯示未輸入完成的空白氣泡
+          if (!editable && item.label.trim() === '') return null;
+
+          return (
+            <div
+              key={item.id}
+              data-sticker-id={item.id}
+              style={{
+                left: `${item.x * 100}%`,
+                top: `${item.y * 100}%`,
+              }}
+              className="pointer-events-auto absolute z-28 -translate-x-1/2 -translate-y-1/2"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                if (editable && allowDrag && !isEditingPin) {
+                  handlePointerDown(e, item);
+                }
+              }}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (editable) {
+                    onSelect(item.id);
+                    onStartEditPin?.(isEditingPin ? null : item.id);
+                  } else {
+                    setOpenReadPinId((curr) => (curr === item.id ? null : item.id));
+                  }
+                }}
+                title={
+                  editable
+                    ? `氣泡註解 #${pinNo}：點擊檢視／編輯評語`
+                    : `老師評語 #${pinNo}：點擊展開閱讀`
+                }
+                className={`no-touch-select flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[#D9381E] text-[11px] font-black text-white shadow-md transition hover:scale-110 ${
+                  isSelected || isEditingPin || isReadOpen
+                    ? 'scale-110 ring-2 ring-[#1E3A5F] ring-offset-1'
+                    : ''
+                }`}
+              >
+                {pinNo}
+              </button>
+
+              {/* 老師編輯氣泡評語彈卡 */}
+              {isEditingPin && (
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className={`absolute top-full z-40 mt-2 w-64 rounded-2xl border border-[#E7DFD1] bg-white p-3 shadow-2xl ${
+                    alignRight ? 'right-0' : 'left-0'
+                  }`}
+                >
+                  <div className="mb-1.5 flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#D9381E]">
+                      <MessageSquareText className="h-3.5 w-3.5" />
+                      氣泡註解 #{pinNo}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onStartEditPin?.(null);
+                        deleteOnce(item.id);
+                      }}
+                      title="刪除此氣泡註解"
+                      className="rounded-lg p-1 text-slate-400 transition hover:bg-rose-50 hover:text-[#D9381E]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <textarea
+                    ref={pinTextareaRef}
+                    rows={3}
+                    value={pinDraftText}
+                    onChange={(e) => setPinDraftText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                        e.preventDefault();
+                        onUpdatePinComment?.(item.id, pinDraftText);
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        onStartEditPin?.(null);
+                        if (item.label.trim() === '') deleteOnce(item.id);
+                      }
+                    }}
+                    placeholder="輸入詳細批改評語（按完成後同步至學生端，匯出 PDF 自動排入右側備註欄）…"
+                    className="w-full resize-y rounded-xl border border-[#E7DFD1] bg-[#FAF6EE]/60 p-2 text-xs leading-relaxed text-[#1C1917] outline-none focus:border-[#CE8461] focus:bg-white"
+                  />
+                  <div className="mt-2 flex items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onStartEditPin?.(null);
+                        if (item.label.trim() === '') deleteOnce(item.id);
+                      }}
+                      className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-50"
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onUpdatePinComment?.(item.id, pinDraftText)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#D9381E] px-2.5 py-1 text-[11px] font-bold text-white shadow-2xs hover:bg-[#B82D16]"
+                    >
+                      <Check className="h-3 w-3" />
+                      完成
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* 學生端唯讀展開評語卡 */}
+              {isReadOpen && (
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className={`absolute top-full z-40 mt-2 w-60 rounded-2xl border border-[#F5B5A9] bg-white p-3 shadow-xl ${
+                    alignRight ? 'right-0' : 'left-0'
+                  }`}
+                >
+                  <div className="mb-1 flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#D9381E]">
+                      <MessageSquareText className="h-3.5 w-3.5" />
+                      老師評語 #{pinNo}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setOpenReadPinId(null)}
+                      className="rounded-md p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                  <p className="whitespace-pre-wrap text-xs leading-relaxed font-medium text-[#1C1917]">
+                    {item.label}
+                  </p>
+                </div>
+              )}
+            </div>
+          );
+        }
+
+        const def = getStickerDefinition(item.presetId);
         const isTag = item.category === 'tag';
         const isComment = item.category === 'comment';
         const isScore = item.category === 'score';

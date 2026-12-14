@@ -359,12 +359,12 @@ export function encodeQrMatrix(text: string): QrMatrix {
       candidate[r][c] = getFmtBit(14 - i);
     }
 
-    // 寫入格式資訊 Copy 2（左下 + 右上）
+    // 寫入格式資訊 Copy 2（ISO/IEC 18004：左下由底向上為 bit 0..6；右上由左向右為 bit 7..14）
     for (let i = 0; i < 7; i++) {
-      candidate[size - 1 - i][8] = getFmtBit(14 - i);
+      candidate[size - 1 - i][8] = getFmtBit(i);
     }
     for (let i = 0; i < 8; i++) {
-      candidate[8][size - 8 + i] = getFmtBit(7 - i);
+      candidate[8][size - 8 + i] = getFmtBit(7 + i);
     }
 
     const pen = computePenalty(candidate);

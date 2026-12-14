@@ -288,6 +288,17 @@ export function MarkingSchemeCard({
                 全螢幕
               </button>
             )}
+            {onEditScheme && (
+              <button
+                type="button"
+                onClick={onEditScheme}
+                title="跳轉至備課頁框選模式編輯此題位置、滿分與評分準則"
+                className="inline-flex shrink-0 items-center justify-center gap-1 rounded-lg px-2 py-1 text-[#1E3A5F] transition hover:bg-[#E8EEF5]"
+              >
+                <Pencil className="h-3 w-3" />
+                編輯
+              </button>
+            )}
           </div>
         )}
 

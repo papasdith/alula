@@ -98,8 +98,36 @@ function drawStickersOnCanvas(
   width: number,
   height: number,
 ): void {
+  let pinCounter = 0;
   for (const st of stickers) {
     ctx.save();
+    if (st.category === 'pin') {
+      if (st.label.trim() === '') {
+        ctx.restore();
+        continue;
+      }
+      pinCounter += 1;
+      const cx = offsetX + st.x * width;
+      const cy = offsetY + st.y * height;
+      const r = Math.max(15, width * 0.0115);
+
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = '#D9381E';
+      ctx.fill();
+      ctx.lineWidth = Math.max(2.5, width * 0.0022);
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.stroke();
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `900 ${Math.round(r * 1.15)}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(pinCounter), cx, cy + 1);
+      ctx.restore();
+      continue;
+    }
+
     const def = getStickerDefinition(st.presetId);
     const scale = st.scale ?? 1;
     const basePx = Math.max(20, width * 0.022 * scale);
@@ -305,8 +333,13 @@ export async function exportGradedPdf(params: ExportGradedPdfParams): Promise<vo
     const paperW = Math.max(naturalW, targetWidth);
     const paperH = Math.round((naturalH / naturalW) * paperW);
 
+    const pagePins =
+      pd && options.includeStickers
+        ? pd.stickers.filter((s) => s.category === 'pin' && s.label.trim() !== '')
+        : [];
+    const showSidePanel = options.includeSidePanel || pagePins.length > 0;
     const headerH = options.includeHeaderSummary ? Math.round(paperW * 0.055) : 0;
-    const sideW = options.includeSidePanel ? Math.round(paperW * 0.28) : 0;
+    const sideW = showSidePanel ? Math.round(paperW * 0.28) : 0;
     const totalW = paperW + sideW;
     const totalH = paperH + headerH;
 
@@ -402,8 +435,8 @@ export async function exportGradedPdf(params: ExportGradedPdfParams): Promise<vo
       drawScoreZonesOnCanvas(ctx, pageZones, zoneScoreMap, 0, headerH, paperW, paperH);
     }
 
-    // 3. 右側評分與回饋邊欄（參考 Sayo 呈現，不遮原卷）
-    if (options.includeSidePanel && sideW > 0) {
+    // 3. 右側評分與氣泡評語邊欄（不遮原卷）
+    if (showSidePanel && sideW > 0) {
       ctx.save();
       ctx.fillStyle = '#FAF8F4';
       ctx.fillRect(paperW, headerH, sideW, paperH);
@@ -420,45 +453,103 @@ export async function exportGradedPdf(params: ExportGradedPdfParams): Promise<vo
       ctx.fillStyle = '#8C7A6B';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillText('本頁得分與回饋', paperW + sidePad, headerH + sidePad);
+      ctx.fillText(
+        options.includeSidePanel ? '本頁得分與評語' : '老師氣泡評語',
+        paperW + sidePad,
+        headerH + sidePad,
+      );
 
       let cursorY = headerH + sidePad + titleSize * 2;
-      for (const z of pageZones) {
-        const earned = zoneScoreMap.get(z.id) ?? null;
-        const tone = earned !== null ? getScoreToneColor(earned, z.maxScore) : '#94A3B8';
-        const cardY = Math.max(cursorY, headerH + z.y * paperH);
-        const cardH = Math.max(76, Math.round(titleSize * 3.4));
+      if (options.includeSidePanel) {
+        for (const z of pageZones) {
+          const earned = zoneScoreMap.get(z.id) ?? null;
+          const tone = earned !== null ? getScoreToneColor(earned, z.maxScore) : '#94A3B8';
+          const cardY = Math.max(cursorY, headerH + z.y * paperH);
+          const cardH = Math.max(76, Math.round(titleSize * 3.4));
+          const cardW = sideW - sidePad * 2;
+
+          // 虛線連接題框右緣與右側分數卡
+          ctx.save();
+          ctx.setLineDash([6, 6]);
+          ctx.strokeStyle = tone;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo((z.x + z.w) * paperW, headerH + z.y * paperH + 16);
+          ctx.lineTo(paperW + sidePad, cardY + 18);
+          ctx.stroke();
+          ctx.restore();
+
+          drawRoundedRect(ctx, paperW + sidePad, cardY, cardW, cardH, 10);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+          ctx.strokeStyle = '#E7DFD1';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // 左邊色條
+          ctx.fillStyle = tone;
+          ctx.fillRect(paperW + sidePad, cardY + 4, 6, cardH - 8);
+
+          ctx.fillStyle = '#1C1917';
+          ctx.font = `800 ${Math.round(titleSize * 1.05)}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
+          const scoreText =
+            earned !== null ? `${z.label}   ${earned} / ${z.maxScore} 分` : `${z.label}   未評分`;
+          ctx.fillText(scoreText, paperW + sidePad + 18, cardY + 18);
+
+          cursorY = cardY + cardH + 18;
+        }
+      }
+
+      // 氣泡註解（Pin Comment ① ② ③）完整文字自動換行排入右側備註欄
+      if (pagePins.length > 0) {
         const cardW = sideW - sidePad * 2;
+        const bodySize = Math.max(18, Math.round(paperW * 0.0135));
+        const lineH = Math.round(bodySize * 1.48);
 
-        // 虛線連接題框右緣與右側分數卡
-        ctx.save();
-        ctx.setLineDash([6, 6]);
-        ctx.strokeStyle = tone;
-        ctx.lineWidth = 1.8;
-        ctx.beginPath();
-        ctx.moveTo((z.x + z.w) * paperW, headerH + z.y * paperH + 16);
-        ctx.lineTo(paperW + sidePad, cardY + 18);
-        ctx.stroke();
-        ctx.restore();
+        for (let pIdx = 0; pIdx < pagePins.length; pIdx++) {
+          const pin = pagePins[pIdx];
+          ctx.font = `600 ${bodySize}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
+          const wrapped: string[] = [];
+          const maxTextW = cardW - 34;
+          for (const para of pin.label.split('\n')) {
+            let line = '';
+            for (const ch of para) {
+              const test = line + ch;
+              if (ctx.measureText(test).width > maxTextW && line) {
+                wrapped.push(line);
+                line = ch;
+              } else {
+                line = test;
+              }
+            }
+            if (line) wrapped.push(line);
+          }
+          const lines = wrapped.length > 0 ? wrapped : [pin.label];
+          const cardH = Math.max(66, 36 + lines.length * lineH + 14);
+          const cardY = cursorY;
 
-        drawRoundedRect(ctx, paperW + sidePad, cardY, cardW, cardH, 10);
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fill();
-        ctx.strokeStyle = '#E7DFD1';
-        ctx.lineWidth = 2;
-        ctx.stroke();
+          drawRoundedRect(ctx, paperW + sidePad, cardY, cardW, cardH, 10);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+          ctx.strokeStyle = '#F5B5A9';
+          ctx.lineWidth = 2;
+          ctx.stroke();
 
-        // 左邊色條
-        ctx.fillStyle = tone;
-        ctx.fillRect(paperW + sidePad, cardY + 4, 6, cardH - 8);
+          ctx.fillStyle = '#D9381E';
+          ctx.fillRect(paperW + sidePad, cardY + 4, 5, cardH - 8);
 
-        ctx.fillStyle = '#1C1917';
-        ctx.font = `800 ${Math.round(titleSize * 1.05)}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
-        const scoreText =
-          earned !== null ? `${z.label}   ${earned} / ${z.maxScore} 分` : `${z.label}   未評分`;
-        ctx.fillText(scoreText, paperW + sidePad + 18, cardY + 18);
+          ctx.font = `800 ${Math.round(bodySize * 0.95)}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
+          ctx.fillStyle = '#D9381E';
+          ctx.fillText(`評語 #${pIdx + 1}`, paperW + sidePad + 16, cardY + 12);
 
-        cursorY = cardY + cardH + 18;
+          ctx.font = `600 ${bodySize}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
+          ctx.fillStyle = '#1C1917';
+          lines.forEach((ln, li) => {
+            ctx.fillText(ln, paperW + sidePad + 16, cardY + 12 + lineH + li * lineH);
+          });
+
+          cursorY = cardY + cardH + 14;
+        }
       }
       ctx.restore();
     }
@@ -472,7 +563,7 @@ export async function exportGradedPdf(params: ExportGradedPdfParams): Promise<vo
     }
 
     const embedded = await pdfDoc.embedJpg(bytes);
-    const pdfWidth = options.includeSidePanel ? 740 : 595.28;
+    const pdfWidth = showSidePanel ? 740 : 595.28;
     const pdfHeight = (totalH / totalW) * pdfWidth;
     const pdfPage = pdfDoc.addPage([pdfWidth, pdfHeight]);
     pdfPage.drawImage(embedded, {

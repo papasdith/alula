@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildStudentJoinPath,
   buildStudentKey,
+  buildStudentPreviewPath,
   buildStudentWorkPath,
   buildTeacherLessonPath,
   parseAppRoute,
@@ -42,6 +43,16 @@ describe('studentRoute', () => {
     expect(path).toBe('/l/CHI-842/05%20%E9%99%B3%E5%A4%A7%E6%96%87');
     expect(parseAppRoute(path)).toEqual({
       kind: 'student-work',
+      workCode: 'CHI-842',
+      studentKey: '05 陳大文',
+    });
+  });
+
+  it('parses /v/:workCode/:studentKey read-only preview path', () => {
+    const path = buildStudentPreviewPath('CHI-842', '05 陳大文');
+    expect(path).toBe('/v/CHI-842/05%20%E9%99%B3%E5%A4%A7%E6%96%87');
+    expect(parseAppRoute(path)).toEqual({
+      kind: 'student-preview',
       workCode: 'CHI-842',
       studentKey: '05 陳大文',
     });

@@ -6,13 +6,15 @@
  * - /lesson/:lessonId/grading（批改頁，支援 F5 重整留原頁與瀏覽器上一頁）
  * - /l/:workCode（學生入座頁）
  * - /l/:workCode/:studentKey（學生個人專屬作答頁）
+ * - /v/:workCode/:studentKey（純預覽唯讀查簿連結，鎖死防誤改）
  */
 
 export type AppRouteMatch =
   | { kind: 'teacher-dashboard' }
   | { kind: 'teacher-lesson'; lessonId: string; view: 'prep' | 'grading' }
   | { kind: 'student-join'; workCode: string }
-  | { kind: 'student-work'; workCode: string; studentKey: string };
+  | { kind: 'student-work'; workCode: string; studentKey: string }
+  | { kind: 'student-preview'; workCode: string; studentKey: string };
 
 function safeDecode(segment: string): string {
   try {
@@ -39,6 +41,14 @@ export function parseAppRoute(pathname: string): AppRouteMatch {
     return { kind: 'student-join', workCode };
   }
 
+  if (parts[0] === 'v' && parts.length >= 3) {
+    const workCode = safeDecode(parts[1]).trim();
+    const studentKey = safeDecode(parts.slice(2).join('/')).trim();
+    if (workCode && studentKey) {
+      return { kind: 'student-preview', workCode, studentKey };
+    }
+  }
+
   if (parts[0] === 'lesson' && parts.length >= 2) {
     const lessonId = safeDecode(parts[1]).trim();
     if (lessonId) {
@@ -60,6 +70,10 @@ export function buildStudentJoinPath(workCode: string): string {
 
 export function buildStudentWorkPath(workCode: string, studentKey: string): string {
   return `/l/${encodeURIComponent(workCode.trim())}/${encodeURIComponent(studentKey.trim())}`;
+}
+
+export function buildStudentPreviewPath(workCode: string, studentKey: string): string {
+  return `/v/${encodeURIComponent(workCode.trim())}/${encodeURIComponent(studentKey.trim())}`;
 }
 
 /**

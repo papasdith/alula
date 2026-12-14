@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  buildStudentPreviewPath,
+  buildStudentWorkPath,
   calculateStudentLessonScore,
   clamp01,
   createCommand,
@@ -7,6 +9,7 @@ import {
   type CustomCommentSticker,
   type StickerItem,
   type Stroke,
+  type StudentDoc,
   type TextBox,
   type ZoneScoreResult,
 } from '@/core';
@@ -24,12 +27,16 @@ import {
 } from '@/core/storage';
 import { WorksheetBoard } from '@/canvas/WorksheetBoard';
 import { exportGradedPdf } from '@/canvas/exportStudentPdf';
+import { ClassViewWorkMatrix } from '@/components/ClassViewWorkMatrix';
 import { FloatingToolDock } from '@/components/FloatingToolDock';
 import { MarkingSchemeCard } from '@/components/MarkingSchemeCard';
 import { MarkingSchemeFullscreenModal } from '@/components/MarkingSchemeFullscreenModal';
 import { PageGridModal } from '@/components/PageGridModal';
 import { TeacherExportPdfModal } from '@/components/TeacherExportPdfModal';
-import { StudentSwitcherBar, WorksheetPaneOverlays } from '@/components/StudentSwitcherBar';
+import {
+  StudentSwitcherBar,
+  WorksheetPaneOverlays,
+} from '@/components/StudentSwitcherBar';
 import { useToolStore } from '@/store/useToolStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 import {
@@ -63,6 +70,9 @@ export function GradingPage() {
   const isPageGridOpen = useWorkspaceStore((s) => s.isPageGridOpen);
 
   const [anonymousMode, setAnonymousMode] = useState(false);
+  const gradingViewMode = useWorkspaceStore((s) => s.gradingViewMode);
+  const setGradingViewMode = useWorkspaceStore((s) => s.setGradingViewMode);
+  const [batchZoneId, setBatchZoneId] = useState<string | null>(null);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [airplaySchemeZoneId, setAirplaySchemeZoneId] = useState<string | null>(null);
   const [schemeDockSide, setSchemeDockSide] = useState<'right' | 'left'>('right');
@@ -185,13 +195,15 @@ export function GradingPage() {
   const scopeKey = `${lesson?.id ?? 'none'}:${activeStudent?.id ?? 'none'}:${activePage?.id ?? 'none'}:grading`;
   useCanvasKeyboardShortcuts(scopeKey);
 
-  // 電腦鍵盤快捷鍵（依批改模式自動切換）：
-  // - PageUp / PageDown → 切換上一位／下一位學生
-  // - ← / → → 逐個學生／逐題模式（有框題）：切上一題／下一題（自動跳頁對準答題框）；逐頁模式（或無框題）：切上一頁／下一頁
+  // 電腦鍵盤快捷鍵（依批改模式自動切換 — 左右鍵永遠係該模式最高頻動作）：
+  // - 單人批改（single）：←/→ 切題目（無框切頁）；PageUp/PageDown 換學生
+  // - 全班逐題（by_question）：←/→ 換學生（鎖定同一題穿梭全班）；PageUp/PageDown 換題目
+  // - 全班逐頁（by_page）：←/→ 換頁；PageUp/PageDown 換學生（鎖定同一頁）
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing) return;
       if (airplaySchemeZoneId || isExportModalOpen || isPageGridOpen) return;
+      if (gradingViewMode === 'matrix') return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
@@ -199,15 +211,22 @@ export function GradingPage() {
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-      const isStudentKey = e.key === 'PageUp' || e.key === 'PageDown';
+      const isPageUpDown = e.key === 'PageUp' || e.key === 'PageDown';
       const isArrowKey = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
-      if (!isStudentKey && !isArrowKey) return;
+      if (!isPageUpDown && !isArrowKey) return;
 
       const doStepStudent = (delta: -1 | 1) => {
         if (students.length <= 1 || !activeStudent) return false;
         const idx = students.findIndex((s) => s.id === activeStudent.id);
         const nextIdx = (idx + delta + students.length) % students.length;
         store.setActiveStudentId(students[nextIdx].id);
+        if (gradingViewMode === 'by_question') {
+          const lockedZoneId =
+            viewingSchemeZoneId ?? batchZoneId ?? focusZoneState?.zoneId ?? orderedZones[0]?.id;
+          if (lockedZoneId) {
+            setFocusZoneState({ zoneId: lockedZoneId, nonce: Date.now() });
+          }
+        }
         return true;
       };
 
@@ -215,6 +234,7 @@ export function GradingPage() {
         if (docPages.length <= 1) return false;
         const nextIdx = Math.max(0, Math.min(docPages.length - 1, activePageIndex + delta));
         if (nextIdx === activePageIndex) return false;
+        setFocusZoneState(null);
         store.setActivePageId(docPages[nextIdx].id);
         return true;
       };
@@ -222,7 +242,11 @@ export function GradingPage() {
       const doStepQuestion = (delta: -1 | 1) => {
         if (orderedZones.length <= 1) return false;
         const currentId =
-          viewingSchemeZoneId ?? focusZoneState?.zoneId ?? pageZones[0]?.id ?? orderedZones[0].id;
+          viewingSchemeZoneId ??
+          batchZoneId ??
+          focusZoneState?.zoneId ??
+          pageZones[0]?.id ??
+          orderedZones[0].id;
         const idx = orderedZones.findIndex((z) => z.id === currentId);
         const nextIdx = idx < 0 ? 0 : (idx + delta + orderedZones.length) % orderedZones.length;
         const nextZone = orderedZones[nextIdx];
@@ -233,7 +257,7 @@ export function GradingPage() {
           }
           store.setActivePageId(nextZone.pageId);
         }
-        // 若評分準則卡原本已開，順帶同步切換至該題；若原本收起則保持畫面乾淨只對準答題框
+        setBatchZoneId(nextZone.id);
         if (viewingSchemeZoneId !== null) {
           store.setViewingSchemeZoneId(nextZone.id);
         }
@@ -241,17 +265,37 @@ export function GradingPage() {
         return true;
       };
 
-      if (isStudentKey) {
-        e.preventDefault();
-        doStepStudent(e.key === 'PageDown' ? 1 : -1);
+      e.preventDefault();
+      const delta: -1 | 1 = isArrowKey
+        ? e.key === 'ArrowRight'
+          ? 1
+          : -1
+        : e.key === 'PageDown'
+          ? 1
+          : -1;
+
+      if (gradingViewMode === 'by_question') {
+        if (isArrowKey) {
+          doStepStudent(delta);
+        } else {
+          doStepQuestion(delta);
+        }
         return;
       }
 
-      const delta: -1 | 1 = e.key === 'ArrowRight' ? 1 : -1;
-      e.preventDefault();
+      if (gradingViewMode === 'by_page') {
+        if (isArrowKey) {
+          doStepPage(delta);
+        } else {
+          doStepStudent(delta);
+        }
+        return;
+      }
 
-      // 逐個學生／逐題模式：有框題時 ←/→ 切題目；無框題（或未來切換至逐頁模式）則切頁
-      if (orderedZones.length > 1) {
+      // 單人批改（single）：左右切題（無框切頁），PageUp/PageDown 換學生
+      if (isPageUpDown) {
+        doStepStudent(delta);
+      } else if (orderedZones.length > 1) {
         doStepQuestion(delta);
       } else if (docPages.length > 1) {
         doStepPage(delta);
@@ -260,6 +304,8 @@ export function GradingPage() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [
+    gradingViewMode,
+    batchZoneId,
     airplaySchemeZoneId,
     isExportModalOpen,
     isPageGridOpen,
@@ -864,12 +910,17 @@ export function GradingPage() {
     store.showToast('已清空本頁所有批改（可按復原還原）', 'info');
   };
 
-  const handleZoneScoreChange = async (zoneId: string, targetScore: number | null) => {
-    clearManualTotalIfNeeded();
+  const handleZoneScoreChangeForStudent = async (
+    stuId: string,
+    zoneId: string,
+    targetScore: number | null,
+  ) => {
+    if (stuId === activeStudent.id) {
+      clearManualTotalIfNeeded();
+    }
     // 永遠只儲存非負數分數（>= 0），避免先貼貼紙再清頁引發負分異常
     const numericScore =
       targetScore === null ? null : Math.max(0, Math.round(targetScore * 100) / 100);
-    const stuId = activeStudent.id;
     const optimisticRecord = {
       id: `score_${stuId}_${zoneId}`,
       studentDocId: stuId,
@@ -916,6 +967,103 @@ export function GradingPage() {
     });
   };
 
+  const handleZoneScoreChange = async (zoneId: string, targetScore: number | null) => {
+    await handleZoneScoreChangeForStudent(activeStudent.id, zoneId, targetScore);
+  };
+
+  const handleClearHandForStudent = (stuId: string) => {
+    const target = students.find((s) => s.id === stuId);
+    useWorkspaceStore.setState((s) => ({
+      students: s.students.map((stu) =>
+        stu.id === stuId ? { ...stu, needHelp: false } : stu,
+      ),
+    }));
+    broadcastLessonEvent(lesson.id, {
+      type: 'student_doc',
+      senderId: getSyncClientId(),
+      sentAt: Date.now(),
+      studentDocId: stuId,
+      patch: { needHelp: false },
+    });
+    void enqueueLatestWrite(`student-doc:${stuId}`, async () => {
+      await studentRepo.toggleStudentNeedHelp(stuId, false);
+    });
+    if (target) {
+      store.showToast(
+        `已消除 ${anonymousMode ? '匿名學生' : target.displayName} 的舉手狀態`,
+        'success',
+      );
+    }
+  };
+
+  const handleJumpToStudentPage = (
+    studentId: string,
+    pageId: string,
+    zoneId?: string | null,
+  ) => {
+    store.setActiveStudentId(studentId);
+    const targetPage = pages.find((p) => p.id === pageId);
+    if (targetPage && targetPage.documentId !== activeDoc?.id) {
+      store.setActiveDocId(targetPage.documentId);
+    }
+    store.setActivePageId(pageId);
+    if (zoneId) {
+      setFocusZoneState({ zoneId, nonce: Date.now() });
+    }
+    setGradingViewMode('single');
+  };
+
+  const copyUrlToClipboard = async (url: string): Promise<boolean> => {
+    try {
+      if (navigator.clipboard?.writeText && window.isSecureContext) {
+        await navigator.clipboard.writeText(url);
+        return true;
+      }
+    } catch {
+      // 退回至 textarea 複製（支援區域網路 HTTP iPad 測試）
+    }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleCopyStudentWorkLink = (stu: StudentDoc) => {
+    const path = buildStudentWorkPath(lesson.workCode, stu.studentKey);
+    const url = `${window.location.origin}${path}`;
+    void copyUrlToClipboard(url).then((ok) => {
+      store.showToast(
+        ok
+          ? `已複製 ${anonymousMode ? '匿名學生' : stu.displayName} 的學生個人作答連結（/l/…）`
+          : `學生作答連結：${url}`,
+        ok ? 'success' : 'info',
+      );
+    });
+  };
+
+  const handleCopyStudentPreviewLink = (stu: StudentDoc) => {
+    const path = buildStudentPreviewPath(lesson.workCode, stu.studentKey);
+    const url = `${window.location.origin}${path}`;
+    void copyUrlToClipboard(url).then((ok) => {
+      store.showToast(
+        ok
+          ? `已複製 ${anonymousMode ? '匿名學生' : stu.displayName} 的純預覽唯讀查簿連結（/v/…）`
+          : `唯讀連結：${url}`,
+        ok ? 'success' : 'info',
+      );
+    });
+  };
+
   const handleManualTotalScoreChange = (score: number | null) => {
     const stuId = activeStudent.id;
     useWorkspaceStore.setState((s) => ({
@@ -952,7 +1100,10 @@ export function GradingPage() {
     void enqueueLatestWrite(`student-doc:${stuId}`, async () => {
       await studentRepo.toggleStudentNeedHelp(stuId, false);
     });
-    store.showToast(`已消除 ${activeStudent.displayName} 的舉手狀態`, 'success');
+    store.showToast(
+      `已消除 ${anonymousMode ? '匿名學生' : activeStudent.displayName} 的舉手狀態`,
+      'success',
+    );
   };
 
   const customComments = lesson.customComments ?? [];
@@ -1140,11 +1291,19 @@ export function GradingPage() {
     const idx = students.findIndex((s) => s.id === activeStudent.id);
     const nextIdx = (idx + delta + students.length) % students.length;
     store.setActiveStudentId(students[nextIdx].id);
+    if (gradingViewMode === 'by_question') {
+      const lockedZoneId =
+        viewingSchemeZoneId ?? batchZoneId ?? focusZoneState?.zoneId ?? orderedZones[0]?.id;
+      if (lockedZoneId) {
+        setFocusZoneState({ zoneId: lockedZoneId, nonce: Date.now() });
+      }
+    }
   };
 
   const stepPage = (delta: -1 | 1) => {
     if (docPages.length === 0) return;
     const nextIdx = Math.max(0, Math.min(docPages.length - 1, activePageIndex + delta));
+    setFocusZoneState(null);
     store.setActivePageId(docPages[nextIdx].id);
   };
 
@@ -1290,7 +1449,7 @@ export function GradingPage() {
       allZones={orderedZones}
       onSelectZone={(id) => handleSelectZoneForScheme(id, false, true)}
       gradingMode
-      gradingScope="single"
+      gradingScope={gradingViewMode === 'by_question' ? 'batch' : 'single'}
       layoutMode={schemeLayoutMode}
       splitWidthPx={splitWidthPx}
       onToggleLayoutMode={() =>
@@ -1321,6 +1480,19 @@ export function GradingPage() {
         // 保留 viewingSchemeZoneId 與 schemeLayoutMode（左右欄／浮動），退出全螢幕後自動還原原狀
         setAirplaySchemeZoneId(viewingSchemeZone.id);
       }}
+      onEditScheme={() => {
+        const targetZone = viewingSchemeZone;
+        const targetPage = pages.find((p) => p.id === targetZone.pageId);
+        if (targetPage && targetPage.documentId !== activeDoc?.id) {
+          store.setActiveDocId(targetPage.documentId);
+        }
+        if (targetZone.pageId !== activePage?.id) {
+          store.setActivePageId(targetZone.pageId);
+        }
+        store.setSelectedZoneId(targetZone.id);
+        store.setViewingSchemeZoneId(null);
+        store.setView('prep');
+      }}
       onClose={() => {
         setSchemeMinimized(false);
         setSchemeLayoutMode('floating');
@@ -1336,6 +1508,33 @@ export function GradingPage() {
       }`}
     >
       <StudentSwitcherBar
+        gradingViewMode={gradingViewMode}
+        onChangeGradingViewMode={(nextMode) => {
+          setGradingViewMode(nextMode);
+          if (nextMode === 'by_page') {
+            setFocusZoneState(null);
+          } else if (nextMode === 'by_question') {
+            const targetZoneId =
+              viewingSchemeZoneId ??
+              batchZoneId ??
+              focusZoneState?.zoneId ??
+              pageZones[0]?.id ??
+              orderedZones[0]?.id ??
+              null;
+            if (targetZoneId) {
+              setBatchZoneId(targetZoneId);
+              const tz = zones.find((z) => z.id === targetZoneId);
+              if (tz && tz.pageId !== activePage?.id) {
+                const tp = pages.find((p) => p.id === tz.pageId);
+                if (tp && tp.documentId !== activeDoc?.id) store.setActiveDocId(tp.documentId);
+                store.setActivePageId(tz.pageId);
+              }
+              setFocusZoneState({ zoneId: targetZoneId, nonce: Date.now() });
+            } else {
+              store.showToast('此功課尚未框選答題區，可先到備課頁框題再使用全班逐題批改。', 'info');
+            }
+          }
+        }}
         students={students}
         activeStudent={activeStudent}
         earnedScore={studentScoreSummary?.totalScore ?? null}
@@ -1348,14 +1547,6 @@ export function GradingPage() {
         isFullscreen={isFullscreen}
         isSplitMarkingOpen={isSplitDocked}
         onToggleSplitMarking={handleToggleSplitMarking}
-        onSelectBatchMode={(mode) => {
-          store.showToast(
-            mode === 'by_page'
-              ? '「全班逐頁」總覽將於下一階段 Phase 4 正式啟用，入口已為你預留！'
-              : '「全班逐題」速改將於下一階段 Phase 4 正式啟用，入口已為你預留！',
-            'info',
-          );
-        }}
         onBack={store.backToDashboard}
         onSwitchToPrep={() => store.setView('prep')}
         onSelectStudent={store.setActiveStudentId}
@@ -1369,6 +1560,48 @@ export function GradingPage() {
         onToggleFullscreen={() => void toggleFullscreen()}
       />
 
+      {gradingViewMode === 'matrix' ? (
+        <ClassViewWorkMatrix
+          initialSubView="matrix"
+          documents={documents}
+          pages={pages}
+          zones={zones}
+          orderedZones={orderedZones}
+          students={students}
+          studentPageData={studentPageData}
+          scoreRecords={scoreRecords}
+          activePageId={activePage?.id ?? null}
+          activeZoneId={batchZoneId ?? orderedZones[0]?.id ?? null}
+          anonymousMode={anonymousMode}
+          onSelectPageId={(pid) => {
+            const p = pages.find((item) => item.id === pid);
+            if (p && p.documentId !== activeDoc?.id) store.setActiveDocId(p.documentId);
+            store.setActivePageId(pid);
+          }}
+          onSelectZoneId={(zid) => setBatchZoneId(zid)}
+          onJumpToStudentPage={handleJumpToStudentPage}
+          onZoneScoreChangeForStudent={(stuId, zid, score) =>
+            void handleZoneScoreChangeForStudent(stuId, zid, score)
+          }
+          onClearHandForStudent={handleClearHandForStudent}
+          onExportStudentPdf={(stuId) => {
+            store.setActiveStudentId(stuId);
+            setIsExportModalOpen(true);
+          }}
+          onCopyStudentWorkLink={handleCopyStudentWorkLink}
+          onCopyStudentPreviewLink={handleCopyStudentPreviewLink}
+        />
+      ) : (
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        {(gradingViewMode === 'by_question' || gradingViewMode === 'by_page') && !isFullscreen && (
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E7DFD1] bg-[#FEF6E7]/85 px-4 py-1 text-[11px] font-bold text-[#9A5B13]">
+            <span>
+              {gradingViewMode === 'by_question'
+                ? `🎯 全班逐題批改中：鎖定 ${activeQuestionZone?.label ?? '題目'} · 鍵盤 ← / → 切換全班學生 · PageUp / PageDown 切換上／下一題`
+                : `📄 全班逐頁批改中：鎖定第 ${activePageIndex + 1} 頁 · 鍵盤 ← / → 切換上／下一頁 · PageUp / PageDown 切換全班學生`}
+            </span>
+          </div>
+        )}
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {isSplitDocked && schemeDockSide === 'left' && (
           <>
@@ -1390,9 +1623,9 @@ export function GradingPage() {
             onSelectDoc={store.setActiveDocId}
             activePageIndex={activePageIndex}
             pageCount={docPages.length}
-            activeQuestionLabel={activeQuestionZone?.label ?? null}
+            activeQuestionLabel={gradingViewMode === 'by_page' ? null : (activeQuestionZone?.label ?? null)}
             activeQuestionIndex={activeQuestionIndex}
-            questionCount={orderedZones.length}
+            questionCount={gradingViewMode === 'by_page' ? 0 : orderedZones.length}
             allQuestions={orderedZones.map((z) => ({
               id: z.id,
               label: z.label,
@@ -1415,9 +1648,14 @@ export function GradingPage() {
             }}
             onSelectPageIndex={(idx) => {
               const target = docPages[idx];
-              if (target) store.setActivePageId(target.id);
+              if (target) {
+                setFocusZoneState(null);
+                store.setActivePageId(target.id);
+              }
             }}
-            onStepQuestion={(delta) => stepQuestion(delta, false)}
+            onStepQuestion={
+              gradingViewMode === 'by_page' ? undefined : (delta) => stepQuestion(delta, false)
+            }
             isFullscreen={isFullscreen}
             onSelectStudent={store.setActiveStudentId}
             onStepStudent={stepStudent}
@@ -1529,8 +1767,10 @@ export function GradingPage() {
           </>
         )}
       </div>
+      </div>
+      )}
 
-      {!isSplitDocked && schemePanelNode}
+      {gradingViewMode !== 'matrix' && !isSplitDocked && schemePanelNode}
 
       {airplaySchemeZoneId && (
         <MarkingSchemeFullscreenModal

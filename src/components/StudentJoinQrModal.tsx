@@ -61,7 +61,7 @@ export function StudentJoinQrModal({
     if (!ctx) return;
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#1E3A5F';
+    ctx.fillStyle = '#000000';
     for (let r = 0; r < qr.size; r++) {
       for (let c = 0; c < qr.size; c++) {
         if (qr.modules[r][c]) {
@@ -122,7 +122,7 @@ export function StudentJoinQrModal({
                         y={r + quietZone}
                         width={1.02}
                         height={1.02}
-                        fill="#1E3A5F"
+                        fill="#000000"
                       />
                     ) : null,
                   ),

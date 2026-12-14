@@ -15,7 +15,11 @@ import {
 } from 'lucide-react';
 import { formatScoreBadge, type LessonDocument, type StudentDoc } from '@/core';
 
+export type GradingViewMode = 'matrix' | 'single' | 'by_page' | 'by_question';
+
 export interface StudentSwitcherBarProps {
+  gradingViewMode?: GradingViewMode;
+  onChangeGradingViewMode?: (mode: GradingViewMode) => void;
   students: StudentDoc[];
   activeStudent: StudentDoc | null;
   earnedScore: number | null;
@@ -36,8 +40,6 @@ export interface StudentSwitcherBarProps {
   isFullscreen: boolean;
   isSplitMarkingOpen?: boolean;
   onToggleSplitMarking?: () => void;
-  /** 預留 Phase 4「By Page / By Question」全班批改切換入口 */
-  onSelectBatchMode?: (mode: 'by_page' | 'by_question') => void;
   onBack: () => void;
   onSwitchToPrep: () => void;
   onSelectStudent: (studentId: string) => void;
@@ -55,6 +57,8 @@ export interface StudentSwitcherBarProps {
  * 批改頁頂部學生列 ＋ 左右顯示學生姓名浮動換人掣（還原雛形極佳操作手感＋真全螢幕）
  */
 export function StudentSwitcherBar({
+  gradingViewMode = 'single',
+  onChangeGradingViewMode,
   students,
   activeStudent,
   earnedScore,
@@ -67,7 +71,6 @@ export function StudentSwitcherBar({
   isFullscreen,
   isSplitMarkingOpen = false,
   onToggleSplitMarking,
-  onSelectBatchMode,
   onBack,
   onSwitchToPrep,
   onSelectStudent,
@@ -99,64 +102,63 @@ export function StudentSwitcherBar({
               總表
             </button>
 
-            {anonymousMode ? (
-              <span className="rounded-xl bg-[#1E3A5F] px-3 py-1.5 text-xs font-bold text-white">
-                🎭 匿名展示學生
-              </span>
-            ) : (
-              <select
-                aria-label="選擇學生"
-                value={activeStudent?.id ?? ''}
-                onChange={(e) => onSelectStudent(e.target.value)}
-                className="rounded-xl bg-[#1E3A5F] px-3 py-1.5 text-xs font-bold text-white outline-none sm:text-sm"
-              >
-                {students.map((stu) => (
-                  <option key={stu.id} value={stu.id} className="bg-white text-[#1C2430]">
-                    {stu.studentNo ? `${stu.studentNo} ` : ''}
-                    {stu.displayName}
-                    {stu.needHelp ? ' ✋求助中' : ''}
-                  </option>
-                ))}
-              </select>
-            )}
+            {gradingViewMode !== 'matrix' && (
+              <>
+                <select
+                  aria-label={anonymousMode ? '匿名選擇學生' : '選擇學生'}
+                  value={activeStudent?.id ?? ''}
+                  onChange={(e) => onSelectStudent(e.target.value)}
+                  className="rounded-xl bg-[#1E3A5F] px-3 py-1.5 text-xs font-bold text-white outline-none sm:text-sm"
+                >
+                  {students.map((stu, idx) => (
+                    <option key={stu.id} value={stu.id} className="bg-white text-[#1C2430]">
+                      {anonymousMode
+                        ? `匿名學生 #${idx + 1}`
+                        : `${stu.studentNo ? `${stu.studentNo} ` : ''}${stu.displayName}${stu.needHelp ? ' ✋求助中' : ''}`}
+                    </option>
+                  ))}
+                </select>
 
-            {activeStudent?.needHelp && !anonymousMode && (
-              <button
-                type="button"
-                onClick={onClearHand}
-                title="點擊標記已協助，消除求助提示"
-                className="inline-flex items-center gap-1 rounded-lg bg-[#FEF6E7] px-2 py-1 text-[11px] font-bold text-[#9A5B13] ring-1 ring-[#F3D299] hover:bg-[#FCECC8]"
-              >
-                <Hand className="h-3 w-3" />
-                消除求助
-              </button>
-            )}
+                {activeStudent?.needHelp && !anonymousMode && (
+                  <button
+                    type="button"
+                    onClick={onClearHand}
+                    title="點擊標記已協助，消除求助提示"
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#FEF6E7] px-2 py-1 text-[11px] font-bold text-[#9A5B13] ring-1 ring-[#F3D299] hover:bg-[#FCECC8]"
+                  >
+                    <Hand className="h-3 w-3" />
+                    消除求助
+                  </button>
+                )}
 
-            {/* 直接輸入數字總分（與書籤完全分離） */}
-            <div className="flex items-center gap-1 rounded-xl border border-[#95D5B2] bg-[#E8F5EE] px-2 py-1">
-              <span className="text-[11px] font-bold text-[#2D6A4F]">分數</span>
-              <input
-                type="number"
-                min={0}
-                max={200}
-                step={0.5}
-                value={earnedScore ?? ''}
-                placeholder="--"
-                onChange={(e) => {
-                  const raw = e.target.value.trim();
-                  if (raw === '') onManualTotalScoreChange(null);
-                  else {
-                    const n = Number(raw);
-                    if (Number.isFinite(n) && n >= 0) onManualTotalScoreChange(n);
-                  }
-                }}
-                className="w-12 rounded-md border border-[#95D5B2] bg-white py-0.5 text-center text-xs font-extrabold text-[#2D6A4F] outline-none"
-              />
-              {maxScore > 0 && <span className="text-[11px] font-bold text-[#2D6A4F]">/ {maxScore}</span>}
-            </div>
+                {/* 直接輸入數字總分（與書籤完全分離） */}
+                <div className="flex items-center gap-1 rounded-xl border border-[#95D5B2] bg-[#E8F5EE] px-2 py-1">
+                  <span className="text-[11px] font-bold text-[#2D6A4F]">分數</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={200}
+                    step={0.5}
+                    value={earnedScore ?? ''}
+                    placeholder="--"
+                    onChange={(e) => {
+                      const raw = e.target.value.trim();
+                      if (raw === '') onManualTotalScoreChange(null);
+                      else {
+                        const n = Number(raw);
+                        if (Number.isFinite(n) && n >= 0) onManualTotalScoreChange(n);
+                      }
+                    }}
+                    className="w-12 rounded-md border border-[#95D5B2] bg-white py-0.5 text-center text-xs font-extrabold text-[#2D6A4F] outline-none"
+                  />
+                  {maxScore > 0 && <span className="text-[11px] font-bold text-[#2D6A4F]">/ {maxScore}</span>}
+                </div>
+              </>
+            )}
           </div>
 
-          {/* 中：文件切換 + 精簡換頁 + 總覽 */}
+          {/* 中：文件切換 + 精簡換頁 + 總覽（非全班總覽矩陣時顯示） */}
+          {gradingViewMode !== 'matrix' && (
           <div className="flex flex-wrap items-center gap-1.5">
             {documents.map((doc) => {
               const active = doc.id === activeDocId;
@@ -207,34 +209,40 @@ export function StudentSwitcherBar({
               </div>
             )}
           </div>
+          )}
 
-          {/* 右：批改模式（單人／By Page／By Question）+ 左右欄 + 匿名 + 備課 + 全螢幕 */}
+          {/* 右：批改模式（全班總覽／單人批改／全班逐頁／全班逐題）+ 左右欄 + 匿名 + 備課 + 全螢幕 */}
           <div className="flex flex-wrap items-center gap-1.5">
-            {onSelectBatchMode && (
-              <div className="flex items-center rounded-xl border border-slate-200 bg-[#F2F2F7] p-0.5 text-[11px] font-bold">
-                <span className="rounded-lg bg-white px-2 py-1 text-[#1E3A5F] shadow-2xs">
-                  單人批改
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onSelectBatchMode('by_page')}
-                  title="全班逐頁總覽（Phase 4 啟用）"
-                  className="rounded-lg px-2 py-1 text-slate-500 transition hover:bg-white/70 hover:text-[#1E3A5F]"
-                >
-                  全班逐頁
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSelectBatchMode('by_question')}
-                  title="全班逐題速改（Phase 4 啟用）"
-                  className="rounded-lg px-2 py-1 text-slate-500 transition hover:bg-white/70 hover:text-[#1E3A5F]"
-                >
-                  全班逐題
-                </button>
+            {onChangeGradingViewMode && (
+              <div className="flex items-center rounded-xl border border-[#E7DFD1] bg-[#F2EBE0] p-0.5 text-[11px] font-bold">
+                {(
+                  [
+                    { id: 'matrix', label: '全班總覽' },
+                    { id: 'single', label: '單人批改' },
+                    { id: 'by_page', label: '全班逐頁' },
+                    { id: 'by_question', label: '全班逐題' },
+                  ] as const
+                ).map((item) => {
+                  const active = gradingViewMode === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onChangeGradingViewMode(item.id)}
+                      className={`rounded-lg px-2 py-1 transition ${
+                        active
+                          ? 'bg-white text-[#1C1917] shadow-2xs'
+                          : 'text-[#6E6259] hover:bg-white/60 hover:text-[#1C1917]'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
-            {onToggleSplitMarking && (
+            {gradingViewMode !== 'matrix' && onToggleSplitMarking && (
               <button
                 type="button"
                 onClick={onToggleSplitMarking}
@@ -267,14 +275,15 @@ export function StudentSwitcherBar({
             <button
               type="button"
               onClick={onToggleAnonymous}
+              title="一鍵隱藏全班學生姓名與學號（適合 AirPlay 課堂即時投屏講解）"
               className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold transition ${
                 anonymousMode
-                  ? 'border-[#1E3A5F] bg-[#1E3A5F] text-white'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  ? 'border-[#D9381E] bg-[#D9381E] text-white shadow-xs'
+                  : 'border-[#E7DFD1] bg-white text-[#44403C] hover:bg-[#F1E8D8]'
               }`}
             >
               <EyeOff className="h-3.5 w-3.5" />
-              <span className="hidden lg:inline">{anonymousMode ? '退出匿名' : '匿名'}</span>
+              <span>{anonymousMode ? '匿名中' : '匿名'}</span>
             </button>
 
             <button

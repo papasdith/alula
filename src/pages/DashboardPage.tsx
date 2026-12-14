@@ -1,12 +1,50 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Cloud, LayoutGrid, List, LogOut, Plus, Search } from 'lucide-react';
+import {
+  BookOpen,
+  Cloud,
+  Copy,
+  Eye,
+  FileSpreadsheet,
+  FolderOpen,
+  Hand,
+  LayoutGrid,
+  List,
+  LogOut,
+  Pencil,
+  Plus,
+  QrCode,
+  Search,
+  TableProperties,
+  Trash2,
+} from 'lucide-react';
 import type { LessonSummary } from '@/core';
-import { getSupabaseClient, isSupabaseConfigured, lessonRepo } from '@/core/storage';
+import {
+  exportCrossLessonGradebookExcel,
+  exportLessonExcelReport,
+} from '@/core/exportExcel';
+import {
+  getSupabaseClient,
+  isSupabaseConfigured,
+  lessonRepo,
+  type LessonWorkspaceBundle,
+} from '@/core/storage';
+import { CourseworkGradebookView } from '@/components/CourseworkGradebookView';
 import { LessonCard } from '@/components/LessonCard';
 import { LessonFormModal } from '@/components/LessonFormModal';
-import { LessonListRow } from '@/components/LessonListRow';
 import { StudentJoinQrModal } from '@/components/StudentJoinQrModal';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+
+type DashboardTab = 'assignments' | 'gradebook';
+
+function formatShortDate(iso: string): string {
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  } catch {
+    return '';
+  }
+}
 
 export function DashboardPage() {
   const summaries = useWorkspaceStore((s) => s.lessonSummaries);
@@ -16,12 +54,19 @@ export function DashboardPage() {
   const openWorkspaceBundle = useWorkspaceStore((s) => s.openWorkspaceBundle);
   const showToast = useWorkspaceStore((s) => s.showToast);
 
+  const [activeTab, setActiveTab] = useState<DashboardTab>('assignments');
   const [search, setSearch] = useState('');
-  const [layoutMode, setLayoutMode] = useState<'grid' | 'list'>('grid');
+  const [layoutMode, setLayoutMode] = useState<'table' | 'grid'>('table');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingSummary, setEditingSummary] = useState<LessonSummary | null>(null);
   const [qrSummary, setQrSummary] = useState<LessonSummary | null>(null);
   const [teacherEmail, setTeacherEmail] = useState<string | null>(null);
+
+  const [gradebookBundles, setGradebookBundles] = useState<LessonWorkspaceBundle[]>([]);
+  const [gradebookLoading, setGradebookLoading] = useState(false);
+  const [selectedLessonIds, setSelectedLessonIds] = useState<string[]>([]);
+  const [batchBusy, setBatchBusy] = useState(false);
+
   const cloudEnabled = isSupabaseConfigured();
 
   useEffect(() => {
@@ -54,14 +99,39 @@ export function DashboardPage() {
     void refreshSummaries();
   }, [refreshSummaries]);
 
-  // 切換回分頁時自動重新整理學生人數與舉手數
   useEffect(() => {
     const onFocus = () => void refreshSummaries();
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
   }, [refreshSummaries]);
 
-  const openLesson = async (lessonId: string, target: 'prep' | 'grading') => {
+  const loadAllGradebookBundles = useCallback(async () => {
+    if (summaries.length === 0) {
+      setGradebookBundles([]);
+      return;
+    }
+    setGradebookLoading(true);
+    try {
+      const results = await Promise.all(
+        summaries.map((s) => lessonRepo.getLessonWorkspace(s.lesson.id)),
+      );
+      setGradebookBundles(results.filter((b): b is LessonWorkspaceBundle => b !== null));
+    } finally {
+      setGradebookLoading(false);
+    }
+  }, [summaries]);
+
+  useEffect(() => {
+    if (activeTab === 'gradebook') {
+      void loadAllGradebookBundles();
+    }
+  }, [activeTab, loadAllGradebookBundles]);
+
+  const openLesson = async (
+    lessonId: string,
+    target: 'prep' | 'grading',
+    initialGradingMode?: 'matrix' | 'single',
+  ) => {
     setLoading(true);
     try {
       const bundle = await lessonRepo.getLessonWorkspace(lessonId);
@@ -69,9 +139,85 @@ export function DashboardPage() {
         showToast('找不到該功課，請重新整理。', 'error');
         return;
       }
-      openWorkspaceBundle(bundle, target);
+      openWorkspaceBundle(bundle, target, {
+        ...(initialGradingMode ? { gradingViewMode: initialGradingMode } : {}),
+      });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const toggleSelectLesson = (lessonId: string) => {
+    setSelectedLessonIds((prev) =>
+      prev.includes(lessonId) ? prev.filter((id) => id !== lessonId) : [...prev, lessonId],
+    );
+  };
+
+  const handleBatchDeleteSelected = async () => {
+    if (selectedLessonIds.length === 0 || batchBusy) return;
+    const ok = window.confirm(
+      `確定要一次刪除已勾選的 ${selectedLessonIds.length} 份功課嗎？此操作無法還原。`,
+    );
+    if (!ok) return;
+    setBatchBusy(true);
+    try {
+      for (const id of selectedLessonIds) {
+        await lessonRepo.deleteLesson(id);
+      }
+      setSelectedLessonIds([]);
+      await refreshSummaries();
+      showToast(`已批次刪除 ${selectedLessonIds.length} 份功課`, 'info');
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
+  const handleBatchExportSelectedExcel = async () => {
+    if (selectedLessonIds.length === 0 || batchBusy) return;
+    setBatchBusy(true);
+    try {
+      const results = await Promise.all(
+        selectedLessonIds.map((id) => lessonRepo.getLessonWorkspace(id)),
+      );
+      const valid = results.filter((b): b is LessonWorkspaceBundle => b !== null);
+      if (valid.length === 0) {
+        showToast('找不到可匯出的功課資料', 'error');
+        return;
+      }
+      if (valid.length === 1) {
+        await exportLessonExcelReport(valid[0], window.location.origin);
+        showToast(`已匯出「${valid[0].lesson.title}」Excel 成績表`, 'success');
+      } else {
+        await exportCrossLessonGradebookExcel(valid, window.location.origin);
+        showToast(`已匯出已選 ${valid.length} 份功課的合併 Excel 成績與查簿總表`, 'success');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '批次匯出 Excel 失敗', 'error');
+    } finally {
+      setBatchBusy(false);
+    }
+  };
+
+  const handleExportSingleLessonExcel = async (lessonId: string) => {
+    try {
+      const bundle = await lessonRepo.getLessonWorkspace(lessonId);
+      if (!bundle) {
+        showToast('找不到功課資料', 'error');
+        return;
+      }
+      await exportLessonExcelReport(bundle, window.location.origin);
+      showToast(`已匯出「${bundle.lesson.title}」Excel 成績分析表（含唯讀查簿連結）`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '匯出 Excel 失敗', 'error');
+    }
+  };
+
+  const handleExportFullGradebookExcel = async () => {
+    try {
+      await exportCrossLessonGradebookExcel(gradebookBundles, window.location.origin);
+      showToast('已匯出全學期跨功課 Excel 查簿總表', 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '匯出 Excel 失敗', 'error');
     }
   };
 
@@ -123,7 +269,18 @@ export function DashboardPage() {
   const handleCopyLink = async (workCode: string) => {
     const url = `${window.location.origin}/l/${encodeURIComponent(workCode)}`;
     try {
-      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(url);
+      if (navigator.clipboard?.writeText && window.isSecureContext) {
+        await navigator.clipboard.writeText(url);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = url;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
       showToast(`已複製學生入座連結：${workCode}`, 'success');
     } catch {
       showToast(`入座連結：${url}`, 'info');
@@ -140,176 +297,427 @@ export function DashboardPage() {
     );
   }, [summaries, search]);
 
+  const totalNeedHelp = useMemo(
+    () => summaries.reduce((acc, s) => acc + s.needHelpCount, 0),
+    [summaries],
+  );
+
   return (
-    <div className="min-h-screen bg-[#F6F2EA]">
-      <header className="safe-top sticky top-0 z-20 border-b border-[#E7DFD1] bg-[#FAF6EE]/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-5 py-3.5">
-          <div className="flex items-center gap-3">
+    <div className="flex min-h-screen flex-col bg-[#F6F2EA] lg:flex-row">
+      {/* 左側常駐導覽側欄（Classkick 風格 + Alula 溫潤宣紙風） */}
+      <aside className="safe-top shrink-0 border-b border-[#E7DFD1] bg-[#FAF6EE] lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:flex-col lg:border-r lg:border-b-0">
+        <div className="flex items-center justify-between gap-3 px-4 py-3.5 lg:border-b lg:border-[#EFE8DB] lg:px-5 lg:py-4">
+          <div className="flex items-center gap-2.5">
             <img
               src="/alula-logo.jpg"
               alt="Alula"
-              className="h-12 w-12 rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE] object-cover shadow-2xs"
+              className="h-10 w-10 rounded-xl border border-[#E7DFD1] bg-white object-cover shadow-2xs"
             />
-            <div>
-              <h1 className="text-lg font-extrabold tracking-tight text-[#1C1917]">
-                Alula · 老師總管理後台
-              </h1>
-              <p className="text-xs text-[#6E6259]">
-                紙張與墨水工作區 · {cloudEnabled ? '雲端即時同步中' : '本機離線試用模式'}（共 {summaries.length} 份功課）
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {cloudEnabled && teacherEmail && (
-              <div className="hidden items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs font-bold text-emerald-800 sm:inline-flex">
-                <Cloud className="h-3.5 w-3.5 text-emerald-600" />
-                <span className="max-w-44 truncate">{teacherEmail}</span>
-                <button
-                  type="button"
-                  onClick={() => void handleSignOut()}
-                  title="登出老師帳號"
-                  className="ml-1 rounded-lg p-1 text-emerald-700 transition hover:bg-emerald-200/60"
-                >
-                  <LogOut className="h-3.5 w-3.5" />
-                </button>
+            <div className="min-w-0">
+              <div className="text-base font-black tracking-tight text-[#1C1917]">Alula</div>
+              <div className="truncate text-[11px] font-semibold text-[#8C7A6B]">
+                {cloudEnabled ? '雲端同步工作中' : '本機試用模式'}
               </div>
-            )}
-            <button
-              type="button"
-              onClick={() => setIsCreateOpen(true)}
-              className="inline-flex items-center gap-2 rounded-2xl bg-[#1E3A5F] px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#162C49]"
-            >
-              <Plus className="h-4 w-4" />
-              建立新功課
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl px-5 py-7">
-        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative w-full sm:max-w-sm">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="搜尋功課名稱或 Work Code（如 CHI-842）..."
-              className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pr-4 pl-10 text-sm text-[#1C2430] shadow-2xs outline-none transition focus:border-[#1E3A5F]"
-            />
-          </div>
-          <div className="flex items-center gap-3">
-            <p className="hidden text-xs text-slate-500 lg:block">
-              示範功課 CHI-842 已內建 6 位學生卷面、模擬批改與 DSE 評分準則
-            </p>
-            <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-1 shadow-2xs">
-              <button
-                type="button"
-                onClick={() => setLayoutMode('grid')}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
-                  layoutMode === 'grid'
-                    ? 'bg-[#1E3A5F] text-white'
-                    : 'text-slate-600 hover:text-[#1E3A5F]'
-                }`}
-              >
-                <LayoutGrid className="h-3.5 w-3.5" />
-                卡片
-              </button>
-              <button
-                type="button"
-                onClick={() => setLayoutMode('list')}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold transition ${
-                  layoutMode === 'list'
-                    ? 'bg-[#1E3A5F] text-white'
-                    : 'text-slate-600 hover:text-[#1E3A5F]'
-                }`}
-              >
-                <List className="h-3.5 w-3.5" />
-                清單
-              </button>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setIsCreateOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-3 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-[#292524] lg:hidden"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            新增功課
+          </button>
         </div>
 
-        {isLoading && summaries.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center text-sm text-slate-500">
-            正在載入功課清單...
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center">
-            <p className="mb-3 text-sm font-semibold text-slate-700">
-              {search ? '找不到符合條件的功課' : '尚未建立任何功課'}
-            </p>
-            <button
-              type="button"
-              onClick={() => setIsCreateOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-2xl bg-[#1E3A5F] px-4 py-2 text-sm font-semibold text-white hover:bg-[#162C49]"
+        {/* 導覽選單 */}
+        <nav className="flex gap-1.5 overflow-x-auto px-3 pb-2.5 lg:flex-1 lg:flex-col lg:gap-1 lg:px-3 lg:py-4">
+          <button
+            type="button"
+            onClick={() => setActiveTab('assignments')}
+            className={`inline-flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-extrabold transition lg:w-full ${
+              activeTab === 'assignments'
+                ? 'bg-[#1C1917] text-white shadow-2xs'
+                : 'text-[#57534E] hover:bg-[#EFE8DB] hover:text-[#1C1917]'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              <FolderOpen className="h-4 w-4" />
+              所有功課（Coursework）
+            </span>
+            <span
+              className={`rounded-md px-1.5 py-0.5 text-[10px] font-black tabular-nums ${
+                activeTab === 'assignments'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-[#EFE8DB] text-[#6E6259]'
+              }`}
             >
-              <Plus className="h-4 w-4" />
-              建立第一份功課
-            </button>
-          </div>
-        ) : layoutMode === 'list' ? (
-          <div className="overflow-x-auto rounded-3xl border border-slate-200/90 bg-white shadow-xs">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="border-b border-slate-200 bg-[#F8F9FB] text-xs font-bold text-slate-500">
-                  <th className="px-4 py-3">Work Code</th>
-                  <th className="px-4 py-3">功課名稱</th>
-                  <th className="px-3 py-3">文件／頁</th>
-                  <th className="px-3 py-3">學生人數</th>
-                  <th className="px-4 py-3 text-right">快捷操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((summary) => (
-                  <LessonListRow
-                    key={summary.lesson.id}
-                    summary={summary}
-                    onOpenPrep={(id) => void openLesson(id, 'prep')}
-                    onOpenGrading={(id) => void openLesson(id, 'grading')}
-                    onEdit={setEditingSummary}
-                    onDuplicate={(id) => void handleDuplicate(id)}
-                    onDelete={(s) => void handleDelete(s)}
-                    onCopyLink={(code) => void handleCopyLink(code)}
-                    onShowQrCode={setQrSummary}
-                    onExportExcelPlaceholder={(title) =>
-                      showToast(`「${title}」全班多工作表 Excel 匯出將於 Phase 6 開放。`, 'info')
-                    }
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((summary) => (
-              <LessonCard
-                key={summary.lesson.id}
-                summary={summary}
-                onOpenPrep={(id) => void openLesson(id, 'prep')}
-                onOpenGrading={(id) => void openLesson(id, 'grading')}
-                onEdit={setEditingSummary}
-                onDuplicate={(id) => void handleDuplicate(id)}
-                onDelete={(s) => void handleDelete(s)}
-                onCopyLink={(code) => void handleCopyLink(code)}
-                onShowQrCode={setQrSummary}
-                onExportExcelPlaceholder={(title) =>
-                  showToast(`「${title}」全班多工作表 Excel 匯出將於 Phase 6 開放。`, 'info')
-                }
-              />
-            ))}
+              {summaries.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('gradebook')}
+            className={`inline-flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-extrabold transition lg:w-full ${
+              activeTab === 'gradebook'
+                ? 'bg-[#1C1917] text-white shadow-2xs'
+                : 'text-[#57534E] hover:bg-[#EFE8DB] hover:text-[#1C1917]'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              <TableProperties className="h-4 w-4" />
+              跨功課成績總表
+            </span>
+            {totalNeedHelp > 0 && (
+              <span className="inline-flex items-center gap-0.5 rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-black text-white">
+                ✋ {totalNeedHelp}
+              </span>
+            )}
+          </button>
+        </nav>
+
+        {/* 左側底部：老師帳號資訊與登出 */}
+        {cloudEnabled && teacherEmail && (
+          <div className="hidden border-t border-[#EFE8DB] p-3 lg:block">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E7DFD1] bg-white px-3 py-2 text-xs">
+              <div className="flex min-w-0 items-center gap-1.5 font-bold text-[#44403C]">
+                <Cloud className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <span className="truncate">{teacherEmail}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleSignOut()}
+                title="登出老師帳號"
+                className="rounded-lg p-1 text-[#8C7A6B] transition hover:bg-rose-50 hover:text-[#D9381E]"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
         )}
-      </main>
+      </aside>
+
+      {/* 右側主工作區 */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* 頂部精簡工具列 */}
+        <header className="sticky top-0 z-15 border-b border-[#E7DFD1] bg-[#FAF6EE]/92 px-5 py-3.5 backdrop-blur-md">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-lg font-black tracking-tight text-[#1C1917]">
+                {activeTab === 'assignments' ? '所有功課（Coursework）' : '跨功課全學期成績總表'}
+              </h1>
+              <p className="text-xs text-[#8C7A6B]">
+                {activeTab === 'assignments'
+                  ? `共 ${summaries.length} 份功課 · 點擊「全班總覽」即時檢視全班縮圖與進度`
+                  : '一眼查看每位學生跨功課作答與得分，點擊任意格仔即跳入紅筆批改'}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              {activeTab === 'assignments' && (
+                <>
+                  <div className="relative hidden sm:block">
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8C7A6B]" />
+                    <input
+                      type="text"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="搜尋功課名稱或 Code…"
+                      className="w-52 rounded-xl border border-[#E7DFD1] bg-white py-2 pr-3 pl-8 text-xs font-medium text-[#1C1917] outline-none focus:border-[#CE8461]"
+                    />
+                  </div>
+                  <div className="inline-flex items-center rounded-xl border border-[#E7DFD1] bg-white p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setLayoutMode('table')}
+                      title="Classkick 列表檢視"
+                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold transition ${
+                        layoutMode === 'table'
+                          ? 'bg-[#1C1917] text-white'
+                          : 'text-[#6E6259] hover:text-[#1C1917]'
+                      }`}
+                    >
+                      <List className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLayoutMode('grid')}
+                      title="卡片檢視"
+                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold transition ${
+                        layoutMode === 'grid'
+                          ? 'bg-[#1C1917] text-white'
+                          : 'text-[#6E6259] hover:text-[#1C1917]'
+                      }`}
+                    >
+                      <LayoutGrid className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setIsCreateOpen(true)}
+                className="hidden items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#23543E] lg:inline-flex"
+              >
+                <Plus className="h-4 w-4" />
+                建立新功課
+              </button>
+            </div>
+          </div>
+        </header>
+
+        {/* 主內容 */}
+        <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-6">
+          {activeTab === 'gradebook' ? (
+            <CourseworkGradebookView
+              bundles={gradebookBundles}
+              loading={gradebookLoading}
+              onRefresh={() => void loadAllGradebookBundles()}
+              onExportExcel={() => void handleExportFullGradebookExcel()}
+              onOpenStudentInLesson={(bundle, studentId) => {
+                try {
+                  window.sessionStorage.setItem(
+                    `alula_lesson_pos:${bundle.lesson.id}`,
+                    JSON.stringify({ studentId }),
+                  );
+                } catch {
+                  // 忽略
+                }
+                openWorkspaceBundle(bundle, 'grading', { gradingViewMode: 'single' });
+              }}
+              onOpenLessonMatrix={(bundle) => {
+                openWorkspaceBundle(bundle, 'grading', { gradingViewMode: 'matrix' });
+              }}
+            />
+          ) : isLoading && summaries.length === 0 ? (
+            <div className="rounded-3xl border border-dashed border-[#D6CBB8] bg-white p-12 text-center text-sm text-[#8C7A6B]">
+              正在載入功課清單…
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="rounded-3xl border border-dashed border-[#D6CBB8] bg-white p-12 text-center">
+              <p className="mb-3 text-sm font-bold text-[#1C1917]">
+                {search ? '找不到符合條件的功課' : '尚未建立任何功課'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setIsCreateOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1C1917] px-4 py-2 text-xs font-bold text-white hover:bg-[#292524]"
+              >
+                <Plus className="h-4 w-4" />
+                建立第一份功課
+              </button>
+            </div>
+          ) : layoutMode === 'table' ? (
+            /* Classkick 風格極簡功課表（支援多選勾選批次刪除／批次匯出 Excel，一鍵進 VIEW WORK / 備課 / QR） */
+            <div className="space-y-3">
+              {selectedLessonIds.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#CE8461]/40 bg-[#FEF6E7] px-4 py-2.5 shadow-2xs">
+                  <span className="text-xs font-extrabold text-[#9A5B13]">
+                    已勾選 {selectedLessonIds.length} 份功課
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={batchBusy}
+                      onClick={() => void handleBatchExportSelectedExcel()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-[#23543E] disabled:opacity-50"
+                    >
+                      <FileSpreadsheet className="h-3.5 w-3.5" />
+                      匯出所選 Excel 總表
+                    </button>
+                    <button
+                      type="button"
+                      disabled={batchBusy}
+                      onClick={() => void handleBatchDeleteSelected()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#D9381E] px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-[#B82D16] disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      批次刪除
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedLessonIds([])}
+                      className="rounded-xl border border-[#E7DFD1] bg-white px-2.5 py-1.5 text-xs font-bold text-[#57534E] hover:bg-[#FAF6EE]"
+                    >
+                      取消勾選
+                    </button>
+                  </div>
+                </div>
+              )}
+
+            <div className="overflow-x-auto rounded-2xl border border-[#E7DFD1] bg-white shadow-2xs">
+              <table className="w-full border-collapse text-left">
+                <thead>
+                  <tr className="border-b border-[#E7DFD1] bg-[#FAF6EE] text-[11px] font-extrabold text-[#8C7A6B]">
+                    <th className="w-10 px-3 py-3 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label="全選功課"
+                        checked={
+                          filtered.length > 0 &&
+                          filtered.every((s) => selectedLessonIds.includes(s.lesson.id))
+                        }
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedLessonIds(filtered.map((s) => s.lesson.id));
+                          } else {
+                            setSelectedLessonIds([]);
+                          }
+                        }}
+                        className="h-4 w-4 rounded accent-[#1C1917]"
+                      />
+                    </th>
+                    <th className="px-3 py-3">功課名稱</th>
+                    <th className="px-3 py-3">Work Code</th>
+                    <th className="px-3 py-3 text-center">頁數 / 學生</th>
+                    <th className="hidden px-3 py-3 md:table-cell">最後更新</th>
+                    <th className="px-4 py-3 text-right">快捷操作</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F0E9DC]">
+                  {filtered.map((summary) => {
+                    const isChecked = selectedLessonIds.includes(summary.lesson.id);
+                    return (
+                    <tr
+                      key={summary.lesson.id}
+                      className={`group transition hover:bg-[#FCF9F2] ${
+                        isChecked ? 'bg-[#FEF6E7]/50' : ''
+                      }`}
+                    >
+                      <td className="px-3 py-3 text-center">
+                        <input
+                          type="checkbox"
+                          aria-label={`勾選 ${summary.lesson.title}`}
+                          checked={isChecked}
+                          onChange={() => toggleSelectLesson(summary.lesson.id)}
+                          className="h-4 w-4 rounded accent-[#1C1917]"
+                        />
+                      </td>
+                      <td className="px-3 py-3">
+                        <button
+                          type="button"
+                          onClick={() => void openLesson(summary.lesson.id, 'grading', 'matrix')}
+                          className="flex items-center gap-2 text-left text-sm font-extrabold text-[#1C1917] hover:text-[#CE8461]"
+                        >
+                          <BookOpen className="h-4 w-4 shrink-0 text-[#CE8461]" />
+                          <span className="truncate">{summary.lesson.title}</span>
+                          {summary.needHelpCount > 0 && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-extrabold text-white">
+                              <Hand className="h-3 w-3" />
+                              {summary.needHelpCount}
+                            </span>
+                          )}
+                        </button>
+                      </td>
+                      <td className="px-3 py-3">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyLink(summary.lesson.workCode)}
+                          title="點擊複製學生入座連結"
+                          className="rounded-lg bg-[#FAF6EE] px-2 py-1 font-mono text-xs font-extrabold text-[#1C1917] ring-1 ring-[#E7DFD1] transition hover:bg-[#EFE7DA]"
+                        >
+                          {summary.lesson.workCode}
+                        </button>
+                      </td>
+                      <td className="px-3 py-3 text-center text-xs font-bold text-[#57534E] tabular-nums">
+                        {summary.pageCount} 頁 · {summary.studentCount} 位
+                      </td>
+                      <td className="hidden px-3 py-3 text-xs font-medium text-[#8C7A6B] tabular-nums md:table-cell">
+                        {formatShortDate(summary.lastUpdatedAt)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void openLesson(summary.lesson.id, 'grading', 'matrix')
+                            }
+                            title="開啟 Classkick 風格全班總覽矩陣（VIEW WORK）"
+                            className="inline-flex items-center gap-1 rounded-xl bg-[#1E3A5F] px-2.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#162C49]"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            <span className="hidden sm:inline">全班總覽</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void openLesson(summary.lesson.id, 'prep')}
+                            title="備課與框選答題區（EDIT）"
+                            className="inline-flex items-center gap-1 rounded-xl border border-[#E7DFD1] bg-white px-2.5 py-1.5 text-xs font-bold text-[#44403C] transition hover:bg-[#FAF6EE]"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            <span className="hidden sm:inline">備課</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setQrSummary(summary)}
+                            title="派發學生連結與 QR Code（ASSIGN）"
+                            className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#57534E] transition hover:bg-[#FAF6EE] hover:text-[#1C1917]"
+                          >
+                            <QrCode className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleExportSingleLessonExcel(summary.lesson.id)}
+                            title="匯出此功課多工作表 Excel 成績表（含唯讀查簿連結）"
+                            className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#2D6A4F] transition hover:bg-emerald-50"
+                          >
+                            <FileSpreadsheet className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDuplicate(summary.lesson.id)}
+                            title="複製功課"
+                            className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#8C7A6B] transition hover:bg-[#FAF6EE] hover:text-[#1C1917]"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleDelete(summary)}
+                            title="刪除功課"
+                            className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#8C7A6B] transition hover:bg-rose-50 hover:text-[#D9381E]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {filtered.map((summary) => (
+                <LessonCard
+                  key={summary.lesson.id}
+                  summary={summary}
+                  onOpenPrep={(id) => void openLesson(id, 'prep')}
+                  onOpenGrading={(id) => void openLesson(id, 'grading', 'matrix')}
+                  onEdit={(s) => setEditingSummary(s)}
+                  onDuplicate={(id) => void handleDuplicate(id)}
+                  onDelete={(s) => void handleDelete(s)}
+                  onCopyLink={(code) => void handleCopyLink(code)}
+                  onShowQrCode={(s) => setQrSummary(s)}
+                  onExportExcelPlaceholder={() => void handleExportSingleLessonExcel(summary.lesson.id)}
+                />
+              ))}
+            </div>
+          )}
+        </main>
+      </div>
 
       {isCreateOpen && (
         <LessonFormModal
           mode="create"
           onRequestCode={() => lessonRepo.suggestUniqueWorkCode('CHI')}
-          onClose={() => setIsCreateOpen(false)}
           onSubmit={handleCreate}
+          onClose={() => setIsCreateOpen(false)}
         />
       )}
 
@@ -319,8 +727,8 @@ export function DashboardPage() {
           initialTitle={editingSummary.lesson.title}
           initialWorkCode={editingSummary.lesson.workCode}
           onRequestCode={() => lessonRepo.suggestUniqueWorkCode('CHI')}
+          onSubmit={(vals) => handleEdit(editingSummary.lesson.id, vals)}
           onClose={() => setEditingSummary(null)}
-          onSubmit={(values) => handleEdit(editingSummary.lesson.id, values)}
         />
       )}
 
@@ -328,7 +736,6 @@ export function DashboardPage() {
         <StudentJoinQrModal
           lessonTitle={qrSummary.lesson.title}
           workCode={qrSummary.lesson.workCode}
-          onCopySuccess={(code) => showToast(`已複製學生入座連結：${code}`, 'success')}
           onClose={() => setQrSummary(null)}
         />
       )}

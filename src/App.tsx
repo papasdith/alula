@@ -19,6 +19,7 @@ import { DashboardPage } from '@/pages/DashboardPage';
 import { GradingPage } from '@/pages/GradingPage';
 import { PrepPage } from '@/pages/PrepPage';
 import { StudentJoinPage } from '@/pages/StudentJoinPage';
+import { StudentReadOnlyPreviewPage } from '@/pages/StudentReadOnlyPreviewPage';
 import { StudentWorkPage } from '@/pages/StudentWorkPage';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
@@ -90,7 +91,13 @@ export function App() {
   // 同步老師網址路由（支援 F5 重整停留在同一頁、瀏覽器「上一頁」真正退回上一頁）
   useEffect(() => {
     if (cloudEnabled && (!authReady || !teacherUser || isPasswordRecovery)) return;
-    if (route.kind === 'student-join' || route.kind === 'student-work') return;
+    if (
+      route.kind === 'student-join' ||
+      route.kind === 'student-work' ||
+      route.kind === 'student-preview'
+    ) {
+      return;
+    }
 
     const store = useWorkspaceStore.getState();
 
@@ -199,7 +206,12 @@ export function App() {
 
   return (
     <>
-      {route.kind === 'student-work' ? (
+      {route.kind === 'student-preview' ? (
+        <StudentReadOnlyPreviewPage
+          workCode={route.workCode}
+          studentKey={route.studentKey}
+        />
+      ) : route.kind === 'student-work' ? (
         <StudentWorkPage
           workCode={route.workCode}
           studentKey={route.studentKey}

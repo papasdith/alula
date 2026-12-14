@@ -61,11 +61,15 @@ export function PrepPage() {
   const isPageGridOpen = useWorkspaceStore((s) => s.isPageGridOpen);
   const isBatchSchemeModalOpen = useWorkspaceStore((s) => s.isBatchSchemeModalOpen);
 
-  const [subMode, setSubMode] = useState<PrepSubMode>('teach');
+  const [subMode, setSubMode] = useState<PrepSubMode>(() =>
+    selectedZoneId ? 'zones' : 'teach',
+  );
   const [airplaySchemeZoneId, setAirplaySchemeZoneId] = useState<string | null>(null);
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
   const [isSchemeBankOpen, setIsSchemeBankOpen] = useState(false);
-  const [focusZoneState, setFocusZoneState] = useState<{ zoneId: string; nonce: number } | null>(null);
+  const [focusZoneState, setFocusZoneState] = useState<{ zoneId: string; nonce: number } | null>(
+    () => (selectedZoneId ? { zoneId: selectedZoneId, nonce: Date.now() } : null),
+  );
   const [realtimeState, setRealtimeState] = useState<RealtimeConnectionState>('connecting');
   const { isFullscreen, toggleFullscreen } = useRealFullscreen();
 
@@ -442,10 +446,61 @@ export function PrepPage() {
           }
         : {}),
     });
-    useWorkspaceStore.setState((s) => ({
-      zones: [...s.zones, created],
-      selectedZoneId: created.id,
-    }));
+    const nextAllZones = [...zones, created];
+    // 若未綁定 AI 評分庫且新框插在既有題目中間，自動依排版次序重排並順延後方 Q 編號
+    const isStandardQ = (lbl: string) => /^Q\d+$/i.test(lbl.trim());
+    if (!autoItem && zones.length > 0 && zones.every((z) => isStandardQ(z.label))) {
+      const docOrder = new Map<string, number>();
+      documents
+        .slice()
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .forEach((d, idx) => docOrder.set(d.id, idx));
+      const pageOrder = new Map<string, { docIdx: number; pageSort: number }>();
+      pages.forEach((p) => {
+        pageOrder.set(p.id, {
+          docIdx: docOrder.get(p.documentId) ?? 999,
+          pageSort: p.sortOrder,
+        });
+      });
+      const byLayout = nextAllZones.slice().sort((a, b) => {
+        const pa = pageOrder.get(a.pageId) ?? { docIdx: 999, pageSort: 999 };
+        const pb = pageOrder.get(b.pageId) ?? { docIdx: 999, pageSort: 999 };
+        if (pa.docIdx !== pb.docIdx) return pa.docIdx - pb.docIdx;
+        if (pa.pageSort !== pb.pageSort) return pa.pageSort - pb.pageSort;
+        if (Math.abs(a.y - b.y) > 0.03) return a.y - b.y;
+        return a.x - b.x;
+      });
+      const insertedIdx = byLayout.findIndex((z) => z.id === created.id);
+      if (insertedIdx >= 0 && insertedIdx < byLayout.length - 1) {
+        const renumbered = byLayout.map((z, idx) => ({
+          ...z,
+          sortOrder: idx,
+          label: `Q${idx + 1}`,
+        }));
+        useWorkspaceStore.setState({
+          zones: renumbered,
+          selectedZoneId: created.id,
+        });
+        void zoneRepo.reorderZones(renumbered.map((z) => z.id));
+        for (const z of renumbered) {
+          const orig = nextAllZones.find((o) => o.id === z.id);
+          if (!orig || orig.label !== z.label) {
+            void zoneRepo.updateZone(z.id, { label: z.label });
+          }
+        }
+        store.showToast(`已插入 Q${insertedIdx + 1} 並自動順延後方題號`, 'success');
+      } else {
+        useWorkspaceStore.setState((s) => ({
+          zones: [...s.zones, created],
+          selectedZoneId: created.id,
+        }));
+      }
+    } else {
+      useWorkspaceStore.setState((s) => ({
+        zones: [...s.zones, created],
+        selectedZoneId: created.id,
+      }));
+    }
     broadcastLessonEvent(lesson.id, {
       type: 'resync_needed',
       senderId: getSyncClientId(),
@@ -586,8 +641,33 @@ export function PrepPage() {
       if (Math.abs(a.y - b.y) > 0.03) return a.y - b.y;
       return a.x - b.x;
     });
-    handleReorderZones(byLayout.map((z) => z.id));
-    store.showToast('已按工作紙排版先後重新排序題目', 'success');
+    const isStandardQ = (lbl: string) => /^Q\d+$/i.test(lbl.trim());
+    const shouldRenumber = byLayout.length > 0 && byLayout.every((z) => isStandardQ(z.label));
+    if (shouldRenumber) {
+      const renumbered = byLayout.map((z, idx) => ({
+        ...z,
+        sortOrder: idx,
+        label: `Q${idx + 1}`,
+      }));
+      useWorkspaceStore.setState({ zones: renumbered });
+      void zoneRepo.reorderZones(renumbered.map((z) => z.id));
+      for (const z of renumbered) {
+        const orig = zones.find((o) => o.id === z.id);
+        if (!orig || orig.label !== z.label) {
+          void zoneRepo.updateZone(z.id, { label: z.label });
+        }
+      }
+      broadcastLessonEvent(lesson.id, {
+        type: 'resync_needed',
+        senderId: getSyncClientId(),
+        sentAt: Date.now(),
+        reason: 'zones_reordered_renumbered',
+      });
+      store.showToast('已按排版先後重新排序並自動重編題號（Q1…）', 'success');
+    } else {
+      handleReorderZones(byLayout.map((z) => z.id));
+      store.showToast('已按工作紙排版先後重新排序題目', 'success');
+    }
   };
 
   const handleUploadNewDoc = async (
@@ -596,12 +676,45 @@ export function PrepPage() {
     onProgress: (p: PdfLoadProgress) => void,
   ) => {
     try {
+      const fileArr = Array.from(files);
+      const pdfFiles = fileArr.filter(
+        (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'),
+      );
+
+      // 若一次過揀選多份 PDF 且未強制指定單一文件名稱，自動拆分為多份獨立文件（如《閱讀材料》、《答題紙》）
+      if (pdfFiles.length > 1 && customTitle.trim() === '') {
+        let lastDocId: string | null = null;
+        let totalPages = 0;
+        for (const pdfFile of fileArr) {
+          const dt = new DataTransfer();
+          dt.items.add(pdfFile);
+          const imgs = await loadWorksheetFiles(dt.files, onProgress);
+          if (imgs.length === 0) continue;
+          const docName = pdfFile.name.replace(/\.[^.]+$/, '') || '新文件';
+          const doc = await documentRepo.addDocument(lesson.id, docName, imgs);
+          lastDocId = doc.id;
+          totalPages += imgs.length;
+        }
+        if (!lastDocId) {
+          store.showToast('未找到可支援的 PDF、JPG 或 PNG 檔案。', 'error');
+          return false;
+        }
+        await reloadBundle();
+        store.setActiveDocId(lastDocId);
+        setSubMode('teach');
+        store.showToast(
+          `已自動拆分為 ${fileArr.length} 份獨立文件（共 ${totalPages} 頁）`,
+          'success',
+        );
+        return true;
+      }
+
       const images = await loadWorksheetFiles(files, onProgress);
       if (images.length === 0) {
         store.showToast('未找到可支援的 PDF、JPG 或 PNG 檔案。', 'error');
         return false;
       }
-      const firstName = Array.from(files)[0]?.name.replace(/\.[^.]+$/, '') ?? '新文件';
+      const firstName = fileArr[0]?.name.replace(/\.[^.]+$/, '') ?? '新文件';
       const doc = await documentRepo.addDocument(lesson.id, customTitle.trim() || firstName, images);
       await reloadBundle();
       store.setActiveDocId(doc.id);

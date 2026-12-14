@@ -59,6 +59,7 @@ export type ToolType =
   | 'eraser'
   | 'text'
   | 'stamp'
+  | 'pin'
   | 'zone';
 
 export type StrokeKind = 'pen' | 'highlighter';
@@ -105,8 +106,8 @@ export interface TextBox {
  * - score：分數貼紙（+1、+2、+5）
  * - tag：書籤 Tag（佳句、錯別字、需跟進）— 唯一會顯示於 Class View 書籤列的類別
  */
-/** 貼紙三大分類（§3.5 嚴格分離，另含老師自訂常用評語 comment） */
-export type StickerCategory = 'symbol' | 'score' | 'tag' | 'comment';
+/** 貼紙分類（§3.5 嚴格分離，另含老師自訂常用評語 comment 與氣泡註解 pin） */
+export type StickerCategory = 'symbol' | 'score' | 'tag' | 'comment' | 'pin';
 
 export interface StickerDefinition {
   id: string;

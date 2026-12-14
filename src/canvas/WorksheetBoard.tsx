@@ -176,6 +176,8 @@ export function WorksheetBoard({
   const [editingTextId, setEditingTextId] = useState<string | null>(null);
   const [pendingTextBox, setPendingTextBox] = useState<TextBox | null>(null);
   const [selectedStickerId, setSelectedStickerId] = useState<string | null>(null);
+  const [editingPinId, setEditingPinId] = useState<string | null>(null);
+  const [pendingPinSticker, setPendingPinSticker] = useState<StickerItem | null>(null);
   const [selectedStrokeIds, setSelectedStrokeIds] = useState<string[]>([]);
   const [multiSelectedTextIds, setMultiSelectedTextIds] = useState<string[]>([]);
   const [multiSelectedStickerIds, setMultiSelectedStickerIds] = useState<string[]>([]);
@@ -260,7 +262,10 @@ export function WorksheetBoard({
   }, [zoom]);
 
   useEffect(() => {
-    if (scrollerRef.current && !focusZoneId) {
+    const targetZoneOnNewPage = focusZoneId
+      ? zonesRef.current.some((z) => z.id === focusZoneId && z.pageId === page.id)
+      : false;
+    if (scrollerRef.current && !targetZoneOnNewPage) {
       scrollerRef.current.scrollTop = 0;
       scrollerRef.current.scrollLeft = 0;
     }
@@ -268,11 +273,36 @@ export function WorksheetBoard({
     setEditingTextId(null);
     setPendingTextBox(null);
     setSelectedStickerId(null);
+    setEditingPinId(null);
+    setPendingPinSticker(null);
     setSelectedStrokeIds([]);
     setMultiSelectedTextIds([]);
     setMultiSelectedStickerIds([]);
     setMarqueeRect(null);
   }, [page.id, focusZoneId]);
+
+  // 鍵盤 ↑ / ↓ 直接平滑捲動工作紙（免先點擊捲軸容器，單人批改與逐頁批改皆順手）
+  useEffect(() => {
+    const onScrollKey = (e: KeyboardEvent) => {
+      if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      const scroller = scrollerRef.current;
+      if (!scroller) return;
+      e.preventDefault();
+      const step = Math.max(90, Math.round(scroller.clientHeight * 0.22));
+      scroller.scrollBy({
+        top: e.key === 'ArrowDown' ? step : -step,
+        behavior: 'smooth',
+      });
+    };
+    window.addEventListener('keydown', onScrollKey);
+    return () => window.removeEventListener('keydown', onScrollKey);
+  }, []);
 
   const zonesRef = useRef(zones);
   zonesRef.current = zones;
@@ -754,6 +784,24 @@ export function WorksheetBoard({
       return;
     }
 
+    if (activeTool === 'pin' && editableLayer === 'feedback' && onCommitStickers) {
+      e.preventDefault();
+      // 點擊紙面釘下新氣泡註解（暫存本機，待輸入完成按確認後才正式同步至學生端）
+      const newPin: StickerItem = {
+        id: `pin_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        presetId: 'pin_comment',
+        category: 'pin',
+        label: '',
+        x: pt.x,
+        y: pt.y,
+        createdAt: Date.now(),
+      };
+      setPendingPinSticker(newPin);
+      setSelectedStickerId(newPin.id);
+      setEditingPinId(newPin.id);
+      return;
+    }
+
     if (activeTool === 'stamp' && editableLayer === 'feedback' && onCommitStickers) {
       e.preventDefault();
       // 貼紙模式下點正已存在的符號／貼紙：單點彈出紅色 × 刪除掣，雙擊即時刪除（不重複疊蓋）
@@ -1137,6 +1185,44 @@ export function WorksheetBoard({
       ? [...feedbackTexts, pendingTextBox]
       : feedbackTexts;
 
+  const displayStickers =
+    editableLayer === 'feedback' && pendingPinSticker
+      ? [...stickers, pendingPinSticker]
+      : stickers;
+
+  const handleUpdatePinComment = (stickerId: string, rawText: string) => {
+    const cleaned = rawText.trim();
+    setEditingPinId(null);
+    if (pendingPinSticker && pendingPinSticker.id === stickerId) {
+      const draft = pendingPinSticker;
+      setPendingPinSticker(null);
+      if (!cleaned || !onCommitStickers) return;
+      onCommitStickers(
+        stickers,
+        [...stickers, { ...draft, label: cleaned }],
+        'sticker:add',
+        '新增氣泡註解',
+      );
+      return;
+    }
+    if (!onCommitStickers) return;
+    if (!cleaned) {
+      onCommitStickers(
+        stickers,
+        stickers.filter((s) => s.id !== stickerId),
+        'sticker:delete',
+        '刪除氣泡註解',
+      );
+      return;
+    }
+    onCommitStickers(
+      stickers,
+      stickers.map((s) => (s.id === stickerId ? { ...s, label: cleaned } : s)),
+      'sticker:move',
+      '編輯氣泡註解',
+    );
+  };
+
   const cursorClass =
     activeTool === 'hand'
       ? 'cursor-grab active:cursor-grabbing'
@@ -1273,11 +1359,18 @@ export function WorksheetBoard({
                   getPaperRect={getPaperRect}
                 />
                 <StickerLayer
-                  stickers={stickers}
+                  stickers={displayStickers}
                   editable={editableLayer === 'feedback'}
                   allowDrag={editableLayer === 'feedback' && activeTool === 'select'}
                   selectedStickerId={editableLayer === 'feedback' ? selectedStickerId : null}
                   selectedStickerIds={editableLayer === 'feedback' ? multiSelectedStickerIds : []}
+                  editingPinId={editableLayer === 'feedback' ? editingPinId : null}
+                  onStartEditPin={(id) => {
+                    if (editableLayer !== 'feedback') return;
+                    setEditingPinId(id);
+                    if (!id && pendingPinSticker) setPendingPinSticker(null);
+                  }}
+                  onUpdatePinComment={handleUpdatePinComment}
                   onSelect={(id) => {
                     if (editableLayer !== 'feedback') return;
                     setSelectedStickerId(id);
@@ -1290,7 +1383,14 @@ export function WorksheetBoard({
                     onCommitStickers?.(prev, next, 'sticker:move', '移動貼紙')
                   }
                   onDeleteSticker={(id) => {
+                    if (pendingPinSticker && pendingPinSticker.id === id) {
+                      setPendingPinSticker(null);
+                      setEditingPinId(null);
+                      setSelectedStickerId(null);
+                      return;
+                    }
                     setSelectedStickerId(null);
+                    setEditingPinId(null);
                     onCommitStickers?.(
                       stickers,
                       stickers.filter((s) => s.id !== id),

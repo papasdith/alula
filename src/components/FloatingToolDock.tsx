@@ -5,6 +5,7 @@ import {
   Eraser,
   Hand,
   Highlighter,
+  MessageSquarePlus,
   MousePointer2,
   PanelBottom,
   PanelLeft,
@@ -215,7 +216,9 @@ export function FloatingToolDock({
       ? 'score'
       : activeCustomTag
         ? 'tag'
-        : (activeStamp?.category ?? 'symbol');
+        : activeStamp?.category && activeStamp.category !== 'pin'
+          ? activeStamp.category
+          : 'symbol';
 
   const sameCategoryStamps: Array<{ id: string; label: string; color?: string; bg?: string; border?: string }> =
     activeStampCategory === 'symbol'
@@ -562,33 +565,52 @@ export function FloatingToolDock({
         })}
 
         {mode === 'grading' && (
-          <button
-            type="button"
-            onPointerDown={handleStampPointerDown}
-            onPointerUp={clearStampLongPress}
-            onPointerLeave={clearStampLongPress}
-            onPointerCancel={clearStampLongPress}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              clearStampLongPress();
-              onTogglePopover(null);
-              setSubBarCollapsed(false);
-              if (activeTool !== 'stamp') onSelectStamp(activeStampId);
-            }}
-            onClick={handleStampDockClick}
-            aria-label="貼紙庫"
-            title="短按：開啟完整貼紙庫｜長按：展開同類貼紙速選條"
-            className={`no-touch-select inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-full transition ${
-              activeTool === 'stamp'
-                ? 'bg-[#D9381E] px-2.5 text-xs font-bold text-white shadow-sm'
-                : 'w-9 bg-[#FDECE9] text-[#B82D16] hover:bg-[#FADBD5]'
-            }`}
-          >
-            <Stamp className="h-4.5 w-4.5 shrink-0" />
-            {activeTool === 'stamp' && (
-              <span className="max-w-14 truncate text-[11px]">{stampButtonLabel}</span>
-            )}
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                onTogglePopover(null);
+                onSelectTool('pin');
+              }}
+              aria-label="氣泡註解（長評語不遮字）"
+              title="氣泡註解：點擊紙面釘下 ① ② 編號小氣泡輸入長評語（不遮字，匯出 PDF 自動排入右側備註欄）"
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition ${
+                activeTool === 'pin'
+                  ? 'bg-[#D9381E] text-white shadow-sm'
+                  : 'bg-[#FEF6E7] text-[#9A5B13] hover:bg-[#FCECC8]'
+              }`}
+            >
+              <MessageSquarePlus className="h-4.5 w-4.5" />
+            </button>
+
+            <button
+              type="button"
+              onPointerDown={handleStampPointerDown}
+              onPointerUp={clearStampLongPress}
+              onPointerLeave={clearStampLongPress}
+              onPointerCancel={clearStampLongPress}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                clearStampLongPress();
+                onTogglePopover(null);
+                setSubBarCollapsed(false);
+                if (activeTool !== 'stamp') onSelectStamp(activeStampId);
+              }}
+              onClick={handleStampDockClick}
+              aria-label="貼紙庫"
+              title="短按：開啟完整貼紙庫｜長按：展開同類貼紙速選條"
+              className={`no-touch-select inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-full transition ${
+                activeTool === 'stamp'
+                  ? 'bg-[#D9381E] px-2.5 text-xs font-bold text-white shadow-sm'
+                  : 'w-9 bg-[#FDECE9] text-[#B82D16] hover:bg-[#FADBD5]'
+              }`}
+            >
+              <Stamp className="h-4.5 w-4.5 shrink-0" />
+              {activeTool === 'stamp' && (
+                <span className="max-w-14 truncate text-[11px]">{stampButtonLabel}</span>
+              )}
+            </button>
+          </>
         )}
 
         {/* 若第二層暫時被收起，顯示一粒小箭咀隨時展開選色／清空／貼紙速選列 */}

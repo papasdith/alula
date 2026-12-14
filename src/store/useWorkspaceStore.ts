@@ -68,6 +68,7 @@ function preserveUnchangedById<T extends { id: string }>(prev: readonly T[], nex
 import type { LessonWorkspaceBundle } from '@/core/storage';
 
 export type AppPageView = 'dashboard' | 'prep' | 'grading';
+export type GradingViewModeState = 'matrix' | 'single' | 'by_page' | 'by_question';
 
 export interface ToastNotice {
   id: number;
@@ -77,6 +78,7 @@ export interface ToastNotice {
 
 export interface WorkspaceStoreState {
   view: AppPageView;
+  gradingViewMode: GradingViewModeState;
   isLoading: boolean;
   lessonSummaries: LessonSummary[];
 
@@ -107,11 +109,12 @@ export interface WorkspaceStoreState {
   openWorkspaceBundle: (
     bundle: LessonWorkspaceBundle,
     targetView: 'prep' | 'grading',
-    options?: { skipHistoryPush?: boolean },
+    options?: { skipHistoryPush?: boolean; gradingViewMode?: GradingViewModeState },
   ) => void;
   refreshWorkspaceBundle: (bundle: LessonWorkspaceBundle) => void;
   backToDashboard: (options?: { skipHistoryPush?: boolean }) => void;
   setView: (view: AppPageView, options?: { skipHistoryPush?: boolean }) => void;
+  setGradingViewMode: (mode: GradingViewModeState) => void;
   setActiveDocId: (docId: string | null) => void;
   setActivePageId: (pageId: string | null) => void;
   setActiveStudentId: (studentId: string | null) => void;
@@ -156,6 +159,7 @@ function resolveInitialDocAndPage(
 
 export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
   view: 'dashboard',
+  gradingViewMode: 'single',
   isLoading: false,
   lessonSummaries: [],
 
@@ -208,6 +212,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
     });
     set({
       view: targetView,
+      gradingViewMode: options?.gradingViewMode ?? (targetView === 'grading' ? get().gradingViewMode : 'single'),
       activeLesson: bundle.lesson,
       documents: bundle.documents,
       pages: bundle.pages,
@@ -290,6 +295,8 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
     }
     set({ view, viewingSchemeZoneId: null, isZenMode: false });
   },
+
+  setGradingViewMode: (gradingViewMode) => set({ gradingViewMode }),
 
   setActiveDocId: (docId) => {
     const pages = get()
