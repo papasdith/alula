@@ -476,10 +476,10 @@ export function ClassViewWorkMatrix({
         ) : mode === 'matrix' ? (
           /* ===================== 模式 A：Classkick VIEW WORK 矩陣 ===================== */
           <div className="overflow-x-auto rounded-2xl border border-[#E7DFD1] bg-white shadow-xs">
-            <table className="w-full border-collapse text-left">
+            <table className="w-max min-w-full table-fixed border-collapse text-left">
               <thead>
                 <tr className="border-b border-[#E7DFD1] bg-[#FAF6EE]">
-                  <th className="sticky left-0 z-20 min-w-52 border-r border-[#E7DFD1] bg-[#FAF6EE] px-4 py-3 text-xs font-extrabold text-[#1C1917]">
+                  <th className="sticky left-0 z-20 w-56 min-w-52 max-w-60 border-r border-[#E7DFD1] bg-[#FAF6EE] px-4 py-3 text-xs font-extrabold text-[#1C1917]">
                     學生名單（共 {filteredStudents.length} 位）
                   </th>
                   {orderedPages.map(({ page, shortLabel }) => {
@@ -490,7 +490,7 @@ export function ClassViewWorkMatrix({
                     return (
                       <th
                         key={page.id}
-                        className="min-w-44 border-r border-[#F0E9DC] px-3 py-2.5 text-center align-bottom last:border-r-0"
+                        className="w-48 min-w-44 max-w-52 border-r border-[#F0E9DC] px-3 py-2.5 text-center align-bottom"
                       >
                         <div className="text-xs font-extrabold text-[#1C1917]">{shortLabel}</div>
                         <div className="mt-1 text-[10px] font-semibold text-[#8C7A6B]">
@@ -506,6 +506,8 @@ export function ClassViewWorkMatrix({
                       </th>
                     );
                   })}
+                  {/* 當頁數較少時補上空白彈性欄，防止學生名單欄與第一頁被撐到全螢幕闊 */}
+                  <th className="w-auto bg-[#FAF6EE]" aria-hidden="true" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#F0E9DC]">
@@ -519,7 +521,7 @@ export function ClassViewWorkMatrix({
                       }`}
                     >
                       {/* 左側固定欄：學生姓名、舉手、總分與單生快捷鍵 */}
-                      <td className="sticky left-0 z-10 border-r border-[#E7DFD1] bg-white px-4 py-3 align-middle">
+                      <td className="sticky left-0 z-10 w-56 min-w-52 max-w-60 border-r border-[#E7DFD1] bg-white px-4 py-3 align-middle">
                         <div className="flex flex-col gap-1.5">
                           <div className="flex items-center justify-between gap-1.5">
                             <button
@@ -630,7 +632,7 @@ export function ClassViewWorkMatrix({
                         return (
                           <td
                             key={page.id}
-                            className="border-r border-[#F0E9DC] p-2.5 align-top last:border-r-0"
+                            className="w-48 min-w-44 max-w-52 border-r border-[#F0E9DC] p-2.5 align-top"
                           >
                             <button
                               type="button"
@@ -671,6 +673,7 @@ export function ClassViewWorkMatrix({
                           </td>
                         );
                       })}
+                      <td className="w-auto" aria-hidden="true" />
                     </tr>
                   );
                 })}

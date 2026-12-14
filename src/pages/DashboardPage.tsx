@@ -1,37 +1,56 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Archive,
+  ArchiveRestore,
   BookOpen,
+  ChevronDown,
+  ChevronRight,
   Cloud,
   Copy,
   Eye,
   FileSpreadsheet,
   FolderOpen,
+  GraduationCap,
   Hand,
   LayoutGrid,
   List,
+  Loader2,
   LogOut,
   Pencil,
   Plus,
   QrCode,
   Search,
+  Sparkles,
   TableProperties,
   Trash2,
 } from 'lucide-react';
-import type { LessonSummary } from '@/core';
+import {
+  addRosterFolder,
+  assignLessonRoster,
+  formatRosterLabel,
+  loadRosterRegistry,
+  removeRosterFolder,
+  renameRosterFolder,
+  toggleRosterArchived,
+  type LessonSummary,
+  type RosterRegistry,
+} from '@/core';
 import {
   exportCrossLessonGradebookExcel,
   exportLessonExcelReport,
   exportLessonsExcelZip,
 } from '@/core/exportExcel';
 import {
+  clearCrossYearDummyData,
   getSupabaseClient,
   isSupabaseConfigured,
   lessonRepo,
+  seedCrossYearDummyData,
   type LessonWorkspaceBundle,
 } from '@/core/storage';
 import { CourseworkGradebookView } from '@/components/CourseworkGradebookView';
 import { LessonCard } from '@/components/LessonCard';
-import { LessonFormModal } from '@/components/LessonFormModal';
+import { LessonFormModal, type LessonFormSubmitValues } from '@/components/LessonFormModal';
 import { StudentJoinQrModal } from '@/components/StudentJoinQrModal';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
@@ -67,6 +86,17 @@ export function DashboardPage() {
   const [gradebookLoading, setGradebookLoading] = useState(false);
   const [selectedLessonIds, setSelectedLessonIds] = useState<string[]>([]);
   const [batchBusy, setBatchBusy] = useState(false);
+
+  const [rosterRegistry, setRosterRegistry] = useState<RosterRegistry>(() => loadRosterRegistry());
+  const [activeRosterId, setActiveRosterId] = useState<string>('all');
+  const [showArchivedRosters, setShowArchivedRosters] = useState(false);
+  const [isAddingRoster, setIsAddingRoster] = useState(false);
+  const [newRosterYear, setNewRosterYear] = useState('26-27');
+  const [newRosterClass, setNewRosterClass] = useState('');
+  const [editingRosterId, setEditingRosterId] = useState<string | null>(null);
+  const [editRosterYear, setEditRosterYear] = useState('');
+  const [editRosterClass, setEditRosterClass] = useState('');
+  const [dummyBusyLabel, setDummyBusyLabel] = useState<string | null>(null);
 
   const cloudEnabled = isSupabaseConfigured();
 
@@ -216,18 +246,41 @@ export function DashboardPage() {
     }
   };
 
-  const handleExportFullGradebookExcel = async () => {
+  const handleExportFullGradebookExcel = async (targetBundles?: LessonWorkspaceBundle[]) => {
+    const list = targetBundles ?? filteredGradebookBundles;
+    if (list.length === 0) {
+      showToast('請先勾選至少一份功課再匯出', 'info');
+      return;
+    }
     try {
-      await exportCrossLessonGradebookExcel(gradebookBundles, window.location.origin);
-      showToast('已匯出全學期跨功課 Excel 查簿總表', 'success');
+      await exportCrossLessonGradebookExcel(list, window.location.origin);
+      showToast(`已匯出已選 ${list.length} 份功課之 Excel 查簿總表`, 'success');
     } catch (err) {
       showToast(err instanceof Error ? err.message : '匯出 Excel 失敗', 'error');
     }
   };
 
-  const handleCreate = async (values: { title: string; workCode: string }) => {
+  const applyRosterChoice = (lessonId: string, values: LessonFormSubmitValues) => {
+    setRosterRegistry((prev) => {
+      if (values.newRoster) {
+        const { registry, created } = addRosterFolder(
+          prev,
+          values.newRoster.academicYear,
+          values.newRoster.className,
+        );
+        return assignLessonRoster(registry, lessonId, created.id);
+      }
+      return assignLessonRoster(prev, lessonId, values.rosterId);
+    });
+  };
+
+  const handleCreate = async (values: LessonFormSubmitValues) => {
     try {
-      const lesson = await lessonRepo.createLesson(values);
+      const lesson = await lessonRepo.createLesson({
+        title: values.title,
+        workCode: values.workCode,
+      });
+      applyRosterChoice(lesson.id, values);
       await refreshSummaries();
       showToast(`已建立功課「${lesson.title}」（${lesson.workCode}）`, 'success');
       await openLesson(lesson.id, 'prep');
@@ -238,15 +291,73 @@ export function DashboardPage() {
     }
   };
 
-  const handleEdit = async (lessonId: string, values: { title: string; workCode: string }) => {
+  const handleEdit = async (lessonId: string, values: LessonFormSubmitValues) => {
     try {
-      await lessonRepo.updateLesson(lessonId, values);
+      await lessonRepo.updateLesson(lessonId, {
+        title: values.title,
+        workCode: values.workCode,
+      });
+      applyRosterChoice(lessonId, values);
       await refreshSummaries();
       showToast('已更新功課資料', 'success');
       return true;
     } catch (err) {
       showToast(err instanceof Error ? err.message : '更新失敗', 'error');
       return false;
+    }
+  };
+
+  const handleAddRoster = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newRosterClass.trim()) return;
+    const { registry, created } = addRosterFolder(
+      rosterRegistry,
+      newRosterYear.trim() || '26-27',
+      newRosterClass.trim(),
+    );
+    setRosterRegistry(registry);
+    setActiveRosterId(created.id);
+    setNewRosterClass('');
+    setIsAddingRoster(false);
+    showToast(`已建立班別資料夾「${formatRosterLabel(created)}」`, 'success');
+  };
+
+  const handleSeedDummyData = async () => {
+    if (dummyBusyLabel) return;
+    setDummyBusyLabel('正在建立模擬跨學年資料…');
+    try {
+      const { registry, createdLessonCount } = await seedCrossYearDummyData((msg) =>
+        setDummyBusyLabel(msg),
+      );
+      setRosterRegistry(registry);
+      await refreshSummaries();
+      setShowArchivedRosters(true);
+      showToast(
+        `已載入 ${createdLessonCount} 份跨學年模擬功課（25-26 4A 已封存 ＋ 26-27 5B 本學年，含 5 位假 Google 帳號學生）`,
+        'success',
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '建立模擬資料失敗', 'error');
+    } finally {
+      setDummyBusyLabel(null);
+    }
+  };
+
+  const handleClearDummyData = async () => {
+    if (dummyBusyLabel) return;
+    const ok = window.confirm('確定要一鍵清除所有【模擬】跨學年功課與模擬班別資料夾嗎？（不會影響你自己的真實功課）');
+    if (!ok) return;
+    setDummyBusyLabel('正在清除模擬資料…');
+    try {
+      const { registry, deletedCount } = await clearCrossYearDummyData();
+      setRosterRegistry(registry);
+      setActiveRosterId('all');
+      await refreshSummaries();
+      showToast(`已清除 ${deletedCount} 份模擬功課與模擬班別資料夾`, 'info');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '清除模擬資料失敗', 'error');
+    } finally {
+      setDummyBusyLabel(null);
     }
   };
 
@@ -291,19 +402,55 @@ export function DashboardPage() {
     }
   };
 
+  const activeRosters = useMemo(
+    () => rosterRegistry.rosters.filter((r) => !r.archived),
+    [rosterRegistry.rosters],
+  );
+  const archivedRosters = useMemo(
+    () => rosterRegistry.rosters.filter((r) => r.archived),
+    [rosterRegistry.rosters],
+  );
+  const archivedRosterIdSet = useMemo(
+    () => new Set(archivedRosters.map((r) => r.id)),
+    [archivedRosters],
+  );
+
+  const rosterFilteredSummaries = useMemo(() => {
+    if (activeRosterId === 'all') {
+      return summaries.filter((s) => {
+        const rid = rosterRegistry.lessonRosterMap[s.lesson.id];
+        return !rid || !archivedRosterIdSet.has(rid);
+      });
+    }
+    if (activeRosterId === 'unassigned') {
+      return summaries.filter((s) => !rosterRegistry.lessonRosterMap[s.lesson.id]);
+    }
+    return summaries.filter((s) => rosterRegistry.lessonRosterMap[s.lesson.id] === activeRosterId);
+  }, [summaries, activeRosterId, rosterRegistry.lessonRosterMap, archivedRosterIdSet]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return summaries;
-    return summaries.filter(
+    if (!q) return rosterFilteredSummaries;
+    return rosterFilteredSummaries.filter(
       (s) =>
         s.lesson.title.toLowerCase().includes(q) ||
         s.lesson.workCode.toLowerCase().includes(q),
     );
-  }, [summaries, search]);
+  }, [rosterFilteredSummaries, search]);
+
+  const filteredGradebookBundles = useMemo(() => {
+    const allowedIds = new Set(rosterFilteredSummaries.map((s) => s.lesson.id));
+    return gradebookBundles.filter((b) => allowedIds.has(b.lesson.id));
+  }, [gradebookBundles, rosterFilteredSummaries]);
+
+  const activeRosterObj = useMemo(
+    () => rosterRegistry.rosters.find((r) => r.id === activeRosterId) ?? null,
+    [rosterRegistry.rosters, activeRosterId],
+  );
 
   const totalNeedHelp = useMemo(
-    () => summaries.reduce((acc, s) => acc + s.needHelpCount, 0),
-    [summaries],
+    () => rosterFilteredSummaries.reduce((acc, s) => acc + s.needHelpCount, 0),
+    [rosterFilteredSummaries],
   );
 
   return (
@@ -380,11 +527,305 @@ export function DashboardPage() {
               </span>
             )}
           </button>
+
+          {/* 學年／班別資料夾（Rosters） */}
+          <div className="mt-2 hidden border-t border-[#EFE8DB] pt-3 lg:block">
+            <div className="mb-1.5 flex items-center justify-between px-2">
+              <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-wider text-[#8C7A6B] uppercase">
+                <GraduationCap className="h-3.5 w-3.5 text-[#CE8461]" />
+                學年／班別（Rosters）
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsAddingRoster((v) => !v)}
+                title="新增學年／班別資料夾"
+                className="rounded-md p-0.5 text-[#8C7A6B] hover:bg-[#EFE8DB] hover:text-[#1C1917]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {isAddingRoster && (
+              <form
+                onSubmit={handleAddRoster}
+                className="mb-2 space-y-1.5 rounded-xl border border-[#E7DFD1] bg-white p-2 shadow-2xs"
+              >
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={newRosterYear}
+                    onChange={(e) => setNewRosterYear(e.target.value)}
+                    placeholder="學年 26-27"
+                    className="w-20 rounded-lg border border-[#DDD3C3] px-2 py-1 text-[11px] font-bold outline-none focus:border-[#1C1917]"
+                  />
+                  <input
+                    type="text"
+                    autoFocus
+                    value={newRosterClass}
+                    onChange={(e) => setNewRosterClass(e.target.value)}
+                    placeholder="班別 如 5B"
+                    className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] px-2 py-1 text-[11px] font-bold outline-none focus:border-[#1C1917]"
+                  />
+                </div>
+                <div className="flex justify-end gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setIsAddingRoster(false)}
+                    className="rounded-lg px-2 py-0.5 text-[10px] font-bold text-[#8C7A6B] hover:bg-[#FAF6EE]"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="submit"
+                    className="rounded-lg bg-[#1C1917] px-2.5 py-0.5 text-[10px] font-bold text-white hover:bg-[#292524]"
+                  >
+                    新增
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="space-y-0.5">
+              <button
+                type="button"
+                onClick={() => setActiveRosterId('all')}
+                className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-xs font-bold transition ${
+                  activeRosterId === 'all'
+                    ? 'bg-[#EFE8DB] text-[#1C1917]'
+                    : 'text-[#6E6259] hover:bg-[#F3EDE2] hover:text-[#1C1917]'
+                }`}
+              >
+                <span className="truncate">全部活躍功課</span>
+                <span className="text-[10px] tabular-nums text-[#8C7A6B]">
+                  {
+                    summaries.filter((s) => {
+                      const rid = rosterRegistry.lessonRosterMap[s.lesson.id];
+                      return !rid || !archivedRosterIdSet.has(rid);
+                    }).length
+                  }
+                </span>
+              </button>
+
+              {activeRosters.map((roster) => {
+                const count = summaries.filter(
+                  (s) => rosterRegistry.lessonRosterMap[s.lesson.id] === roster.id,
+                ).length;
+                const active = activeRosterId === roster.id;
+                const isEditingThis = editingRosterId === roster.id;
+                if (isEditingThis) {
+                  return (
+                    <form
+                      key={roster.id}
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        setRosterRegistry((prev) =>
+                          renameRosterFolder(prev, roster.id, editRosterYear, editRosterClass),
+                        );
+                        setEditingRosterId(null);
+                        showToast('已更新班別資料夾名稱', 'success');
+                      }}
+                      className="space-y-1.5 rounded-xl border border-[#CE8461] bg-white p-2 shadow-2xs"
+                    >
+                      <div className="flex gap-1">
+                        <input
+                          type="text"
+                          value={editRosterYear}
+                          onChange={(e) => setEditRosterYear(e.target.value)}
+                          placeholder="學年"
+                          className="w-16 rounded-lg border border-[#DDD3C3] px-1.5 py-0.5 text-[11px] font-bold outline-none focus:border-[#1C1917]"
+                        />
+                        <input
+                          type="text"
+                          autoFocus
+                          value={editRosterClass}
+                          onChange={(e) => setEditRosterClass(e.target.value)}
+                          placeholder="班別"
+                          className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] px-1.5 py-0.5 text-[11px] font-bold outline-none focus:border-[#1C1917]"
+                        />
+                      </div>
+                      <div className="flex justify-end gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setEditingRosterId(null)}
+                          className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[#8C7A6B] hover:bg-[#FAF6EE]"
+                        >
+                          取消
+                        </button>
+                        <button
+                          type="submit"
+                          className="rounded bg-[#1C1917] px-2 py-0.5 text-[10px] font-bold text-white"
+                        >
+                          儲存
+                        </button>
+                      </div>
+                    </form>
+                  );
+                }
+                return (
+                  <div
+                    key={roster.id}
+                    className={`group flex items-center justify-between rounded-xl px-2.5 py-1.5 text-xs font-bold transition ${
+                      active
+                        ? 'bg-[#CE8461]/18 text-[#1C1917]'
+                        : 'text-[#57534E] hover:bg-[#F3EDE2] hover:text-[#1C1917]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setActiveRosterId(roster.id)}
+                      className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                    >
+                      <span className="h-2 w-2 shrink-0 rounded-full bg-[#CE8461]" />
+                      <span className="truncate">{formatRosterLabel(roster)}</span>
+                    </button>
+                    <div className="flex items-center gap-0.5">
+                      <span className="mr-0.5 text-[10px] tabular-nums text-[#8C7A6B]">{count}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingRosterId(roster.id);
+                          setEditRosterYear(roster.academicYear);
+                          setEditRosterClass(roster.className);
+                        }}
+                        title="編輯學年／班別名稱"
+                        className="hidden rounded p-0.5 text-[#8C7A6B] hover:bg-white hover:text-[#1C1917] group-hover:inline-flex"
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRosterRegistry((prev) => toggleRosterArchived(prev, roster.id));
+                          if (activeRosterId === roster.id) setActiveRosterId('all');
+                          showToast(`已封存「${formatRosterLabel(roster)}」（可於下方已封存學年隨時翻查）`, 'info');
+                        }}
+                        title="封存此學年班別"
+                        className="hidden rounded p-0.5 text-[#8C7A6B] hover:bg-white hover:text-[#1C1917] group-hover:inline-flex"
+                      >
+                        <Archive className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {archivedRosters.length > 0 && (
+                <div className="pt-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowArchivedRosters((v) => !v)}
+                    className="flex w-full items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold text-[#8C7A6B] hover:bg-[#F3EDE2] hover:text-[#57534E]"
+                  >
+                    {showArchivedRosters ? (
+                      <ChevronDown className="h-3 w-3" />
+                    ) : (
+                      <ChevronRight className="h-3 w-3" />
+                    )}
+                    <span>已封存學年（{archivedRosters.length}）</span>
+                  </button>
+                  {showArchivedRosters && (
+                    <div className="mt-0.5 space-y-0.5 pl-2">
+                      {archivedRosters.map((roster) => {
+                        const count = summaries.filter(
+                          (s) => rosterRegistry.lessonRosterMap[s.lesson.id] === roster.id,
+                        ).length;
+                        const active = activeRosterId === roster.id;
+                        return (
+                          <div
+                            key={roster.id}
+                            className={`group flex items-center justify-between rounded-xl px-2 py-1 text-[11px] font-semibold transition ${
+                              active
+                                ? 'bg-[#E7DFD1] text-[#1C1917]'
+                                : 'text-[#8C7A6B] hover:bg-[#F3EDE2] hover:text-[#44403C]'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setActiveRosterId(roster.id)}
+                              className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                            >
+                              <Archive className="h-3 w-3 shrink-0 opacity-60" />
+                              <span className="truncate">{formatRosterLabel(roster)}</span>
+                            </button>
+                            <div className="flex items-center gap-1">
+                              <span className="text-[10px] tabular-nums">{count}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRosterRegistry((prev) => toggleRosterArchived(prev, roster.id));
+                                  showToast(`已還原「${formatRosterLabel(roster)}」至活躍班別`, 'success');
+                                }}
+                                title="還原至活躍班別"
+                                className="hidden rounded p-0.5 hover:bg-white hover:text-[#1C1917] group-hover:inline-flex"
+                              >
+                                <ArchiveRestore className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (window.confirm(`刪除班別資料夾「${formatRosterLabel(roster)}」？（內裏功課不會被刪，只會變回未分類）`)) {
+                                    setRosterRegistry((prev) => removeRosterFolder(prev, roster.id));
+                                    if (activeRosterId === roster.id) setActiveRosterId('all');
+                                  }
+                                }}
+                                title="刪除班別資料夾"
+                                className="hidden rounded p-0.5 hover:bg-rose-50 hover:text-[#D9381E] group-hover:inline-flex"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
         </nav>
 
-        {/* 左側底部：老師帳號資訊與登出 */}
-        {cloudEnabled && teacherEmail && (
-          <div className="hidden border-t border-[#EFE8DB] p-3 lg:block">
+        {/* 左側底部：跨學年模擬資料試用掣 ＋ 老師帳號資訊 */}
+        <div className="hidden border-t border-[#EFE8DB] p-3 lg:block">
+          <div className="mb-2">
+            {rosterRegistry.dummyLessonIds.length === 0 ? (
+              <button
+                type="button"
+                disabled={Boolean(dummyBusyLabel)}
+                onClick={() => void handleSeedDummyData()}
+                title="一鍵產生 25-26 4A（已封存）與 26-27 5B 跨學年模擬功課及 5 位假 Google 帳號學生，方便測試"
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#CE8461]/60 bg-[#FAF6EE] px-2.5 py-2 text-[11px] font-bold text-[#9A5B3E] transition hover:bg-[#FEF6E7] disabled:opacity-50"
+              >
+                {dummyBusyLabel ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span className="truncate">{dummyBusyLabel}</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="h-3.5 w-3.5" />
+                    <span>載入跨學年模擬資料</span>
+                  </>
+                )}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={Boolean(dummyBusyLabel)}
+                onClick={() => void handleClearDummyData()}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 px-2.5 py-1.5 text-[11px] font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-50"
+              >
+                {dummyBusyLabel ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="h-3.5 w-3.5" />
+                )}
+                <span>清除模擬資料（{rosterRegistry.dummyLessonIds.length} 份）</span>
+              </button>
+            )}
+          </div>
+
+          {cloudEnabled && teacherEmail && (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E7DFD1] bg-white px-3 py-2 text-xs">
               <div className="flex min-w-0 items-center gap-1.5 font-bold text-[#44403C]">
                 <Cloud className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
@@ -399,8 +840,8 @@ export function DashboardPage() {
                 <LogOut className="h-3.5 w-3.5" />
               </button>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </aside>
 
       {/* 右側主工作區 */}
@@ -409,13 +850,21 @@ export function DashboardPage() {
         <header className="sticky top-0 z-15 border-b border-[#E7DFD1] bg-[#FAF6EE]/92 px-5 py-3.5 backdrop-blur-md">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
             <div>
-              <h1 className="text-lg font-black tracking-tight text-[#1C1917]">
-                {activeTab === 'assignments' ? '所有功課（Coursework）' : '跨功課全學期成績總表'}
+              <h1 className="flex flex-wrap items-center gap-2 text-lg font-black tracking-tight text-[#1C1917]">
+                <span>
+                  {activeTab === 'assignments' ? '所有功課（Coursework）' : '跨功課全學期成績總表'}
+                </span>
+                {activeRosterObj && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#CE8461]/15 px-2.5 py-0.5 text-xs font-extrabold text-[#9A5B3E]">
+                    {formatRosterLabel(activeRosterObj)}
+                    {activeRosterObj.archived && '（已封存）'}
+                  </span>
+                )}
               </h1>
               <p className="text-xs text-[#8C7A6B]">
                 {activeTab === 'assignments'
-                  ? `共 ${summaries.length} 份功課 · 點擊「全班總覽」即時檢視全班縮圖與進度`
-                  : '一眼查看每位學生跨功課作答與得分，點擊任意格仔即跳入紅筆批改'}
+                  ? `共 ${rosterFilteredSummaries.length} 份功課 · 點擊「全班總覽」即時檢視全班縮圖與進度`
+                  : `目前顯示 ${rosterFilteredSummaries.length} 份功課 · 選擇左側學年／班別可獨立查看該班跨功課成績`}
               </p>
             </div>
 
@@ -477,10 +926,10 @@ export function DashboardPage() {
         <main className="mx-auto w-full max-w-6xl flex-1 px-5 py-6">
           {activeTab === 'gradebook' ? (
             <CourseworkGradebookView
-              bundles={gradebookBundles}
+              bundles={filteredGradebookBundles}
               loading={gradebookLoading}
               onRefresh={() => void loadAllGradebookBundles()}
-              onExportExcel={() => void handleExportFullGradebookExcel()}
+              onExportExcel={(selected) => void handleExportFullGradebookExcel(selected)}
               onOpenStudentInLesson={(bundle, studentId) => {
                 try {
                   window.sessionStorage.setItem(
@@ -612,20 +1061,45 @@ export function DashboardPage() {
                         />
                       </td>
                       <td className="px-3 py-3">
-                        <button
-                          type="button"
-                          onClick={() => void openLesson(summary.lesson.id, 'grading', 'matrix')}
-                          className="flex items-center gap-2 text-left text-sm font-extrabold text-[#1C1917] hover:text-[#CE8461]"
-                        >
-                          <BookOpen className="h-4 w-4 shrink-0 text-[#CE8461]" />
-                          <span className="truncate">{summary.lesson.title}</span>
-                          {summary.needHelpCount > 0 && (
-                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-extrabold text-white">
-                              <Hand className="h-3 w-3" />
-                              {summary.needHelpCount}
-                            </span>
+                        <div className="flex flex-col gap-1">
+                          <button
+                            type="button"
+                            onClick={() => void openLesson(summary.lesson.id, 'grading', 'matrix')}
+                            className="flex items-center gap-2 text-left text-sm font-extrabold text-[#1C1917] hover:text-[#CE8461]"
+                          >
+                            <BookOpen className="h-4 w-4 shrink-0 text-[#CE8461]" />
+                            <span className="truncate">{summary.lesson.title}</span>
+                            {summary.needHelpCount > 0 && (
+                              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-extrabold text-white">
+                                <Hand className="h-3 w-3" />
+                                {summary.needHelpCount}
+                              </span>
+                            )}
+                          </button>
+                          {rosterRegistry.rosters.length > 0 && (
+                            <div className="pl-6">
+                              <select
+                                aria-label="指派學年班別資料夾"
+                                value={rosterRegistry.lessonRosterMap[summary.lesson.id] ?? ''}
+                                onChange={(e) => {
+                                  const nextRid = e.target.value || null;
+                                  setRosterRegistry((prev) =>
+                                    assignLessonRoster(prev, summary.lesson.id, nextRid),
+                                  );
+                                }}
+                                className="rounded-md border border-[#E7DFD1] bg-[#FAF6EE] px-1.5 py-0.5 text-[10px] font-bold text-[#6E6259] outline-none hover:border-[#CE8461]"
+                              >
+                                <option value="">未分類班別</option>
+                                {rosterRegistry.rosters.map((r) => (
+                                  <option key={r.id} value={r.id}>
+                                    {formatRosterLabel(r)}
+                                    {r.archived ? '（已封存）' : ''}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
                           )}
-                        </button>
+                        </div>
                       </td>
                       <td className="px-3 py-3">
                         <button
@@ -730,6 +1204,10 @@ export function DashboardPage() {
       {isCreateOpen && (
         <LessonFormModal
           mode="create"
+          initialRosterId={
+            activeRosterId !== 'all' && activeRosterId !== 'unassigned' ? activeRosterId : null
+          }
+          rosters={rosterRegistry.rosters}
           onRequestCode={() => lessonRepo.suggestUniqueWorkCode('CHI')}
           onSubmit={handleCreate}
           onClose={() => setIsCreateOpen(false)}
@@ -741,6 +1219,8 @@ export function DashboardPage() {
           mode="edit"
           initialTitle={editingSummary.lesson.title}
           initialWorkCode={editingSummary.lesson.workCode}
+          initialRosterId={rosterRegistry.lessonRosterMap[editingSummary.lesson.id] ?? null}
+          rosters={rosterRegistry.rosters}
           onRequestCode={() => lessonRepo.suggestUniqueWorkCode('CHI')}
           onSubmit={(vals) => handleEdit(editingSummary.lesson.id, vals)}
           onClose={() => setEditingSummary(null)}

@@ -2,6 +2,7 @@ export * from './localDb';
 export * from './localWorkspaceStorage';
 export * from './pdfLoader';
 export * from './demoSeed';
+export * from './dummyRosterSeed';
 export * from './lessonRepo';
 export * from './documentRepo';
 export * from './zoneRepo';

@@ -125,7 +125,9 @@ export function GradingPage() {
     [zones, activePage],
   );
 
-  // 全功課所有答題區依「文件次序 → 頁碼次序 → 題目次序」排列，供單人批改「下一題 →」精準順序跳轉
+  // 全功課所有答題區排列：
+  // - 若老師曾手動全域拖曳排序（所有 zone 具唯一 sortOrder），優先尊重手動次序
+  // - 否則（跨頁各頁 sortOrder 重覆為 0,1,2…），依「文件次序 → 頁碼次序 → 頁內次序／排版座標」順序排列
   const orderedZones = useMemo(() => {
     const docOrder = new Map<string, number>();
     documents
@@ -141,12 +143,18 @@ export function GradingPage() {
       });
     });
 
+    const hasUniqueGlobalSort =
+      zones.length > 1 && new Set(zones.map((z) => z.sortOrder)).size === zones.length;
+
     return zones.slice().sort((a, b) => {
-      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+      if (hasUniqueGlobalSort) {
+        return a.sortOrder - b.sortOrder;
+      }
       const pa = pageOrder.get(a.pageId) ?? { docIdx: 999, pageSort: 999 };
       const pb = pageOrder.get(b.pageId) ?? { docIdx: 999, pageSort: 999 };
       if (pa.docIdx !== pb.docIdx) return pa.docIdx - pb.docIdx;
       if (pa.pageSort !== pb.pageSort) return pa.pageSort - pb.pageSort;
+      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
       if (Math.abs(a.y - b.y) > 0.03) return a.y - b.y;
       return a.x - b.x;
     });
@@ -265,6 +273,9 @@ export function GradingPage() {
           store.setViewingSchemeZoneId(nextZone.id);
         }
         setFocusZoneState({ zoneId: nextZone.id, nonce: Date.now() });
+    if (gradingViewMode === 'by_question') {
+      setBatchZoneId(nextZone.id);
+    }
         return true;
       };
 
@@ -1383,6 +1394,9 @@ export function GradingPage() {
     }
 
     setFocusZoneState({ zoneId: nextZone.id, nonce: Date.now() });
+    if (gradingViewMode === 'by_question') {
+      setBatchZoneId(nextZone.id);
+    }
 
     if (delta === 1 && idx >= 0 && nextIdx === 0 && orderedZones.length > 1) {
       store.showToast(`已循環回到第一題 ${nextZone.label}`, 'info');
@@ -1674,6 +1688,9 @@ export function GradingPage() {
               }
               if (viewingSchemeZoneId !== null) {
                 store.setViewingSchemeZoneId(zoneId);
+              }
+              if (gradingViewMode === 'by_question') {
+                setBatchZoneId(zoneId);
               }
               setFocusZoneState({ zoneId, nonce: Date.now() });
             }}

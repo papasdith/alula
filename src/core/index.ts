@@ -8,3 +8,4 @@ export * from './classReport';
 export * from './markingScheme';
 export * from './qrEncoder';
 export * from './studentRoute';
+export * from './rosterStore';

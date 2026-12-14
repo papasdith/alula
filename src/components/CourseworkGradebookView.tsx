@@ -13,7 +13,7 @@ export interface CourseworkGradebookViewProps {
   bundles: LessonWorkspaceBundle[];
   loading: boolean;
   onRefresh: () => void;
-  onExportExcel: () => void;
+  onExportExcel: (selectedBundles: LessonWorkspaceBundle[]) => void;
   onOpenStudentInLesson: (bundle: LessonWorkspaceBundle, studentId: string) => void;
   onOpenLessonMatrix: (bundle: LessonWorkspaceBundle) => void;
 }
@@ -32,9 +32,24 @@ export function CourseworkGradebookView({
   onOpenLessonMatrix,
 }: CourseworkGradebookViewProps) {
   const [search, setSearch] = useState('');
+  const [excludedLessonIds, setExcludedLessonIds] = useState<Set<string>>(() => new Set());
+
+  const activeBundles = useMemo(
+    () => bundles.filter((b) => !excludedLessonIds.has(b.lesson.id)),
+    [bundles, excludedLessonIds],
+  );
+
+  const toggleLessonIncluded = (lessonId: string) => {
+    setExcludedLessonIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(lessonId)) next.delete(lessonId);
+      else next.add(lessonId);
+      return next;
+    });
+  };
 
   const { lessonColumns, studentRows } = useMemo(() => {
-    const cols = bundles.map((bundle) => {
+    const cols = activeBundles.map((bundle) => {
       const maxScore = bundle.zones.reduce((acc, z) => acc + z.maxScore, 0);
       return { bundle, maxScore };
     });
@@ -121,7 +136,7 @@ export function CourseworkGradebookView({
       });
 
     return { lessonColumns: cols, studentRows: rows };
-  }, [bundles, search]);
+  }, [activeBundles, search]);
 
   return (
     <div className="space-y-4">
@@ -150,15 +165,67 @@ export function CourseworkGradebookView({
           </button>
           <button
             type="button"
-            onClick={onExportExcel}
-            disabled={bundles.length === 0 || studentRows.length === 0}
+            onClick={() => onExportExcel(activeBundles)}
+            disabled={activeBundles.length === 0 || studentRows.length === 0}
             className="inline-flex items-center gap-1.5 rounded-xl bg-[#2D6A4F] px-3.5 py-2 text-xs font-bold text-white shadow-2xs transition hover:bg-[#23543E] disabled:opacity-40"
           >
             <FileSpreadsheet className="h-3.5 w-3.5" />
-            匯出全學期 Excel 查簿（含唯讀連結）
+            匯出已選功課 Excel（{activeBundles.length} 份）
           </button>
         </div>
       </div>
+
+      {/* 功課勾選列：自由勾選要納入統計、平均分與匯出的課業 */}
+      {bundles.length > 0 && (
+        <div className="rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE]/80 px-3.5 py-2.5">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold text-[#1C1917]">
+              勾選納入總表與平均分之功課（已選 {activeBundles.length} / {bundles.length} 份）
+            </span>
+            <div className="flex items-center gap-2 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => setExcludedLessonIds(new Set())}
+                className="text-[#2D6A4F] hover:underline"
+              >
+                全選
+              </button>
+              <span className="text-[#D6CCBC]">｜</span>
+              <button
+                type="button"
+                onClick={() => setExcludedLessonIds(new Set(bundles.map((b) => b.lesson.id)))}
+                className="text-[#8C7A6B] hover:text-[#1C1917] hover:underline"
+              >
+                全不選
+              </button>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {bundles.map((b) => {
+              const checked = !excludedLessonIds.has(b.lesson.id);
+              return (
+                <label
+                  key={b.lesson.id}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-bold transition ${
+                    checked
+                      ? 'border-[#1C1917]/30 bg-white text-[#1C1917] shadow-2xs'
+                      : 'border-[#E7DFD1] bg-transparent text-[#8C7A6B] opacity-70 hover:bg-white/60'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => toggleLessonIncluded(b.lesson.id)}
+                    className="h-3.5 w-3.5 accent-[#1C1917]"
+                  />
+                  <span className="max-w-44 truncate">{b.lesson.title}</span>
+                  <span className="font-mono text-[10px] text-[#8C7A6B]">{b.lesson.workCode}</span>
+                </label>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {loading && bundles.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-3xl border border-[#E7DFD1] bg-white py-16 text-[#6E6259]">
