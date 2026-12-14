@@ -6,8 +6,8 @@
   --surface-ivory: #F8F9F7;
   --surface-paper: #FFFFFF;
   --border-stone: #E6E5DF;
-  --ink-charcoal: #383B38;
-  --ink-muted: #5C605C;
+  --ink-charcoal: #272A27;
+  --ink-muted: #4A4D4A;
   --ink-sage: #6E8F7B;
   --ink-sage-dark: #587865;
   --ink-mocha: #8A5432;
@@ -102,6 +102,24 @@ input[type="password"] {
   background-color: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
+}
+
+/* 全站加深淺灰／淺啡副文字對比度（配合霞鶩文楷幼細筆畫，令閱讀清脆護眼） */
+.text-\[\#8C7A6B\],
+.text-\[\#7C7E79\],
+.text-\[\#6B6F6B\],
+.text-\[\#78716C\],
+.text-\[\#8C8E89\],
+.text-\[\#A89B8C\],
+.text-\[\#6E6259\],
+.text-\[\#5C605C\],
+.text-\[\#7A7D78\] {
+  color: #4A4D4A !important;
+}
+
+.text-slate-400,
+.text-slate-500 {
+  color: #525552 !important;
 }
 
 /* iPad PWA（加入主畫面）安全頂距，防止與系統狀態列及頂部圓點重疊或模糊 */

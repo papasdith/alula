@@ -198,12 +198,9 @@ export function StudentJoinPage({
             <img
               src="/alula-logo.jpg"
               alt="Alula"
-              className="h-20 w-20 rounded-2xl border border-[#E6E5DF] bg-white object-cover shadow-xs"
+              className="h-24 w-24 rounded-2xl border border-[#E6E5DF] bg-white object-cover shadow-xs"
             />
-            <span className="font-editorial mt-2.5 text-xl font-bold tracking-[0.18em] text-[#383B38]">
-              Alula
-            </span>
-            <h1 className="mt-1 text-xs font-bold tracking-wider text-[#5C605C]">
+            <h1 className="mt-2.5 text-xs font-bold tracking-wider text-[#5C605C]">
               學生入座開始作答
             </h1>
           </div>

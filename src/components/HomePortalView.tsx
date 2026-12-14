@@ -74,16 +74,11 @@ export function HomePortalView({
             <img
               src="/alula-logo.jpg"
               alt="Alula"
-              className="h-11 w-11 rounded-[10px] border border-[#E6E5DF] bg-white object-cover shadow-2xs"
+              className="h-12 w-12 rounded-[10px] border border-[#E6E5DF] bg-white object-cover shadow-2xs"
             />
-            <div className="flex items-center gap-2.5">
-              <span className="font-editorial text-lg font-bold tracking-[0.14em] text-[#383B38]">
-                Alula
-              </span>
-              <span className="hidden border-l border-[#E6E5DF] pl-2.5 text-xs text-[#6B6F6B] sm:inline">
-                中文科互動批改工作台
-              </span>
-            </div>
+            <span className="hidden text-xs font-medium tracking-[0.08em] text-[#5C605C] sm:inline">
+              中文科互動批改工作台
+            </span>
           </div>
 
           {cloudEnabled && teacherEmail && (

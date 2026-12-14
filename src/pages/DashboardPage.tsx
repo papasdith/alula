@@ -702,14 +702,14 @@ export function DashboardPage() {
             <img
               src="/alula-logo.jpg"
               alt="Alula"
-              className="h-11 w-11 shrink-0 rounded-xl border border-[#EAE4DA] bg-white object-cover shadow-xs"
+              className="h-12 w-12 shrink-0 rounded-xl border border-[#EAE4DA] bg-white object-cover shadow-xs"
             />
             <div className="min-w-0">
-              <div className="font-editorial text-base font-bold tracking-[0.12em] text-[#2F3330]">
-                Alula
-              </div>
-              <div className="truncate text-[10px] font-medium text-[#7C7E79]">
+              <div className="truncate text-xs font-bold tracking-[0.06em] text-[#383B38]">
                 中文科互動批改
+              </div>
+              <div className="truncate text-[10px] text-[#7C7E79]">
+                點擊返回分流首頁
               </div>
             </div>
           </button>

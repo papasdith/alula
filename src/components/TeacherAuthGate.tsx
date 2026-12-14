@@ -134,27 +134,24 @@ export function TeacherAuthGate({
   };
 
   return (
-    <div className="alula-paper-bg flex min-h-screen flex-col items-center justify-start px-4 pb-14">
+    <div className="alula-paper-bg flex min-h-screen flex-col items-center justify-start px-4 pb-6">
       {/* 書籤吊繩 */}
-      <div className="h-10 w-[1.5px] shrink-0 bg-[#BFC2BC] sm:h-14" aria-hidden="true" />
+      <div className="h-5 w-[1.5px] shrink-0 bg-[#BFC2BC] sm:h-7" aria-hidden="true" />
 
       <div className="relative w-full max-w-[390px]">
         <div className="alula-bookmark-shadow relative z-20 overflow-hidden rounded-t-[12px] border border-b-0 border-[#E6E5DF] bg-white">
-          <div className="flex flex-col items-center border-b border-dashed border-[#E6E5DF] px-7 pt-5 pb-6 text-center">
+          <div className="flex flex-col items-center border-b border-dashed border-[#E6E5DF] px-6 pt-3.5 pb-4 text-center">
             {/* 書籤打孔圓點 */}
             <div
-              className="mb-4 h-3.5 w-3.5 rounded-full border border-[#D5D4CD] bg-[#F3F2EE] shadow-inner"
+              className="mb-2.5 h-3 w-3 rounded-full border border-[#D5D4CD] bg-[#F3F2EE] shadow-inner"
               aria-hidden="true"
             />
             <img
               src="/alula-logo.jpg"
               alt="Alula"
-              className="h-24 w-24 rounded-2xl border border-[#E6E5DF] bg-white object-cover shadow-xs"
+              className="h-20 w-20 rounded-2xl border border-[#E6E5DF] bg-white object-cover shadow-xs"
             />
-            <h1 className="font-editorial mt-3 text-2xl font-bold tracking-[0.18em] text-[#383B38]">
-              Alula
-            </h1>
-            <p className="mt-1.5 text-xs leading-relaxed text-[#5C605C]">
+            <p className="mt-2 text-xs leading-relaxed font-medium text-[#4A4D4A]">
               {mode === 'login'
                 ? '願您於批改之間，保有紙筆的從容與溫度。'
                 : mode === 'signup'
@@ -165,7 +162,7 @@ export function TeacherAuthGate({
             </p>
           </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4 px-6 py-6">
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3 px-6 py-4">
           {blockedEmail && (
             <div className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
               <p className="font-bold">
@@ -192,7 +189,7 @@ export function TeacherAuthGate({
                 type="button"
                 disabled={googleLoading || loading}
                 onClick={() => void handleGoogleSignIn()}
-                className="flex w-full items-center justify-center gap-2.5 rounded-2xl border border-[#DDD3C3] bg-white px-4 py-3 text-sm font-bold text-[#1C1917] shadow-2xs transition hover:bg-[#FAF6EE] disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-[#DDD3C3] bg-white px-4 py-2.5 text-sm font-bold text-[#1C1917] shadow-2xs transition hover:bg-[#FAF6EE] disabled:opacity-50"
               >
                 {googleLoading ? (
                   <Loader2 className="h-4 w-4 animate-spin text-[#1C1917]" />
@@ -336,12 +333,12 @@ export function TeacherAuthGate({
 
         {/* 書籤燕尾缺口 */}
         <svg
-          viewBox="0 0 390 28"
-          className="-mt-[1px] block h-7 w-full pointer-events-none drop-shadow-2xs"
+          viewBox="0 0 390 22"
+          className="-mt-[1px] block h-5 w-full pointer-events-none drop-shadow-2xs"
           aria-hidden="true"
         >
-          <path d="M0,0 L390,0 L390,26 L195,8 L0,26 Z" fill="#FFFFFF" />
-          <path d="M0,0 L0,26 L195,8 L390,26 L390,0" fill="none" stroke="#E6E5DF" strokeWidth="1.2" />
+          <path d="M0,0 L390,0 L390,20 L195,6 L0,20 Z" fill="#FFFFFF" />
+          <path d="M0,0 L0,20 L195,6 L390,20 L390,0" fill="none" stroke="#E6E5DF" strokeWidth="1.2" />
         </svg>
       </div>
     </div>
