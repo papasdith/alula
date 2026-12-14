@@ -1,0 +1,43 @@
+# Alula 上線與雲端安全設定備忘（Vercel ＋ Supabase）
+
+本文件整理 Alula 部署至 `https://alula-hk.vercel.app` 後的兩項可選雲端安全與查簿設定，隨時可按需要啟用。
+
+---
+
+## 1. 封鎖陌生人進入老師後台（老師白名單）
+
+同時保護 **前端介面** 與 **Supabase 資料庫**，學生仍可正常經功課代碼／Google 帳號作答，不會受影響。
+
+### 步驟 A：Vercel 前端白名單（必要）
+1. 打開 **Vercel Dashboard** → 進入你的 **Alula** 專案 → **Settings** → **Environment Variables**。
+2. 新增變數：
+   - **Key**：`VITE_TEACHER_EMAIL_ALLOWLIST`
+   - **Value**：填入允許登入老師後台的電郵地址（多個電郵用半形逗號分隔，例如 `teacher1@school.edu.hk,teacher2@gmail.com`）。
+3. 儲存後，到 **Deployments** 頁面按 **Redeploy**（或 `git push` 觸發重新部署）即生效。
+
+> **本地測試同步**：如想在本地 `localhost` 測試白名單，可在專案根目錄 `.env.local` 加上同一行 `VITE_TEACHER_EMAIL_ALLOWLIST=...`。
+
+### 步驟 B：Supabase 資料庫層鎖死（建議，雙重保險）
+1. 打開 **Supabase Dashboard** → 左側選單 **SQL Editor** → **New query**。
+2. 打開專案內的 [supabase/teacher_whitelist.sql](supabase/teacher_whitelist.sql)，將 SQL 內示例電郵改成你的老師電郵清單後，整段貼入 SQL Editor 按 **Run**。
+3. 之後如需新增合作老師或收費訂閱老師，只需在 Supabase **Table Editor → `teacher_whitelist`** 直接新增一列電郵（設 `active = true`），免改程式碼、即時生效。
+
+---
+
+## 2. 科主任免登入「一條連結全班查簿專頁」（`/inspect/...`）
+
+讓科主任／副主任只需點一條唯讀連結，毋須註冊或登入，即可翻閱全班學生已批改卷面、得分、氣泡評語並下載單生或全班 PDF。
+
+### 設定步驟
+1. 打開 **Supabase Dashboard** → 左側選單 **SQL Editor** → **New query**。
+2. 打開專案內的 [supabase/class_inspection_rpc.sql](supabase/class_inspection_rpc.sql)，整段複製貼入 SQL Editor 按 **Run**。
+3. 完成後，於 Alula 任何功課的 **全班總覽** 按 **「全班查簿連結」** 複製連結（格式為 `https://alula-hk.vercel.app/inspect/<WorkCode>/<8碼安全存取碼>`），直接發送給科主任即可使用。
+
+---
+
+## 3. Google OAuth 登入網址核對（已完成備忘）
+- **Supabase → Authentication → URL Configuration**：
+  - **Site URL**：`https://alula-hk.vercel.app`
+  - **Redirect URLs**：包含 `https://alula-hk.vercel.app/**` 與 `http://localhost:5173/**`
+- **Google Cloud Console → OAuth 2.0 用戶端 → 已授權的重新導向 URI**：
+  - `https://<你的Supabase專案ID>.supabase.co/auth/v1/callback`
