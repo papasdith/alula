@@ -376,15 +376,22 @@ export function GradingPage() {
     return () => window.clearTimeout(timer);
   }, [activeStudent?.id, activePage?.id, activePageIndex, docPages, students]);
 
+  // 讓鍵盤快捷鍵安全呼叫最新評分函式（避開宣告順序與過時閉包）
+  const zoneScoreChangeRef = useRef<
+    ((zoneId: string, targetScore: number | null) => Promise<void>) | null
+  >(null);
+
   // 電腦鍵盤快捷鍵（依批改模式自動切換 — 左右鍵永遠係該模式最高頻動作）：
   // - 單人批改（single）：←/→ 切題目（無框切頁）；PageUp/PageDown 換學生
   // - 全班逐題（by_question）：←/→ 換學生（鎖定同一題穿梭全班）；PageUp/PageDown 換題目
   // - 全班逐頁（by_page）：←/→ 換頁；PageUp/PageDown 換學生（鎖定同一頁）
+  // - 單鍵工具快切：P 紅筆 / H 螢光筆 / E 擦膠 / T 文字 / B 或 C 氣泡評語 / V 選取
+  // - 極速打分：選中題目框時 0–9 填分、F 滿分；Space/Enter 下一題
+  // - 縮放與投屏：+/- 縮放、⌘/Ctrl+0（或無選題時 0）還原 100%、A 開關匿名
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing) return;
       if (airplaySchemeZoneId || isExportModalOpen || isClassExportModalOpen || isPageGridOpen) return;
-      if (gradingViewMode === 'matrix') return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (
@@ -397,7 +404,148 @@ export function GradingPage() {
       ) {
         return;
       }
+
+      // ⌘/Ctrl + 0：隨時還原 100% 畫布縮放
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key === '0') {
+        if (gradingViewMode !== 'matrix') {
+          e.preventDefault();
+          store.setZoom(1);
+          store.showToast('畫布縮放已還原 100%', 'info');
+        }
+        return;
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const isPinEditorOpen = Boolean(document.querySelector('[data-pin-editor-open="true"]'));
+      const lowerKey = e.key.toLowerCase();
+
+      // A：一鍵開關匿名模式（全班總覽與批改頁皆適用，課堂投屏防露名）
+      if (!isPinEditorOpen && !e.shiftKey && lowerKey === 'a') {
+        e.preventDefault();
+        setAnonymousMode((prev) => {
+          const next = !prev;
+          store.showToast(next ? '已開啟匿名模式（已遮蓋學生姓名）' : '已關閉匿名模式', 'info');
+          return next;
+        });
+        return;
+      }
+
+      // 批改模式單鍵快切（總覽與批改頁皆適用）：M 總覽 / S 按人 / Q 按題 / G 按頁
+      if (!isPinEditorOpen && !e.shiftKey) {
+        if (lowerKey === 'm') {
+          e.preventDefault();
+          setGradingViewMode('matrix');
+          return;
+        }
+        if (lowerKey === 's') {
+          e.preventDefault();
+          setGradingViewMode('single');
+          return;
+        }
+        if (lowerKey === 'q') {
+          e.preventDefault();
+          setGradingViewMode('by_question');
+          return;
+        }
+        if (lowerKey === 'g') {
+          e.preventDefault();
+          setGradingViewMode('by_page');
+          return;
+        }
+      }
+
+      if (gradingViewMode === 'matrix') return;
+      if (isPinEditorOpen) return;
+
+      // 畫布縮放：+ / = 放大、- / _ 縮小
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        const nextZoom = Math.min(2.5, Math.round((store.zoom + 0.15) * 100) / 100);
+        store.setZoom(nextZoom);
+        return;
+      }
+      if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        const nextZoom = Math.max(0.5, Math.round((store.zoom - 0.15) * 100) / 100);
+        store.setZoom(nextZoom);
+        return;
+      }
+
+      // 單鍵工具快切（批改頁）
+      if (!e.shiftKey) {
+        if (lowerKey === 'p') {
+          e.preventDefault();
+          tool.setTool('pen');
+          return;
+        }
+        if (lowerKey === 'h') {
+          e.preventDefault();
+          tool.setTool('highlighter');
+          return;
+        }
+        if (lowerKey === 'e') {
+          e.preventDefault();
+          tool.setTool('eraser');
+          return;
+        }
+        if (lowerKey === 't') {
+          e.preventDefault();
+          tool.setTool('text');
+          return;
+        }
+        if (lowerKey === 'b') {
+          e.preventDefault();
+          tool.setTool('pin');
+          return;
+        }
+        if (lowerKey === 'v') {
+          e.preventDefault();
+          tool.setTool('select');
+          return;
+        }
+      }
+
+      // 選中題目框時的一鍵極速打分：0–9 填分、F 滿分（若未選中題目框，單按 0 則還原 100% 縮放）
+      const activeFocusedZoneId =
+        viewingSchemeZoneId ??
+        focusZoneState?.zoneId ??
+        (gradingViewMode === 'by_question' ? batchZoneId : null);
+      const activeFocusedZone = activeFocusedZoneId
+        ? orderedZones.find((z) => z.id === activeFocusedZoneId) ?? null
+        : null;
+
+      if (!e.shiftKey && lowerKey === 'f' && activeFocusedZone) {
+        e.preventDefault();
+        void zoneScoreChangeRef.current?.(activeFocusedZone.id, activeFocusedZone.maxScore);
+        store.showToast(
+          `${activeFocusedZone.label}：已給滿分（${activeFocusedZone.maxScore}/${activeFocusedZone.maxScore}）`,
+          'success',
+        );
+        return;
+      }
+
+      if (!e.shiftKey && /^[0-9]$/.test(e.key)) {
+        if (activeFocusedZone) {
+          e.preventDefault();
+          const rawScore = Number(e.key);
+          const clamped =
+            activeFocusedZone.maxScore > 0
+              ? Math.min(activeFocusedZone.maxScore, rawScore)
+              : rawScore;
+          void zoneScoreChangeRef.current?.(activeFocusedZone.id, clamped);
+          store.showToast(
+            `${activeFocusedZone.label}：${clamped}/${activeFocusedZone.maxScore} 分`,
+            'info',
+          );
+          return;
+        }
+        if (e.key === '0') {
+          e.preventDefault();
+          store.setZoom(1);
+          store.showToast('畫布縮放已還原 100%', 'info');
+          return;
+        }
+      }
 
       const isSpaceKey = e.code === 'Space' || e.key === ' ';
       const isEnterKey = e.key === 'Enter';
@@ -405,13 +553,6 @@ export function GradingPage() {
       const isArrowKey = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
       if (!isPageUpDown && !isArrowKey && !isSpaceKey && !isEnterKey) return;
 
-      // 若正在開啟氣泡評語／錄音編輯卡，把 Space / Enter 留給該彈卡處理（Enter = 確定）
-      if (
-        (isSpaceKey || isEnterKey) &&
-        document.querySelector('[data-pin-editor-open="true"]')
-      ) {
-        return;
-      }
       // 若老師目前正選取文字工具（text），不以 Enter 跳題，避免干擾文字操作
       if (isEnterKey && tool.activeTool === 'text') {
         return;
@@ -541,7 +682,7 @@ export function GradingPage() {
     activePage?.id,
     pages,
     activeDoc?.id,
-    tool.activeTool,
+    tool,
     store,
   ]);
 
@@ -1203,8 +1344,13 @@ export function GradingPage() {
   };
 
   const handleZoneScoreChange = async (zoneId: string, targetScore: number | null) => {
+    if (focusZoneState?.zoneId !== zoneId) {
+      setFocusZoneState({ zoneId, nonce: Date.now() });
+    }
+    setBatchZoneId(zoneId);
     await handleZoneScoreChangeForStudent(activeStudent.id, zoneId, targetScore);
   };
+  zoneScoreChangeRef.current = handleZoneScoreChange;
 
   const handleClearHandForStudent = (stuId: string) => {
     const target = students.find((s) => s.id === stuId);
@@ -1673,11 +1819,33 @@ export function GradingPage() {
     store.setActivePageId(docPages[nextIdx].id);
   };
 
+  /** 僅跳至並鎖定該題（點「題號」時使用，不主動彈出評分卡；若評分卡本來已開著則同步切換至該題） */
+  const handleFocusZoneOnly = (zoneId: string) => {
+    const targetZone = zones.find((z) => z.id === zoneId);
+    if (targetZone && targetZone.pageId !== activePage?.id) {
+      const targetPage = pages.find((p) => p.id === targetZone.pageId);
+      if (targetPage && targetPage.documentId !== activeDoc?.id) {
+        store.setActiveDocId(targetPage.documentId);
+      }
+      store.setActivePageId(targetZone.pageId);
+    }
+    setBatchZoneId(zoneId);
+    setFocusZoneState({ zoneId, nonce: Date.now() });
+    if (viewingSchemeZoneId !== null) {
+      store.setViewingSchemeZoneId(zoneId);
+    }
+  };
+
   const handleSelectZoneForScheme = (
     zoneId: string,
     toggleIfSame = false,
-    shouldScrollToZone = false,
+    shouldScrollToZone = true,
   ) => {
+    // 無論是否收起浮動評分卡，都鎖定該題為目前焦點題目，令之後按 → / Space / Enter 必然跳去「該題之後一題」
+    setBatchZoneId(zoneId);
+    if (shouldScrollToZone) {
+      setFocusZoneState({ zoneId, nonce: Date.now() });
+    }
     if (toggleIfSame && schemeLayoutMode === 'floating' && viewingSchemeZoneId === zoneId && !schemeMinimized) {
       store.setViewingSchemeZoneId(null);
       return;
@@ -1691,11 +1859,7 @@ export function GradingPage() {
       store.setActivePageId(targetZone.pageId);
     }
     store.setViewingSchemeZoneId(zoneId);
-    setBatchZoneId(zoneId);
     setSchemeMinimized(false);
-    if (shouldScrollToZone) {
-      setFocusZoneState({ zoneId, nonce: Date.now() });
-    }
   };
 
   const stepQuestion = (delta: -1 | 1, openSchemeIfClosed = true) => {
@@ -2189,8 +2353,8 @@ export function GradingPage() {
               isFullscreen={isFullscreen}
               onZoomChange={store.setZoom}
               onToggleFullscreen={() => void toggleFullscreen()}
-              onSelectZone={(id) => handleSelectZoneForScheme(id, true)}
-              onToggleScheme={(id) => handleSelectZoneForScheme(id, true)}
+              onSelectZone={(id) => handleFocusZoneOnly(id)}
+              onToggleScheme={(id) => handleSelectZoneForScheme(id, true, true)}
               onCommitStrokes={handleCommitStrokes}
               onCommitTexts={handleCommitTexts}
               onCommitStickers={handleCommitStickers}

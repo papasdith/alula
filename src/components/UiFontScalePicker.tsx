@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Type } from 'lucide-react';
+import { Keyboard, Type } from 'lucide-react';
 import {
   clampUiFontScale,
   loadSavedUiFontScale,
   persistUiFontScale,
   UI_FONT_SCALE_OPTIONS,
 } from '@/core';
+import { ShortcutsCheatsheetModal } from './ShortcutsCheatsheetModal';
 
 const FONT_SCALE_EVENT = 'alula-ui-font-scale-change';
 
@@ -27,7 +28,28 @@ export interface UiFontScalePickerProps {
 export function UiFontScalePicker({ variant = 'compact', extraMenuNode }: UiFontScalePickerProps) {
   const [scale, setScale] = useState<number>(() => loadSavedUiFontScale());
   const [open, setOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
+
+  // 全站按 ? 隨時開關「快捷鍵一覽」
+  useEffect(() => {
+    if (variant !== 'compact') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+        return;
+      }
+      if (e.key === '?' || (e.shiftKey && e.code === 'Slash')) {
+        e.preventDefault();
+        setOpen(false);
+        setShortcutsOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [variant]);
 
   useEffect(() => {
     const onSync = (ev: Event) => {
@@ -142,6 +164,24 @@ export function UiFontScalePicker({ variant = 'compact', extraMenuNode }: UiFont
               A+ 放大
             </button>
           </div>
+          <div className="mt-2 border-t border-dashed border-[#E6E5DF] pt-2">
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                setShortcutsOpen(true);
+              }}
+              className="flex w-full items-center justify-between rounded-lg border border-[#E6E5DF] bg-[#F8F9F7] px-2.5 py-1.5 text-xs font-semibold text-[#2F3330] transition hover:border-[#537B9C] hover:bg-[#EBF2F7] hover:text-[#355570]"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Keyboard className="h-3.5 w-3.5 text-[#537B9C]" />
+                快捷鍵與手勢一覽
+              </span>
+              <kbd className="rounded border border-[#DCDCD5] bg-white px-1 font-mono text-[10px] text-[#6B7278]">
+                ?
+              </kbd>
+            </button>
+          </div>
           {extraMenuNode && (
             <div className="mt-2 border-t border-dashed border-[#E6E5DF] pt-2">
               {extraMenuNode}
@@ -149,6 +189,7 @@ export function UiFontScalePicker({ variant = 'compact', extraMenuNode }: UiFont
           )}
         </div>
       )}
+      <ShortcutsCheatsheetModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
   );
 }

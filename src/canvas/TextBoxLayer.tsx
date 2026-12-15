@@ -262,18 +262,40 @@ export function TextBoxLayer({
                   A+
                 </button>
                 <div className="mx-0.5 h-3.5 w-px bg-slate-200" />
-                {INK_COLORS.slice(0, 4).map((c) => (
-                  <button
-                    key={c.hex}
-                    type="button"
-                    title={c.name}
-                    onClick={() => changeColor(tb, c.hex)}
-                    className={`h-4 w-4 rounded-full border ${
-                      tb.color === c.hex ? 'scale-110 border-slate-900' : 'border-white'
-                    }`}
-                    style={{ backgroundColor: c.hex }}
-                  />
-                ))}
+                <div className="flex flex-wrap items-center gap-1">
+                  {INK_COLORS.map((c) => (
+                    <button
+                      key={c.hex}
+                      type="button"
+                      title={c.name}
+                      onClick={() => changeColor(tb, c.hex)}
+                      className={`h-4 w-4 rounded-full border transition hover:scale-110 ${
+                        tb.color.toLowerCase() === c.hex.toLowerCase()
+                          ? 'scale-115 border-slate-900 ring-1 ring-slate-900/25'
+                          : 'border-white shadow-2xs'
+                      }`}
+                      style={{ backgroundColor: c.hex }}
+                    />
+                  ))}
+                  <label
+                    title="自由選色（開啟調色盤）"
+                    onClick={(e) => e.stopPropagation()}
+                    className="relative flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-white shadow-2xs transition hover:scale-110"
+                    style={{
+                      background:
+                        'conic-gradient(#EF4444, #F59E0B, #EAB308, #22C55E, #06B6D4, #3B82F6, #A855F7, #EC4899, #EF4444)',
+                    }}
+                  >
+                    <span className="h-1.5 w-1.5 rounded-full bg-white/90" />
+                    <input
+                      type="color"
+                      aria-label="自由選色"
+                      value={/^#[0-9a-fA-F]{6}$/.test(tb.color) ? tb.color : '#D9381E'}
+                      onChange={(e) => changeColor(tb, e.target.value)}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
                 <button
                   type="button"
                   onClick={() => deleteBox(tb.id)}
@@ -338,23 +360,60 @@ export function TextBoxLayer({
                   style={{ fontSize: `${fontSizePx}px`, color: tb.color }}
                   className="w-full resize-none bg-transparent font-medium leading-relaxed outline-none"
                 />
-                <div className="mt-1.5 flex items-center justify-end gap-1.5 border-t border-slate-100 pt-1.5">
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => cancelEdit(tb)}
-                    className="rounded-lg px-2 py-0.5 text-[11px] font-bold text-slate-500 hover:bg-slate-100"
-                  >
-                    取消
-                  </button>
-                  <button
-                    type="button"
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => commitEdit(tb, editValue)}
-                    className="rounded-lg bg-[#1E3A5F] px-2.5 py-0.5 text-[11px] font-bold text-white hover:bg-[#162C49]"
-                  >
-                    完成
-                  </button>
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-slate-100 pt-1.5">
+                  <div className="flex flex-wrap items-center gap-1">
+                    {INK_COLORS.map((c) => (
+                      <button
+                        key={c.hex}
+                        type="button"
+                        title={c.name}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => changeColor(tb, c.hex)}
+                        className={`h-3.5 w-3.5 rounded-full border transition hover:scale-110 ${
+                          tb.color.toLowerCase() === c.hex.toLowerCase()
+                            ? 'scale-115 border-slate-900 ring-1 ring-slate-900/25'
+                            : 'border-white shadow-2xs'
+                        }`}
+                        style={{ backgroundColor: c.hex }}
+                      />
+                    ))}
+                    <label
+                      title="自由選色（開啟調色盤）"
+                      onMouseDown={(e) => e.preventDefault()}
+                      className="relative flex h-3.5 w-3.5 cursor-pointer items-center justify-center rounded-full border border-white shadow-2xs transition hover:scale-110"
+                      style={{
+                        background:
+                          'conic-gradient(#EF4444, #F59E0B, #EAB308, #22C55E, #06B6D4, #3B82F6, #A855F7, #EC4899, #EF4444)',
+                      }}
+                    >
+                      <span className="h-1 w-1 rounded-full bg-white/90" />
+                      <input
+                        type="color"
+                        aria-label="自由選色"
+                        value={/^#[0-9a-fA-F]{6}$/.test(tb.color) ? tb.color : '#D9381E'}
+                        onChange={(e) => changeColor(tb, e.target.value)}
+                        className="sr-only"
+                      />
+                    </label>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => cancelEdit(tb)}
+                      className="rounded-lg px-2 py-0.5 text-[11px] font-bold text-slate-500 hover:bg-slate-100"
+                    >
+                      取消
+                    </button>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => commitEdit(tb, editValue)}
+                      className="rounded-lg bg-[#1E3A5F] px-2.5 py-0.5 text-[11px] font-bold text-white hover:bg-[#162C49]"
+                    >
+                      完成
+                    </button>
+                  </div>
                 </div>
               </div>
             ) : (
