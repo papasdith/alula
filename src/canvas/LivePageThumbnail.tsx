@@ -12,6 +12,10 @@ export interface LivePageThumbnailProps {
   stickers?: readonly StickerItem[];
   /** 若指定 AnswerZone，則自動裁切放大該答題區（供「全班逐題」模式聚焦該題作答） */
   cropZone?: AnswerZone | null;
+  /** 高清大圖模式（供並排投屏講評使用，避免低解析縮圖放大起格） */
+  highRes?: boolean;
+  /** 點擊縮圖上的快捷印章時即時移除該印章 */
+  onRemoveSticker?: (stickerId: string) => void;
   className?: string;
 }
 
@@ -27,6 +31,8 @@ export function LivePageThumbnail({
   feedbackStrokes = [],
   stickers = [],
   cropZone = null,
+  highRes = false,
+  onRemoveSticker,
   className = '',
 }: LivePageThumbnailProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -55,8 +61,8 @@ export function LivePageThumbnail({
 
   const { resolvedUrl: resolvedThumbUrl } = useResolvedPageImageUrl(
     baseImageUrlOverride || page.baseImageUrl,
-    380,
-    { enabled: isVisible, priority: 'low' },
+    highRes ? 1400 : 380,
+    { enabled: isVisible, priority: highRes ? 'high' : 'low' },
   );
   const [naturalSize, setNaturalSize] = useState<{ w: number; h: number }>({
     w: Math.max(1, page.width),
@@ -74,7 +80,7 @@ export function LivePageThumbnail({
     ? (cropZone.h * naturalSize.h) / Math.max(1, cropZone.w * naturalSize.w)
     : naturalSize.h / Math.max(1, naturalSize.w);
 
-  const thumbW = cropZone ? 360 : 220;
+  const thumbW = highRes ? 1200 : cropZone ? 360 : 220;
   const thumbH = Math.max(48, Math.round(thumbW * realAspect));
 
   useEffect(() => {
@@ -173,11 +179,58 @@ export function LivePageThumbnail({
         className="pointer-events-none absolute inset-0 h-full w-full"
       />
 
-      {stickers.length > 0 && !cropZone && (
-        <span className="pointer-events-none absolute right-1 bottom-1 rounded-full bg-[#D9381E]/90 px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow-2xs">
-          🏷 {stickers.length}
-        </span>
-      )}
+      {/* 在縮圖右上角清晰顯示最新快捷回饋印章（全頁與按題裁切模式皆可見） */}
+      {(() => {
+        const visibleStickers = cropZone
+          ? stickers.filter(
+              (s) =>
+                s.x >= cropZone.x - 0.06 &&
+                s.x <= cropZone.x + cropZone.w + 0.06 &&
+                s.y >= cropZone.y - 0.06 &&
+                s.y <= cropZone.y + cropZone.h + 0.06,
+            )
+          : stickers;
+        const quickLabels = visibleStickers
+          .filter((s) => s.id.startsWith('stk_q_') || s.category === 'comment')
+          .slice(-2);
+        return (
+          <>
+            {quickLabels.length > 0 && (
+              <div className="absolute top-1 right-1 z-10 flex max-w-[90%] flex-wrap justify-end gap-0.5">
+                {quickLabels.map((st) =>
+                  onRemoveSticker ? (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemoveSticker(st.id);
+                      }}
+                      title={`點擊移除「${st.label}」印章`}
+                      className="inline-flex items-center gap-0.5 truncate rounded-[4px] border border-[#E6E5DF] bg-white/95 px-1.5 py-0.5 text-[9px] font-bold text-[#272A27] shadow-2xs backdrop-blur-xs transition hover:border-[#B55647] hover:bg-[#FCF6F5] hover:text-[#B55647]"
+                    >
+                      <span>{st.label}</span>
+                      <span className="opacity-60">×</span>
+                    </button>
+                  ) : (
+                    <span
+                      key={st.id}
+                      className="pointer-events-none truncate rounded-[4px] border border-[#E6E5DF] bg-white/92 px-1.5 py-0.5 text-[9px] font-bold text-[#272A27] shadow-2xs backdrop-blur-xs"
+                    >
+                      {st.label}
+                    </span>
+                  ),
+                )}
+              </div>
+            )}
+            {visibleStickers.length > 0 && quickLabels.length === 0 && !cropZone && (
+              <span className="pointer-events-none absolute right-1 bottom-1 rounded-full bg-[#B55647]/90 px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow-2xs">
+                🏷 {visibleStickers.length}
+              </span>
+            )}
+          </>
+        );
+      })()}
     </div>
   );
 }

@@ -108,3 +108,33 @@ export function buildStudentKey(studentNo: string | undefined, displayName: stri
   const normalizedNo = /^\d$/.test(rawNo) ? `0${rawNo}` : rawNo;
   return `${normalizedNo} ${cleanName}`.trim();
 }
+
+/**
+ * 清除學生顯示名稱中的電郵地址（例如「陳子朗 (s202501@school.edu.hk)」→「陳子朗」），
+ * 確保所有老師名單、下拉選單與投屏皆簡潔乾淨不露電郵。
+ */
+export function stripEmailFromName(raw: string): string {
+  const cleaned = raw
+    .replace(/\s*[（(][^\s()（）]*@[^\s()（）]*[）)]/g, '')
+    .replace(/\s*<[^\s<>]*@[^\s<>]*>/g, '')
+    .replace(/\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleaned) return cleaned;
+  // 若原字串本身純屬電郵，取 @ 前段作為顯示稱呼
+  const atIdx = raw.indexOf('@');
+  return atIdx > 0 ? raw.slice(0, atIdx).trim() : raw.trim();
+}
+
+export function formatCleanStudentLabel(student: {
+  studentNo?: string;
+  displayName?: string;
+  studentKey?: string;
+}): string {
+  const name = stripEmailFromName(student.displayName || student.studentKey || '');
+  const no = (student.studentNo ?? '').trim();
+  if (no && !name.startsWith(no)) {
+    return `${no} ${name}`.trim();
+  }
+  return name;
+}

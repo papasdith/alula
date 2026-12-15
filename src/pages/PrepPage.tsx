@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Upload } from 'lucide-react';
 import {
   createCommand,
+  formatCleanStudentLabel,
   getSchemeBankPairingStatus,
   loadLessonScoringConfig,
   normalizeZoneLabelKey,
@@ -912,8 +913,7 @@ export function PrepPage() {
                     )
                     .map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.studentNo ? `${s.studentNo} ` : ''}
-                        {s.displayName}
+                        {formatCleanStudentLabel(s)}
                       </option>
                     ))}
                 </select>

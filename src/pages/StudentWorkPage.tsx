@@ -9,6 +9,8 @@ import {
   Hand,
   Link2,
   Loader2,
+  Lock,
+  Timer,
 } from 'lucide-react';
 import {
   buildStudentPreviewPath,
@@ -29,11 +31,13 @@ import {
   markRemoteBroadcastReceived,
   studentRepo,
   subscribeLessonRealtime,
+  type ClassroomControlState,
   type LessonWorkspaceBundle,
   type RealtimeConnectionState,
 } from '@/core/storage';
 import { WorksheetBoard } from '@/canvas/WorksheetBoard';
 import { exportStudentPdf } from '@/canvas/exportStudentPdf';
+import { formatRemainingSeconds } from '@/components/ClassroomControlPopover';
 import {
   STUDENT_HIGHLIGHTER_COLORS,
   STUDENT_INK_COLORS,
@@ -80,6 +84,38 @@ export function StudentWorkPage({
   const [highlighterWidthRatio, setHighlighterWidthRatio] = useState(0.02);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const [realtimeState, setRealtimeState] = useState<RealtimeConnectionState>('connecting');
+  const [dismissedQuickStampIds, setDismissedQuickStampIds] = useState<string[]>([]);
+  const [classroomControl, setClassroomControl] = useState<ClassroomControlState>({
+    frozen: false,
+    timerEndsAt: null,
+  });
+  const [timerNowMs, setTimerNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!classroomControl.timerEndsAt) return;
+    const id = window.setInterval(() => setTimerNowMs(Date.now()), 500);
+    return () => window.clearInterval(id);
+  }, [classroomControl.timerEndsAt]);
+
+  const studentTimerPaused =
+    typeof classroomControl.timerPausedRemainingSec === 'number' &&
+    classroomControl.timerPausedRemainingSec >= 0;
+  const studentTimerText = formatRemainingSeconds(
+    classroomControl.timerEndsAt,
+    timerNowMs,
+    classroomControl.timerPausedRemainingSec,
+  );
+  const studentTimerUrgent = Boolean(
+    !studentTimerPaused &&
+      classroomControl.timerEndsAt &&
+      classroomControl.timerEndsAt - timerNowMs <= 30_000 &&
+      classroomControl.timerEndsAt > timerNowMs,
+  );
+  const studentTimerEnded = Boolean(
+    !studentTimerPaused &&
+      classroomControl.timerEndsAt &&
+      classroomControl.timerEndsAt <= timerNowMs,
+  );
   const [copiedLink, setCopiedLink] = useState(false);
   const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null);
   const [showScoreBreakdown, setShowScoreBreakdown] = useState(false);
@@ -252,7 +288,20 @@ export function StudentWorkPage({
     if (!lessonId || !studentId) return;
 
     return subscribeLessonRealtime(lessonId, {
-      onConnectionStateChange: setRealtimeState,
+      onConnectionStateChange: (next) => {
+        setRealtimeState(next);
+        if (next === 'connected') {
+          broadcastLessonEvent(lessonId, {
+            type: 'classroom_state_request',
+            senderId: getSyncClientId(),
+            sentAt: Date.now(),
+          });
+        }
+      },
+      onClassroomControlBroadcast: (nextState) => {
+        setTimerNowMs(Date.now());
+        setClassroomControl(nextState);
+      },
       onNeedResync: () => {
         void syncLatestStudentWorkspace();
       },
@@ -932,6 +981,66 @@ export function StudentWorkPage({
         )}
       </header>
 
+      {/* 課堂同步倒數計時膠囊（老師啟動計時時顯示） */}
+      {studentTimerText && (
+        <div
+          className={`flex shrink-0 items-center justify-center gap-2 border-b px-4 py-1.5 text-xs font-bold transition ${
+            studentTimerEnded
+              ? 'border-[#E6C5BE] bg-[#FCF6F5] text-[#B55647]'
+              : studentTimerUrgent
+                ? 'border-amber-200 bg-amber-50 text-amber-800'
+                : 'border-[#CAD8E4] bg-[#EEF3F7] text-[#355570]'
+          }`}
+        >
+          <Timer className="h-3.5 w-3.5" />
+          <span>
+            {studentTimerPaused
+              ? `計時暫停中 · 剩餘 ${studentTimerText}`
+              : studentTimerEnded
+                ? '計時結束！請停筆並留意老師指示'
+                : `課堂倒數計時：${studentTimerText}`}
+          </span>
+        </div>
+      )}
+
+      {/* 本頁老師即時快捷回饋印章（放大常駐於 Header 下方，捲動寫字亦清晰可見，學生閱後可按「已知悉」） */}
+      {(() => {
+        const activeQuickStamps = (activeStudentPageData?.stickers ?? []).filter(
+          (s) => s.id.startsWith('stk_q_') && !dismissedQuickStampIds.includes(s.id),
+        );
+        if (activeQuickStamps.length === 0) return null;
+        return (
+          <div className="flex shrink-0 flex-wrap items-center justify-center gap-2 border-b border-[#E6E5DF] bg-white px-4 py-2 shadow-2xs">
+            <span className="text-xs font-bold text-[#4A4D4A]">老師即時回饋：</span>
+            {activeQuickStamps.map((st) => {
+              const isWarn = st.label.includes('偏離') || st.label.includes('⚠️');
+              return (
+                <span
+                  key={st.id}
+                  className={`inline-flex items-center gap-1.5 rounded-[8px] border px-3 py-1 text-sm font-bold shadow-2xs ${
+                    isWarn
+                      ? 'border-[#E6C5BE] bg-[#FCF6F5] text-[#B55647]'
+                      : 'border-[#CAD8E4] bg-[#EEF3F7] text-[#355570]'
+                  }`}
+                >
+                  <span>{st.label}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDismissedQuickStampIds((prev) => [...prev, st.id])
+                    }
+                    title="已知悉並收起提示"
+                    className="ml-0.5 rounded px-1 text-[11px] font-medium opacity-70 hover:bg-black/5 hover:opacity-100"
+                  >
+                    已知悉
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+        );
+      })()}
+
       {/* 主紙張作答畫布 */}
       {activePage ? (
         <WorksheetBoard
@@ -994,6 +1103,26 @@ export function StudentWorkPage({
         onUndo={() => runScopedUndo(historyScopeKey)}
         onRedo={() => runScopedRedo(historyScopeKey)}
       />
+      {/* 老師鎖筆（Freeze Screen）柔和磨砂遮罩 */}
+      {classroomControl.frozen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#F4F3EF]/85 p-6 backdrop-blur-md">
+          <div className="alula-card max-w-sm rounded-2xl p-7 text-center">
+            <div className="mx-auto mb-3.5 flex h-12 w-12 items-center justify-center rounded-xl bg-[#FCF6F5] text-[#B55647]">
+              <Lock className="h-6 w-6" />
+            </div>
+            <h2 className="text-lg font-bold text-[#272A27]">暫停作答中</h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#4A4D4A]">
+              {classroomControl.freezeMessage || '老師暫停作答中，請抬頭聆聽講解。'}
+            </p>
+            {studentTimerText && !studentTimerEnded && (
+              <div className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-[#CAD8E4] bg-[#EEF3F7] px-3 py-1.5 font-mono text-xs font-bold text-[#355570]">
+                <Timer className="h-3.5 w-3.5" />
+                倒數 {studentTimerText}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

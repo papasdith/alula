@@ -89,7 +89,6 @@ export function HomePortalView({
           </div>
 
           <div className="flex items-center gap-2">
-            <UiFontScalePicker variant="compact" />
             {cloudEnabled && teacherEmail && (
               <button
                 type="button"
@@ -103,6 +102,7 @@ export function HomePortalView({
                 <LogOut className="h-3.5 w-3.5" />
               </button>
             )}
+            <UiFontScalePicker variant="compact" />
           </div>
         </div>
       </header>

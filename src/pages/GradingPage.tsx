@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildClassInspectPath,
   buildStudentPreviewPath,
@@ -8,6 +8,7 @@ import {
   createCommand,
   evaluateScoringFormula,
   evaluateSectionWeightedScore,
+  formatCleanStudentLabel,
   loadLessonScoringConfig,
   saveLessonScoringConfig,
   type AnswerZone,
@@ -34,12 +35,14 @@ import {
   markRemoteBroadcastReceived,
   studentRepo,
   subscribeLessonRealtime,
+  type ClassroomControlState,
   type RealtimeConnectionState,
 } from '@/core/storage';
 import { WorksheetBoard } from '@/canvas/WorksheetBoard';
 import { exportClassGradedPdf, exportGradedPdf } from '@/canvas/exportStudentPdf';
 import { prewarmPdfPageImage } from '@/canvas/pdfPageCache';
 import { ClassExportPdfModal } from '@/components/ClassExportPdfModal';
+import { ClassroomControlPopover } from '@/components/ClassroomControlPopover';
 import { ClassViewWorkMatrix } from '@/components/ClassViewWorkMatrix';
 import { FloatingToolDock } from '@/components/FloatingToolDock';
 import { MarkingSchemeCard } from '@/components/MarkingSchemeCard';
@@ -50,6 +53,7 @@ import { TeacherExportPdfModal } from '@/components/TeacherExportPdfModal';
 import {
   StudentSwitcherBar,
   WorksheetPaneOverlays,
+  type GradingViewMode,
 } from '@/components/StudentSwitcherBar';
 import { useToolStore } from '@/store/useToolStore';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
@@ -85,11 +89,79 @@ export function GradingPage() {
 
   const [anonymousMode, setAnonymousMode] = useState(false);
   const gradingViewMode = useWorkspaceStore((s) => s.gradingViewMode);
-  const setGradingViewMode = useWorkspaceStore((s) => s.setGradingViewMode);
+  const setStoreGradingViewMode = useWorkspaceStore((s) => s.setGradingViewMode);
+  const setGradingViewMode = useCallback(
+    (next: GradingViewMode, opts?: { skipHistory?: boolean }) => {
+      const prev = useWorkspaceStore.getState().gradingViewMode;
+      if (!opts?.skipHistory && prev !== next && typeof window !== 'undefined') {
+        try {
+          window.history.pushState(
+            { ...(window.history.state ?? {}), alulaGradingMode: next },
+            '',
+            window.location.pathname + window.location.search,
+          );
+        } catch {
+          // 忽略
+        }
+      }
+      setStoreGradingViewMode(next);
+    },
+    [setStoreGradingViewMode],
+  );
+
+  useEffect(() => {
+    const onPopState = (ev: PopStateEvent) => {
+      const mode = ev.state?.alulaGradingMode as GradingViewMode | undefined;
+      if (mode === 'matrix' || mode === 'single' || mode === 'by_page' || mode === 'by_question') {
+        setStoreGradingViewMode(mode);
+      } else if (window.location.pathname.endsWith('/grading')) {
+        setStoreGradingViewMode('matrix');
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [setStoreGradingViewMode]);
   const [batchZoneId, setBatchZoneId] = useState<string | null>(null);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isClassExportModalOpen, setIsClassExportModalOpen] = useState(false);
   const [isScoringFormulaOpen, setIsScoringFormulaOpen] = useState(false);
+  const [classroomControl, setClassroomControl] = useState<ClassroomControlState>({
+    frozen: false,
+    freezeMessage: '老師暫停作答中，請抬頭聆聽講解。',
+    timerEndsAt: null,
+  });
+  const classroomControlRef = useRef<ClassroomControlState>(classroomControl);
+  classroomControlRef.current = classroomControl;
+  const [studentLiveActiveMap, setStudentLiveActiveMap] = useState<Record<string, number>>({});
+
+  const handleChangeClassroomControl = useCallback(
+    (next: ClassroomControlState) => {
+      setClassroomControl(next);
+      classroomControlRef.current = next;
+      if (lesson?.id) {
+        broadcastLessonEvent(lesson.id, {
+          type: 'classroom_control',
+          senderId: getSyncClientId(),
+          sentAt: Date.now(),
+          state: next,
+        });
+      }
+      if (next.frozen !== classroomControl.frozen) {
+        useWorkspaceStore
+          .getState()
+          .showToast(
+            next.frozen ? '⏸ 已鎖定全班學生畫布（暫停作答）' : '▶ 已解鎖全班畫布，學生可繼續作答',
+            next.frozen ? 'info' : 'success',
+          );
+      } else if (next.timerEndsAt && next.timerEndsAt !== classroomControl.timerEndsAt) {
+        const mins = Math.round(((next.timerDurationSec ?? 60) / 60) * 10) / 10;
+        useWorkspaceStore
+          .getState()
+          .showToast(`⏱ 已啟動全班同步倒數計時（${mins} 分鐘）`, 'success');
+      }
+    },
+    [lesson?.id, classroomControl.frozen, classroomControl.timerEndsAt],
+  );
   const [scoringConfig, setScoringConfig] = useState<LessonScoringConfig>(() =>
     loadLessonScoringConfig(lesson?.id ?? ''),
   );
@@ -573,6 +645,18 @@ export function GradingPage() {
       onNeedResync: () => {
         void syncLatestWorkspace();
       },
+      onClassroomStateRequestBroadcast: () => {
+        // 學生剛入座或刷新頁面時，自動回傳目前鎖筆／倒數計時狀態
+        const cur = classroomControlRef.current;
+        if (cur.frozen || (cur.timerEndsAt && cur.timerEndsAt > Date.now())) {
+          broadcastLessonEvent(lessonId, {
+            type: 'classroom_control',
+            senderId: getSyncClientId(),
+            sentAt: Date.now(),
+            state: cur,
+          });
+        }
+      },
       onPageChange: (updatedPage) => {
         if (isRemoteBroadcastFresh(`master-layer:${updatedPage.id}`)) return;
         useWorkspaceStore.setState((s) => ({
@@ -624,6 +708,7 @@ export function GradingPage() {
       },
       onStudentLayerBroadcast: ({ studentDocId, pageId, studentStrokes, studentTexts }) => {
         markRemoteBroadcastReceived(`student-layer:${studentDocId}:${pageId}`);
+        setStudentLiveActiveMap((prev) => ({ ...prev, [studentDocId]: Date.now() }));
         useWorkspaceStore.setState((s) => {
           const idx = s.studentPageData.findIndex(
             (pd) => pd.studentDocId === studentDocId && pd.pageId === pageId,
@@ -1148,6 +1233,81 @@ export function GradingPage() {
     }
   };
 
+  const handleRemoveStickerForStudent = (stuId: string, pageId: string, stickerId: string) => {
+    const existing = studentPageData.find(
+      (pd) => pd.studentDocId === stuId && pd.pageId === pageId,
+    );
+    if (!existing) return;
+    const removed = existing.stickers.find((s) => s.id === stickerId);
+    const nextStickers = existing.stickers.filter((s) => s.id !== stickerId);
+    applyFeedbackLocally(
+      stuId,
+      pageId,
+      existing.feedbackStrokes,
+      existing.feedbackTexts,
+      nextStickers,
+    );
+    if (removed) {
+      store.showToast(`已移除「${removed.label}」印章`, 'info');
+    }
+  };
+
+  const handleQuickSendStamp = (
+    stuId: string,
+    pageId: string,
+    label: string,
+    _color: string,
+    targetZone?: AnswerZone | null,
+  ) => {
+    const existing = studentPageData.find(
+      (pd) => pd.studentDocId === stuId && pd.pageId === pageId,
+    );
+    const prevStrokes = existing?.feedbackStrokes ?? [];
+    const prevTexts = existing?.feedbackTexts ?? [];
+    const prevStickers = existing?.stickers ?? [];
+
+    // 若該頁（或該題）已有同名快捷印章，再點一次即自動移除（Toggle）
+    const duplicate = prevStickers.find((s) => s.id.startsWith('stk_q_') && s.label === label);
+    if (duplicate) {
+      handleRemoveStickerForStudent(stuId, pageId, duplicate.id);
+      return;
+    }
+
+    const existingQuickCount = prevStickers.filter((s) => s.id.startsWith('stk_q_')).length;
+    const now = Date.now();
+    // 若於「按題總覽」送出，精準貼於該題答題框右上角內側；否則貼於頁面右上安全區
+    const posX = targetZone
+      ? Math.max(0.06, Math.min(0.92, targetZone.x + targetZone.w - 0.08))
+      : 0.78;
+    const posY = targetZone
+      ? Math.max(
+          0.04,
+          Math.min(0.92, targetZone.y + 0.03 + (existingQuickCount % 3) * 0.045),
+        )
+      : Math.min(0.86, 0.08 + existingQuickCount * 0.06);
+
+    const newSticker: StickerItem = {
+      id: `stk_q_${now}_${Math.random().toString(36).slice(2, 5)}`,
+      presetId: label.includes('偏離') ? 'comment_warn' : 'comment_quick',
+      category: 'comment',
+      label,
+      bgStyle: 'solid',
+      x: posX,
+      y: posY,
+      scale: 1.35,
+      createdAt: now,
+    };
+    const nextStickers = [...prevStickers, newSticker];
+    applyFeedbackLocally(stuId, pageId, prevStrokes, prevTexts, nextStickers);
+    const stu = students.find((s) => s.id === stuId);
+    const stuLabel = anonymousMode
+      ? '匿名學生'
+      : stu
+        ? formatCleanStudentLabel(stu)
+        : '學生';
+    store.showToast(`已即時送出「${label}」予 ${stuLabel}`, 'success');
+  };
+
   const handleCopyStudentPreviewLink = (stu: StudentDoc) => {
     const path = buildStudentPreviewPath(lesson.workCode, stu.studentKey);
     const url = `${window.location.origin}${path}`;
@@ -1630,9 +1790,7 @@ export function GradingPage() {
       dockSide={schemeDockSide}
       onToggleDockSide={() => setSchemeDockSide((s) => (s === 'right' ? 'left' : 'right'))}
       activeStudentLabel={
-        anonymousMode
-          ? '匿名學生'
-          : `${activeStudent.studentNo ?? ''} ${activeStudent.displayName}`.trim()
+        anonymousMode ? '匿名學生' : formatCleanStudentLabel(activeStudent)
       }
       currentScore={zoneScoreMap.get(viewingSchemeZone.id) ?? null}
       zoneStickerSum={zoneResultMap.get(viewingSchemeZone.id)?.stickerSum ?? 0}
@@ -1728,6 +1886,14 @@ export function GradingPage() {
         onOpenPageGrid={() => store.setPageGridOpen(true)}
         onOpenScoringFormula={() => setIsScoringFormulaOpen(true)}
         hasCustomScoringFormula={scoringConfig.enabled}
+        classroomControlNode={
+          lesson.mode !== 'batch' ? (
+            <ClassroomControlPopover
+              state={classroomControl}
+              onChangeState={handleChangeClassroomControl}
+            />
+          ) : undefined
+        }
         onOpenExportPdf={() => {
           if (gradingViewMode === 'matrix') {
             setIsClassExportModalOpen(true);
@@ -1766,12 +1932,16 @@ export function GradingPage() {
             store.setActiveStudentId(stuId);
             setIsExportModalOpen(true);
           }}
+          onOpenClassExportPdf={() => setIsClassExportModalOpen(true)}
           onExportLessonExcel={() => void handleExportCurrentLessonExcel()}
           onExportInspectionPdf={() => void handleExportCurrentLessonInspection('pdf')}
           onExportInspectionDocx={() => void handleExportCurrentLessonInspection('docx')}
           onCopyClassInspectLink={handleCopyClassInspectLink}
           onCopyStudentPreviewLink={handleCopyStudentPreviewLink}
           onCopyStudentWorkLink={handleCopyStudentWorkLink}
+          studentLiveActiveMap={studentLiveActiveMap}
+          onQuickSendStamp={handleQuickSendStamp}
+          onRemoveStickerForStudent={handleRemoveStickerForStudent}
         />
       ) : (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -2168,7 +2338,7 @@ export function GradingPage() {
             activeStudent
               ? anonymousMode
                 ? '匿名學生'
-                : activeStudent.displayName || activeStudent.studentKey
+                : formatCleanStudentLabel(activeStudent)
               : ''
           }
           zones={orderedZones}

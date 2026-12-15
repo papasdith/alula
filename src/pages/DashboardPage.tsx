@@ -117,13 +117,49 @@ export function DashboardPage() {
   const prefetchedIdsRef = useRef<Set<string>>(new Set());
 
   const [activeTab, setActiveTabState] = useState<DashboardTab>(loadSavedDashboardTab);
-  const setActiveTab = useCallback((next: DashboardTab) => {
-    setActiveTabState(next);
+  const setActiveTab = useCallback((next: DashboardTab, opts?: { skipHistory?: boolean }) => {
+    setActiveTabState((prev) => {
+      if (!opts?.skipHistory && prev !== next && typeof window !== 'undefined') {
+        try {
+          window.history.pushState(
+            { ...(window.history.state ?? {}), alulaDashboardTab: next },
+            '',
+            window.location.pathname + window.location.search,
+          );
+        } catch {
+          // 忽略
+        }
+      }
+      return next;
+    });
     try {
       window.sessionStorage.setItem('alula_dashboard_tab', next);
     } catch {
       // 忽略
     }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = (ev: PopStateEvent) => {
+      const tab = ev.state?.alulaDashboardTab as DashboardTab | undefined;
+      if (tab === 'portal' || tab === 'assignments' || tab === 'batch' || tab === 'gradebook') {
+        setActiveTabState(tab);
+        try {
+          window.sessionStorage.setItem('alula_dashboard_tab', tab);
+        } catch {
+          // 忽略
+        }
+      } else if (window.location.pathname === '/' || window.location.pathname === '') {
+        setActiveTabState('portal');
+        try {
+          window.sessionStorage.setItem('alula_dashboard_tab', 'portal');
+        } catch {
+          // 忽略
+        }
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
   const [search, setSearch] = useState('');
   const [layoutMode, setLayoutMode] = useState<'table' | 'grid'>('table');
@@ -1193,7 +1229,6 @@ export function DashboardPage() {
               </>
             )}
           </button>
-          <UiFontScalePicker variant="inline" />
           {cloudEnabled && teacherEmail && (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-[#EAE4DA] bg-[#FAF8F4] px-3 py-2 text-xs">
               <div className="flex min-w-0 items-center gap-1.5 font-bold text-[#44403C]">
@@ -1304,6 +1339,7 @@ export function DashboardPage() {
                   建立新功課
                 </button>
               )}
+              <UiFontScalePicker variant="compact" />
             </div>
           </div>
         </header>

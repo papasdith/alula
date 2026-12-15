@@ -117,6 +117,15 @@ export function resetWriteQueueForTest(): void {
 // 3. 跨裝置超低延遲 Broadcast 訊息協定（繞過 Postgres WAL，~30–80ms 送達）
 // ---------------------------------------------------------------------------
 
+export interface ClassroomControlState {
+  frozen: boolean;
+  freezeMessage?: string;
+  timerEndsAt: number | null;
+  timerDurationSec?: number;
+  /** 計時器暫停時的剩餘秒數（非 null 表示目前暫停中） */
+  timerPausedRemainingSec?: number | null;
+}
+
 export type LessonBroadcastPayload =
   | {
       type: 'student_layer';
@@ -159,6 +168,17 @@ export type LessonBroadcastPayload =
       patch: Partial<Pick<StudentDoc, 'needHelp' | 'manualTotalScore' | 'displayName'>>;
     }
   | {
+      type: 'classroom_control';
+      senderId: string;
+      sentAt: number;
+      state: ClassroomControlState;
+    }
+  | {
+      type: 'classroom_state_request';
+      senderId: string;
+      sentAt: number;
+    }
+  | {
       type: 'resync_needed';
       senderId: string;
       sentAt: number;
@@ -196,6 +216,8 @@ export interface LessonRealtimeHandlers {
   onScoreRecordChange?: (record: ScoreRecord) => void;
   /** 當斷線重連成功，或收到其他裝置的 resync_needed（例如新增答題區／大筆跡頁）時觸發 */
   onNeedResync?: () => void;
+  onClassroomControlBroadcast?: (state: ClassroomControlState) => void;
+  onClassroomStateRequestBroadcast?: () => void;
   onConnectionStateChange?: (state: RealtimeConnectionState) => void;
 }
 
@@ -364,6 +386,12 @@ export function createDualTrackLessonSubscription(
           studentDocId: msg.studentDocId,
           patch: msg.patch,
         });
+        break;
+      case 'classroom_control':
+        handlers.onClassroomControlBroadcast?.(msg.state);
+        break;
+      case 'classroom_state_request':
+        handlers.onClassroomStateRequestBroadcast?.();
         break;
       case 'resync_needed':
         handlers.onNeedResync?.();

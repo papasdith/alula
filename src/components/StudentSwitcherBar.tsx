@@ -14,7 +14,12 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { formatScoreBadge, type LessonDocument, type StudentDoc } from '@/core';
+import {
+  formatCleanStudentLabel,
+  formatScoreBadge,
+  type LessonDocument,
+  type StudentDoc,
+} from '@/core';
 import { UiFontScalePicker } from './UiFontScalePicker';
 
 export type GradingViewMode = 'matrix' | 'single' | 'by_page' | 'by_question';
@@ -54,6 +59,7 @@ export interface StudentSwitcherBarProps {
   onOpenExportPdf?: () => void;
   onOpenScoringFormula?: () => void;
   hasCustomScoringFormula?: boolean;
+  classroomControlNode?: React.ReactNode;
   onToggleFullscreen: () => void;
 }
 
@@ -87,6 +93,7 @@ export function StudentSwitcherBar({
   onOpenExportPdf,
   onOpenScoringFormula,
   hasCustomScoringFormula = false,
+  classroomControlNode,
   onToggleFullscreen,
 }: StudentSwitcherBarProps) {
   if (isFullscreen) {
@@ -120,7 +127,7 @@ export function StudentSwitcherBar({
                     <option key={stu.id} value={stu.id} className="bg-white text-[#1C2430]">
                       {anonymousMode
                         ? `匿名學生 #${idx + 1}`
-                        : `${stu.studentNo ? `${stu.studentNo} ` : ''}${stu.displayName}${stu.needHelp ? ' ✋求助中' : ''}`}
+                        : `${formatCleanStudentLabel(stu)}${stu.needHelp ? ' ✋求助中' : ''}`}
                     </option>
                   ))}
                 </select>
@@ -137,9 +144,9 @@ export function StudentSwitcherBar({
                   </button>
                 )}
 
-                {/* 直接輸入數字總分（低飽和淡鼠尾草，告別薄荷螢光綠） */}
-                <div className="flex items-center gap-1 rounded-[8px] border border-[#CAD8E4] bg-[#EEF3F7] px-2 py-1">
-                  <span className="text-[11px] font-bold text-[#355570]">分數</span>
+                {/* 直接輸入數字總分（簡潔中性底色，減少頂欄色彩雜訊） */}
+                <div className="flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-[#F8F9F7] px-2 py-1">
+                  <span className="text-[11px] font-bold text-[#4A4D4A]">分數</span>
                   <input
                     type="number"
                     min={0}
@@ -155,18 +162,18 @@ export function StudentSwitcherBar({
                         if (Number.isFinite(n) && n >= 0) onManualTotalScoreChange(n);
                       }
                     }}
-                    className="w-12 rounded-[6px] border border-[#CAD8E4] bg-white py-0.5 text-center text-xs font-bold text-[#274157] outline-none focus:border-[#537B9C]"
+                    className="w-12 rounded-[6px] border border-[#DCDCD5] bg-white py-0.5 text-center text-xs font-bold text-[#1C1917] outline-none focus:border-[#6C7278]"
                   />
-                  {maxScore > 0 && <span className="text-[11px] font-bold text-[#355570]">/ {maxScore}</span>}
+                  {maxScore > 0 && <span className="text-[11px] font-bold text-[#4A4D4A]">/ {maxScore}</span>}
                   {onOpenScoringFormula && (
                     <button
                       type="button"
                       onClick={onOpenScoringFormula}
-                      title="開啟分項給分器為目前學生計分（全班計分規則請於備課頁或全班總覽設定）"
+                      title="開啟分項給分器為目前學生計分（全班計分規則請於備課頁設定）"
                       className={`ml-0.5 rounded-[5px] p-1 transition ${
                         hasCustomScoringFormula
-                          ? 'bg-[#537B9C] text-white'
-                          : 'text-[#355570] hover:bg-white'
+                          ? 'bg-[#6C7278] text-white'
+                          : 'text-[#4A4D4A] hover:bg-white'
                       }`}
                     >
                       <Calculator className="h-3 w-3" />
@@ -223,7 +230,7 @@ export function StudentSwitcherBar({
                   onClick={onOpenPageGrid}
                   className="ml-0.5 inline-flex items-center gap-1 rounded-[7px] border border-[#DCDCD5] bg-white px-2 py-1 text-[11px] font-bold text-[#272A27] shadow-2xs hover:bg-[#F4F3EF]"
                 >
-                  <LayoutGrid className="h-3 w-3 text-[#537B9C]" />
+                  <LayoutGrid className="h-3 w-3 text-[#4A4D4A]" />
                   總覽
                 </button>
               </div>
@@ -231,9 +238,51 @@ export function StudentSwitcherBar({
           </div>
           )}
 
-          {/* 右：批改模式（全班總覽／單人批改／全班逐頁／全班逐題）+ 左右欄 + 匿名 + 備課 + 全螢幕 */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          {/* 右上角：全班總覽時顯示課堂控制＋備課頁（綠）＋⚙️；批改模式時右上角永遠固定 ⚙️ */}
+          <div className="ml-auto flex items-center gap-1.5">
+            {gradingViewMode === 'matrix' && (
+              <>
+                {classroomControlNode}
+                <button
+                  type="button"
+                  onClick={onToggleAnonymous}
+                  title="一鍵隱藏全班學生姓名與學號（適合 AirPlay 課堂即時投屏講解）"
+                  className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition active:scale-[0.99] ${
+                    anonymousMode
+                      ? 'border-[#6C7278] bg-[#6C7278] text-white'
+                      : 'border-[#DCDCD5] bg-white text-[#2F3330] hover:border-[#BDBDB4] hover:bg-[#F7F7F4]'
+                  }`}
+                >
+                  <EyeOff className="h-3.5 w-3.5" />
+                  <span>{anonymousMode ? '匿名中' : '匿名'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleFullscreen}
+                  title="進入全螢幕批改模式"
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1.5 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
+                >
+                  <Maximize2 className="h-3.5 w-3.5 text-[#383B38]" />
+                  <span className="hidden sm:inline">全螢幕</span>
+                </button>
+                <span className="mx-0.5 hidden h-5 w-px bg-[#E6E5DF] sm:inline-block" aria-hidden="true" />
+                <button
+                  type="button"
+                  onClick={onSwitchToPrep}
+                  className="rounded-[8px] bg-[#6E8F7B] px-2.5 py-1.5 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#5B7A67] active:scale-[0.99]"
+                >
+                  備課頁
+                </button>
+              </>
+            )}
             <UiFontScalePicker variant="compact" />
+          </div>
+      </div>
+
+      {/* 第 2 行（批改模式專用）：左＝批改檢視＋課堂控制；右＝匯出 PDF＋備課頁（綠） */}
+      {gradingViewMode !== 'matrix' && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EFEA] px-3 py-1.5 sm:px-5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {onChangeGradingViewMode && (
               <div className="flex items-center rounded-xl border border-[#E6E5DF] bg-[#F3F2EE] p-0.5 text-[11px] font-bold">
                 {(
@@ -263,57 +312,27 @@ export function StudentSwitcherBar({
               </div>
             )}
 
-            {gradingViewMode !== 'matrix' && onToggleSplitMarking && (
+            {onToggleSplitMarking && (
               <button
                 type="button"
                 onClick={onToggleSplitMarking}
                 title="左右欄長駐評分準則面板（換學生／換頁不關閉）"
                 className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition active:scale-[0.99] ${
                   isSplitMarkingOpen
-                    ? 'border-[#537B9C] bg-[#537B9C] text-white'
+                    ? 'border-[#6C7278] bg-[#6C7278] text-white'
                     : 'border-[#DCDCD5] bg-white text-[#2F3330] hover:border-[#BDBDB4] hover:bg-[#F7F7F4]'
                 }`}
               >
-                <Columns2 className={`h-3.5 w-3.5 ${isSplitMarkingOpen ? 'text-white' : 'text-[#537B9C]'}`} />
+                <Columns2 className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">
                   {isSplitMarkingOpen ? '左右欄中' : '左右欄'}
                 </span>
               </button>
             )}
 
-            {gradingViewMode === 'matrix' && onOpenScoringFormula && (
-              <button
-                type="button"
-                onClick={onOpenScoringFormula}
-                title="設定全班計分規則（純加總／DSE 甲乙部比重／折算公式）與分項給分模板"
-                className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition active:scale-[0.99] ${
-                  hasCustomScoringFormula
-                    ? 'border-[#537B9C] bg-[#EEF3F7] text-[#355570]'
-                    : 'border-[#DCDCD5] bg-white text-[#2F3330] hover:border-[#BDBDB4] hover:bg-[#F7F7F4]'
-                }`}
-              >
-                <Calculator className="h-3.5 w-3.5 text-[#537B9C]" />
-                <span className="hidden sm:inline">全班計分規則</span>
-              </button>
-            )}
+            <span className="mx-0.5 hidden h-5 w-px bg-[#E6E5DF] sm:inline-block" aria-hidden="true" />
 
-            {onOpenExportPdf && (
-              <button
-                type="button"
-                onClick={onOpenExportPdf}
-                title={
-                  gradingViewMode === 'matrix'
-                    ? '批次匯出全班高清已批改 PDF（支援合併單檔或 ZIP 每人獨立一份）'
-                    : '匯出此學生高清已批改 PDF（多選項）'
-                }
-                className="inline-flex items-center gap-1 rounded-[8px] bg-[#6C7278] px-3 py-1.5 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#5B6167] active:scale-[0.99]"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">
-                  {gradingViewMode === 'matrix' ? '全班 PDF' : '匯出 PDF'}
-                </span>
-              </button>
-            )}
+            {classroomControlNode}
 
             <button
               type="button"
@@ -321,20 +340,12 @@ export function StudentSwitcherBar({
               title="一鍵隱藏全班學生姓名與學號（適合 AirPlay 課堂即時投屏講解）"
               className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition active:scale-[0.99] ${
                 anonymousMode
-                  ? 'border-[#B55647] bg-[#B55647] text-white'
+                  ? 'border-[#6C7278] bg-[#6C7278] text-white'
                   : 'border-[#DCDCD5] bg-white text-[#2F3330] hover:border-[#BDBDB4] hover:bg-[#F7F7F4]'
               }`}
             >
               <EyeOff className="h-3.5 w-3.5" />
               <span>{anonymousMode ? '匿名中' : '匿名'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onSwitchToPrep}
-              className="rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1.5 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
-            >
-              備課頁
             </button>
 
             <button
@@ -347,7 +358,31 @@ export function StudentSwitcherBar({
               <span className="hidden sm:inline">全螢幕</span>
             </button>
           </div>
-      </div>
+
+          {/* 置右：匯出 PDF ＋ 備課頁（鼠尾綠） */}
+          <div className="ml-auto flex items-center gap-1.5">
+            {onOpenExportPdf && (
+              <button
+                type="button"
+                onClick={onOpenExportPdf}
+                title="匯出此學生高清已批改 PDF（多選項）"
+                className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1.5 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
+              >
+                <Download className="h-3.5 w-3.5 text-[#4A4D4A]" />
+                <span className="hidden sm:inline">匯出 PDF</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={onSwitchToPrep}
+              className="rounded-[8px] bg-[#6E8F7B] px-2.5 py-1.5 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#5B7A67] active:scale-[0.99]"
+            >
+              備課頁
+            </button>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

@@ -194,7 +194,7 @@ export function buildDemoStudentWork(
       feedbackTexts: [],
       stickers: [
         { id: 'stk_01_tick', presetId: 'sym_tick', category: 'symbol', label: '✓', x: 0.87, y: 0.22, createdAt: ts },
-        { id: 'stk_01_good', presetId: 'tag_good', category: 'tag', label: '佳句', x: 0.8, y: 0.56, createdAt: ts },
+        { id: 'stk_01_good', presetId: 'tag_exemplar', category: 'tag', label: '⭐ 佳作參考', x: 0.8, y: 0.56, createdAt: ts },
       ],
       pageThumbUrl: null,
       updatedAt: now,
@@ -279,7 +279,7 @@ export function buildDemoStudentWork(
       feedbackTexts: [],
       stickers: [
         { id: 'stk_02_dtick', presetId: 'sym_double_tick', category: 'symbol', label: '✓✓', x: 0.87, y: 0.21, createdAt: ts },
-        { id: 'stk_02_good', presetId: 'tag_good', category: 'tag', label: '佳句', x: 0.82, y: 0.55, createdAt: ts },
+        { id: 'stk_02_good', presetId: 'tag_exemplar', category: 'tag', label: '⭐ 佳作參考', x: 0.82, y: 0.55, createdAt: ts },
       ],
       pageThumbUrl: null,
       updatedAt: now,
@@ -307,7 +307,7 @@ export function buildDemoStudentWork(
       feedbackTexts: [],
       stickers: [
         { id: 'stk_03_tri', presetId: 'sym_triangle', category: 'symbol', label: '△', x: 0.87, y: 0.22, createdAt: ts },
-        { id: 'stk_03_help', presetId: 'tag_followup', category: 'tag', label: '需跟進', x: 0.79, y: 0.29, createdAt: ts },
+        { id: 'stk_03_help', presetId: 'tag_reexplain', category: 'tag', label: '🔍 需再講解', x: 0.79, y: 0.29, createdAt: ts },
       ],
       pageThumbUrl: null,
       updatedAt: now,
@@ -346,7 +346,7 @@ export function buildDemoStudentWork(
       feedbackTexts: [],
       stickers: [
         { id: 'stk_04_tri', presetId: 'sym_triangle', category: 'symbol', label: '△', x: 0.87, y: 0.21, createdAt: ts },
-        { id: 'stk_04_typo', presetId: 'tag_typo', category: 'tag', label: '錯別字', x: 0.69, y: 0.25, createdAt: ts },
+        { id: 'stk_04_typo', presetId: 'tag_common_err', category: 'tag', label: '📌 常見錯誤', x: 0.69, y: 0.25, createdAt: ts },
       ],
       pageThumbUrl: null,
       updatedAt: now,

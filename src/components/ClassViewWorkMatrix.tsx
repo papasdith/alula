@@ -1,17 +1,28 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
   Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ClipboardList,
+  Columns2,
   Download,
   ExternalLink,
   FileSpreadsheet,
   Hand,
   Link2,
+  Plus,
   Search,
+  Settings2,
+  X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   calculateStudentLessonScore,
+  formatCleanStudentLabel,
+  getStickerDefinition,
   type AnswerZone,
   type LessonDocument,
   type Page,
@@ -20,9 +31,69 @@ import {
   type StudentPageData,
 } from '@/core';
 import { LivePageThumbnail } from '@/canvas/LivePageThumbnail';
+import { CompareStudentsModal } from './CompareStudentsModal';
 import { MarkdownRenderer } from './MarkdownRenderer';
 
 export type ClassGradingViewMode = 'matrix' | 'by_page' | 'by_question';
+
+interface QuickMatrixStamp {
+  id: string;
+  label: string;
+  tone: 'blue' | 'brick' | 'sage';
+}
+
+const QUICK_STAMPS_STORAGE_KEY = 'alula_quick_matrix_stamps_v1';
+const SHOW_QUICK_STAMPS_STORAGE_KEY = 'alula_show_quick_stamps_v1';
+const OVERVIEW_ZOOM_STORAGE_KEY = 'alula_overview_zoom_v1';
+
+function loadShowQuickStamps(): boolean {
+  try {
+    return window.localStorage.getItem(SHOW_QUICK_STAMPS_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+const OVERVIEW_ZOOM_LEVELS = [0.75, 1, 1.35, 1.75] as const;
+
+function loadOverviewZoomIndex(): number {
+  try {
+    const raw = window.localStorage.getItem(OVERVIEW_ZOOM_STORAGE_KEY);
+    if (raw !== null) {
+      const idx = Number(raw);
+      if (Number.isInteger(idx) && idx >= 0 && idx < OVERVIEW_ZOOM_LEVELS.length) {
+        return idx;
+      }
+    }
+  } catch {
+    // 忽略
+  }
+  return 1; // 預設 100%
+}
+
+const DEFAULT_QUICK_MATRIX_STAMPS: QuickMatrixStamp[] = [
+  { id: 'qs_right', label: '👍 方向啱', tone: 'blue' },
+  { id: 'qs_off', label: '⚠️ 方向偏離', tone: 'brick' },
+];
+
+function loadQuickMatrixStamps(): QuickMatrixStamp[] {
+  try {
+    const raw = window.localStorage.getItem(QUICK_STAMPS_STORAGE_KEY);
+    if (!raw) return DEFAULT_QUICK_MATRIX_STAMPS;
+    const parsed = JSON.parse(raw) as QuickMatrixStamp[];
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+  } catch {
+    // 忽略
+  }
+  return DEFAULT_QUICK_MATRIX_STAMPS;
+}
+
+function saveQuickMatrixStamps(list: QuickMatrixStamp[]): void {
+  try {
+    window.localStorage.setItem(QUICK_STAMPS_STORAGE_KEY, JSON.stringify(list));
+  } catch {
+    // 忽略
+  }
+}
 type StudentFilterKind = 'all' | 'need_help' | 'ungraded' | 'graded' | 'bookmarked';
 type StudentSortKind = 'key' | 'score_desc' | 'updated_desc';
 
@@ -48,12 +119,25 @@ export interface ClassViewWorkMatrixProps {
   ) => void;
   onClearHandForStudent: (studentId: string) => void;
   onExportStudentPdf: (studentId: string) => void;
+  onOpenClassExportPdf?: () => void;
   onExportLessonExcel?: () => void;
   onExportInspectionPdf?: () => void;
   onExportInspectionDocx?: () => void;
   onCopyClassInspectLink?: () => void;
   onCopyStudentPreviewLink: (student: StudentDoc) => void;
   onCopyStudentWorkLink?: (student: StudentDoc) => void;
+  /** 實時觀課：每位學生最近一次動筆時間戳（ms），供顯示剛落筆／逾 3 分鐘未動筆卡關提示 */
+  studentLiveActiveMap?: Record<string, number>;
+  /** 矩陣／按頁／按題縮圖一鍵送出快捷回饋印章（不需進入單人批改頁） */
+  onQuickSendStamp?: (
+    studentDocId: string,
+    pageId: string,
+    label: string,
+    color: string,
+    targetZone?: AnswerZone | null,
+  ) => void;
+  /** 點擊縮圖上的快捷印章時即時移除該印章 */
+  onRemoveStickerForStudent?: (studentDocId: string, pageId: string, stickerId: string) => void;
 }
 
 /**
@@ -79,12 +163,16 @@ export function ClassViewWorkMatrix({
   onZoneScoreChangeForStudent,
   onClearHandForStudent,
   onExportStudentPdf,
+  onOpenClassExportPdf,
   onExportLessonExcel,
   onExportInspectionPdf,
   onExportInspectionDocx,
   onCopyClassInspectLink,
   onCopyStudentPreviewLink,
   onCopyStudentWorkLink,
+  studentLiveActiveMap,
+  onQuickSendStamp,
+  onRemoveStickerForStudent,
 }: ClassViewWorkMatrixProps) {
   const [subView, setSubView] = useState<ClassGradingViewMode>(initialSubView);
   const mode = subView;
@@ -93,39 +181,199 @@ export function ClassViewWorkMatrix({
   const [query, setQuery] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [showSchemeInQuestionMode, setShowSchemeInQuestionMode] = useState(false);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [isCompareOpen, setIsCompareOpen] = useState(false);
+  const [quickStamps, setQuickStamps] = useState<QuickMatrixStamp[]>(loadQuickMatrixStamps);
+  const [showQuickStampsOnThumbs, setShowQuickStampsOnThumbs] =
+    useState<boolean>(loadShowQuickStamps);
+  const [isStampEditorOpen, setIsStampEditorOpen] = useState(false);
 
-  // 依文件次序 → 頁碼次序排列全功課所有頁面
+  const toggleShowQuickStampsOnThumbs = (checked: boolean) => {
+    setShowQuickStampsOnThumbs(checked);
+    try {
+      window.localStorage.setItem(SHOW_QUICK_STAMPS_STORAGE_KEY, checked ? '1' : '0');
+    } catch {
+      // 忽略
+    }
+  };
+  const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
+  const [newStampLabel, setNewStampLabel] = useState('');
+  const [newStampTone, setNewStampTone] = useState<'blue' | 'brick' | 'sage'>('blue');
+  const [zoomIndex, setZoomIndex] = useState<number>(loadOverviewZoomIndex);
+  const [bookmarkPeekKey, setBookmarkPeekKey] = useState<string | null>(null);
+  const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  const stampMenuRef = useRef<HTMLDivElement | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const suppressClickKeyRef = useRef<string | null>(null);
+
+  const clearLongPressTimer = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearLongPressTimer();
+  }, []);
+
+  useEffect(() => {
+    if (!bookmarkPeekKey) return;
+    const closeOnEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setBookmarkPeekKey(null);
+    };
+    window.addEventListener('keydown', closeOnEsc);
+    return () => window.removeEventListener('keydown', closeOnEsc);
+  }, [bookmarkPeekKey]);
+
+  const startThumbLongPress = (cellKey: string) => {
+    clearLongPressTimer();
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      suppressClickKeyRef.current = cellKey;
+      setBookmarkPeekKey(cellKey);
+    }, 360);
+  };
+
+  const handleThumbClick = (cellKey: string, onJump: () => void) => {
+    if (suppressClickKeyRef.current === cellKey) {
+      suppressClickKeyRef.current = null;
+      return;
+    }
+    if (bookmarkPeekKey) {
+      setBookmarkPeekKey(null);
+      return;
+    }
+    onJump();
+  };
+
+  const overviewZoom = OVERVIEW_ZOOM_LEVELS[zoomIndex] ?? 1;
+  const isHighResOverview = overviewZoom >= 1.35;
+  const matrixThumbWidthPx = Math.round(160 * overviewZoom); // 120 / 160 / 216 / 280
+  const matrixCellWidthPx = matrixThumbWidthPx + 24;
+  const byPageCardMinPx = Math.round(270 * overviewZoom); // 203 / 270 / 365 / 473
+  const byQuestionCardMinPx = Math.round(330 * overviewZoom); // 248 / 330 / 446 / 578
+
+  const updateZoomIndex = (nextIdx: number) => {
+    const clamped = Math.max(0, Math.min(OVERVIEW_ZOOM_LEVELS.length - 1, nextIdx));
+    setZoomIndex(clamped);
+    try {
+      window.localStorage.setItem(OVERVIEW_ZOOM_STORAGE_KEY, String(clamped));
+    } catch {
+      // 忽略
+    }
+  };
+
+  useEffect(() => {
+    if (!isExportMenuOpen && !isStampEditorOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as Node | null;
+      if (isExportMenuOpen && exportMenuRef.current && target && !exportMenuRef.current.contains(target)) {
+        setIsExportMenuOpen(false);
+      }
+      if (isStampEditorOpen && stampMenuRef.current && target && !stampMenuRef.current.contains(target)) {
+        setIsStampEditorOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', handleOutside);
+    return () => window.removeEventListener('mousedown', handleOutside);
+  }, [isExportMenuOpen, isStampEditorOpen]);
+
+  const handleAddQuickStamp = () => {
+    const label = newStampLabel.trim();
+    if (!label) return;
+    const next: QuickMatrixStamp[] = [
+      ...quickStamps,
+      { id: `qs_${Date.now()}`, label, tone: newStampTone },
+    ];
+    setQuickStamps(next);
+    saveQuickMatrixStamps(next);
+    setNewStampLabel('');
+  };
+
+  const handleRemoveQuickStamp = (id: string) => {
+    const next = quickStamps.filter((s) => s.id !== id);
+    setQuickStamps(next);
+    saveQuickMatrixStamps(next);
+  };
+
+  const toggleCompareStudent = (stuId: string) => {
+    setCompareIds((prev) => {
+      if (prev.includes(stuId)) return prev.filter((id) => id !== stuId);
+      // 最多同時勾選 6 位同學並排講評（2–6 格自動排版）
+      if (prev.length >= 6) return [...prev.slice(1), stuId];
+      return [...prev, stuId];
+    });
+  };
+
+  const compareStudentList = useMemo(() => {
+    if (compareIds.length < 2) return [];
+    return compareIds
+      .map((id) => students.find((s) => s.id === id))
+      .filter((s): s is StudentDoc => Boolean(s));
+  }, [compareIds, students]);
+
+  /** 計算學生實時作答活躍度：'active'（90秒內動筆）| 'idle'（已動筆但逾3分鐘停筆）| 'none' */
+  const getStudentActivityState = (stu: StudentDoc): 'active' | 'idle' | 'none' => {
+    const stuPages = studentPageData.filter((pd) => pd.studentDocId === stu.id);
+    const hasAnyWork = stuPages.some(
+      (pd) => pd.studentStrokes.length > 0 || pd.studentTexts.length > 0,
+    );
+    if (!hasAnyWork) return 'none';
+    const liveTs = studentLiveActiveMap?.[stu.id] ?? 0;
+    const dbTs = stuPages.reduce((max, pd) => {
+      const t = pd.updatedAt ? Date.parse(pd.updatedAt) : 0;
+      return Number.isFinite(t) && t > max ? t : max;
+    }, 0);
+    const lastTs = Math.max(liveTs, dbTs);
+    if (!lastTs) return 'none';
+    const diff = Date.now() - lastTs;
+    if (diff <= 90_000) return 'active';
+    if (diff >= 180_000) return 'idle';
+    return 'none';
+  };
+
+  // 依文件次序排列文件清單；若功課包含多份文件，總覽分開逐份檢視
+  const sortedDocs = useMemo(
+    () => documents.slice().sort((a, b) => a.sortOrder - b.sortOrder),
+    [documents],
+  );
+  const [selectedDocId, setSelectedDocId] = useState<string | null>(() => sortedDocs[0]?.id ?? null);
+
+  useEffect(() => {
+    if (sortedDocs.length === 0) {
+      setSelectedDocId(null);
+      return;
+    }
+    if (!selectedDocId || !sortedDocs.some((d) => d.id === selectedDocId)) {
+      setSelectedDocId(sortedDocs[0].id);
+    }
+  }, [sortedDocs, selectedDocId]);
+
+  const activeDocIdInOverview =
+    selectedDocId && sortedDocs.some((d) => d.id === selectedDocId)
+      ? selectedDocId
+      : (sortedDocs[0]?.id ?? null);
+
+  // 僅顯示目前所選文件的頁面（兩份以上文件獨立分開，不混在一起）
   const orderedPages = useMemo(() => {
-    const docOrder = new Map<string, number>();
-    const docTitleMap = new Map<string, string>();
-    documents
-      .slice()
-      .sort((a, b) => a.sortOrder - b.sortOrder)
-      .forEach((d, idx) => {
-        docOrder.set(d.id, idx);
-        docTitleMap.set(d.id, d.title);
-      });
+    const filteredPages = activeDocIdInOverview
+      ? pages.filter((p) => p.documentId === activeDocIdInOverview)
+      : pages;
+    const sorted = filteredPages.slice().sort((a, b) => a.sortOrder - b.sortOrder);
+    return sorted.map((p, idx) => ({
+      page: p,
+      label: `第 ${idx + 1} 頁`,
+      shortLabel: `P${idx + 1}`,
+    }));
+  }, [pages, activeDocIdInOverview]);
 
-    const sorted = pages.slice().sort((a, b) => {
-      const da = docOrder.get(a.documentId) ?? 999;
-      const db = docOrder.get(b.documentId) ?? 999;
-      if (da !== db) return da - db;
-      return a.sortOrder - b.sortOrder;
-    });
-
-    const pageIdxInDoc = new Map<string, number>();
-    return sorted.map((p) => {
-      const nextNum = (pageIdxInDoc.get(p.documentId) ?? 0) + 1;
-      pageIdxInDoc.set(p.documentId, nextNum);
-      const docTitle = docTitleMap.get(p.documentId) ?? '';
-      const shortDoc = docTitle.length > 5 ? docTitle.slice(0, 5) : docTitle;
-      return {
-        page: p,
-        label: documents.length > 1 && shortDoc ? `${shortDoc}·P${nextNum}` : `第 ${nextNum} 頁`,
-        shortLabel: documents.length > 1 && shortDoc ? `${shortDoc} P${nextNum}` : `P${nextNum}`,
-      };
-    });
-  }, [documents, pages]);
+  // 僅顯示目前所選文件的題目（按題總覽同樣按文件分開）
+  const visibleOrderedZones = useMemo(() => {
+    if (!activeDocIdInOverview) return orderedZones;
+    const docPageIds = new Set(orderedPages.map((entry) => entry.page.id));
+    return orderedZones.filter((z) => docPageIds.has(z.pageId));
+  }, [orderedZones, orderedPages, activeDocIdInOverview]);
 
   // 快速索引：studentDocId:pageId -> StudentPageData
   const pageDataMap = useMemo(() => {
@@ -145,6 +393,7 @@ export function ClassViewWorkMatrix({
         maxScore: number;
         zoneScoreMap: Map<string, number | null>;
         hasBookmark: boolean;
+        bookmarkLabels: string[];
         hasGradedAny: boolean;
       }
     >();
@@ -168,9 +417,14 @@ export function ClassViewWorkMatrix({
           if (zs.score !== null) hasGradedAny = true;
         }
       }
-      const hasBookmark = stuPageData.some((pd) =>
-        pd.stickers.some((st) => st.category === 'tag'),
+      const bookmarkLabels = Array.from(
+        new Set(
+          stuPageData.flatMap((pd) =>
+            pd.stickers.filter((st) => st.category === 'tag').map((st) => st.label),
+          ),
+        ),
       );
+      const hasBookmark = bookmarkLabels.length > 0;
       if (!hasGradedAny) {
         hasGradedAny = stuPageData.some(
           (pd) =>
@@ -184,6 +438,7 @@ export function ClassViewWorkMatrix({
         maxScore: summary.maxScore,
         zoneScoreMap: zMap,
         hasBookmark,
+        bookmarkLabels,
         hasGradedAny,
       });
     }
@@ -273,10 +528,69 @@ export function ClassViewWorkMatrix({
     orderedPages.find((item) => item.page.id === activePageId) ?? orderedPages[0] ?? null;
 
   const selectedZone =
-    orderedZones.find((z) => z.id === activeZoneId) ?? orderedZones[0] ?? null;
+    visibleOrderedZones.find((z) => z.id === activeZoneId) ?? visibleOrderedZones[0] ?? null;
   const selectedZonePage = selectedZone
     ? pages.find((p) => p.id === selectedZone.pageId) ?? null
     : null;
+
+  const stepOverviewPage = (delta: -1 | 1) => {
+    if (orderedPages.length === 0) return;
+    const currIdx = orderedPages.findIndex((item) => item.page.id === selectedPageEntry?.page.id);
+    const baseIdx = currIdx < 0 ? 0 : currIdx;
+    const nextIdx = Math.max(0, Math.min(orderedPages.length - 1, baseIdx + delta));
+    if (nextIdx !== currIdx && orderedPages[nextIdx]) {
+      onSelectPageId(orderedPages[nextIdx].page.id);
+    }
+  };
+
+  const stepOverviewZone = (delta: -1 | 1) => {
+    if (visibleOrderedZones.length === 0) return;
+    const currIdx = visibleOrderedZones.findIndex((z) => z.id === selectedZone?.id);
+    const baseIdx = currIdx < 0 ? 0 : currIdx;
+    const nextIdx = Math.max(0, Math.min(visibleOrderedZones.length - 1, baseIdx + delta));
+    if (nextIdx !== currIdx && visibleOrderedZones[nextIdx]) {
+      onSelectZoneId(visibleOrderedZones[nextIdx].id);
+    }
+  };
+
+  // 按頁總覽／按題總覽鍵盤 ← / → 切換頁面或題目
+  useEffect(() => {
+    if (mode !== 'by_page' && mode !== 'by_question') return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (isCompareOpen || isStampEditorOpen || isExportMenuOpen) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        if (mode === 'by_page') stepOverviewPage(-1);
+        else stepOverviewZone(-1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        if (mode === 'by_page') stepOverviewPage(1);
+        else stepOverviewZone(1);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [
+    mode,
+    orderedPages,
+    visibleOrderedZones,
+    selectedPageEntry?.page.id,
+    selectedZone?.id,
+    isCompareOpen,
+    isStampEditorOpen,
+    isExportMenuOpen,
+  ]);
 
   const handleCopy = (stu: StudentDoc, kind: 'preview' | 'work') => {
     if (kind === 'work') onCopyStudentWorkLink?.(stu);
@@ -289,9 +603,7 @@ export function ClassViewWorkMatrix({
   };
 
   const formatName = (stu: StudentDoc, idx: number) =>
-    anonymousMode
-      ? `匿名學生 #${idx + 1}`
-      : `${stu.studentNo ? `${stu.studentNo} ` : ''}${stu.displayName}`.trim();
+    anonymousMode ? `匿名學生 #${idx + 1}` : formatCleanStudentLabel(stu);
 
   const quickScoreOptions = useMemo(() => {
     if (!selectedZone) return [];
@@ -301,6 +613,83 @@ export function ClassViewWorkMatrix({
     for (let i = 0; i <= max; i++) arr.push(i);
     return arr;
   }, [selectedZone]);
+
+  const renderBookmarkPeek = (studentId: string, pageId: string) => {
+    const cellKey = `${studentId}:${pageId}`;
+    if (bookmarkPeekKey !== cellKey) return null;
+    const pd = pageDataMap.get(cellKey);
+    const pageTags = (pd?.stickers ?? []).filter((st) => st.category === 'tag');
+    const otherPageTags = orderedPages.flatMap((entry) => {
+      if (entry.page.id === pageId) return [];
+      const opd = pageDataMap.get(`${studentId}:${entry.page.id}`);
+      const tags = (opd?.stickers ?? []).filter((st) => st.category === 'tag');
+      return tags.map((st) => ({ pageLabel: entry.shortLabel, sticker: st }));
+    });
+    return (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+        className="absolute top-1.5 right-1.5 left-1.5 z-30 rounded-xl border border-[#DCDCD5] bg-white/95 p-2 shadow-lg backdrop-blur-xs"
+      >
+        <div className="mb-1.5 flex items-center justify-between gap-1 text-[10px] font-extrabold text-[#4A4D4A]">
+          <span className="inline-flex items-center gap-1">
+            <Bookmark className="h-3 w-3 text-[#537B9C]" />
+            此頁書籤
+          </span>
+          <button
+            type="button"
+            onClick={() => setBookmarkPeekKey(null)}
+            title="關閉書籤預覽"
+            className="rounded p-0.5 text-[#6E6259] hover:bg-[#F4F3EF]"
+          >
+            <X className="h-3 w-3" />
+          </button>
+        </div>
+        {pageTags.length > 0 ? (
+          <div className="flex flex-wrap gap-1">
+            {pageTags.map((st) => {
+              const def = getStickerDefinition(st.presetId);
+              return (
+                <span
+                  key={st.id}
+                  style={{
+                    color: def?.color ?? '#355570',
+                    backgroundColor: def?.bg ?? '#EEF3F7',
+                    borderColor: def?.border ?? '#CAD8E4',
+                  }}
+                  className="inline-flex items-center gap-1 rounded-[6px] border px-1.5 py-0.5 text-[11px] font-extrabold"
+                >
+                  {st.label}
+                  {onRemoveStickerForStudent && (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveStickerForStudent(studentId, pageId, st.id)}
+                      title="移除此書籤"
+                      className="opacity-70 hover:opacity-100"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                </span>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="text-[11px] font-semibold text-[#8C7A6B]">本頁暫無書籤</div>
+        )}
+        {otherPageTags.length > 0 && (
+          <div className="mt-1.5 border-t border-[#E6E5DF] pt-1 text-[10px] text-[#6E6259]">
+            <span className="font-bold">其他頁：</span>
+            {otherPageTags.map((item, i) => (
+              <span key={`${item.sticker.id}-${i}`} className="mr-1.5 inline-block font-semibold">
+                {item.pageLabel} {item.sticker.label}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#F3F2EE]">
@@ -362,8 +751,8 @@ export function ClassViewWorkMatrix({
             </div>
           </div>
 
-          {/* 右：搜尋與排序 */}
-          <div className="flex items-center gap-2">
+          {/* 右：搜尋、排序、總覽縮放、快捷印章與匯出／查簿選單 */}
+          <div className="flex flex-wrap items-center gap-1.5">
             {!anonymousMode && (
               <div className="relative">
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#8C7A6B]" />
@@ -372,7 +761,7 @@ export function ClassViewWorkMatrix({
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="搜尋學號／姓名…"
-                  className="w-40 rounded-xl border border-[#E7DFD1] bg-white py-1 pr-2.5 pl-8 text-xs font-medium text-[#1C1917] outline-none focus:border-[#CE8461] sm:w-48"
+                  className="w-36 rounded-xl border border-[#E7DFD1] bg-white py-1 pr-2.5 pl-8 text-xs font-medium text-[#1C1917] outline-none focus:border-[#537B9C] sm:w-44"
                 />
               </div>
             )}
@@ -380,63 +769,343 @@ export function ClassViewWorkMatrix({
               aria-label="學生排序"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as StudentSortKind)}
-              className="rounded-xl border border-[#E7DFD1] bg-white px-2.5 py-1 text-xs font-bold text-[#44403C] outline-none"
+              className="rounded-xl border border-[#E7DFD1] bg-white px-2 py-1 text-xs font-bold text-[#44403C] outline-none"
             >
               <option value="key">學號順序</option>
               <option value="score_desc">總分由高至低</option>
               <option value="updated_desc">最近作答</option>
             </select>
-            {onCopyClassInspectLink && (
+
+            {/* 三種總覽共用：縮圖放大／縮細控制 */}
+            <div
+              className="inline-flex items-center overflow-hidden rounded-[8px] border border-[#DCDCD5] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+              title="調整三種總覽模式的卷面縮圖大小"
+            >
               <button
                 type="button"
-                onClick={onCopyClassInspectLink}
-                title="複製全班一條唯讀查簿專頁連結（/inspect/…），直接發給科主任／副主任即可免登入翻閱全班卷面"
-                className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
+                disabled={zoomIndex <= 0}
+                onClick={() => updateZoomIndex(zoomIndex - 1)}
+                title="縮小總覽縮圖"
+                className="inline-flex h-7 w-7 items-center justify-center text-[#4A4D4A] transition hover:bg-[#F4F3EF] disabled:opacity-35"
               >
-                <Link2 className="h-3.5 w-3.5 text-[#537B9C]" />
-                <span>全班查簿連結</span>
+                <ZoomOut className="h-3.5 w-3.5" />
               </button>
+              <button
+                type="button"
+                onClick={() => updateZoomIndex(1)}
+                title="重設為標準大小 (100%)"
+                className="border-x border-[#E6E5DF] px-1.5 text-[11px] font-extrabold tabular-nums text-[#2F3330] transition hover:bg-[#F4F3EF]"
+              >
+                {Math.round(overviewZoom * 100)}%
+              </button>
+              <button
+                type="button"
+                disabled={zoomIndex >= OVERVIEW_ZOOM_LEVELS.length - 1}
+                onClick={() => updateZoomIndex(zoomIndex + 1)}
+                title="放大總覽縮圖（放大後自動切換高解析度顯示）"
+                className="inline-flex h-7 w-7 items-center justify-center text-[#4A4D4A] transition hover:bg-[#F4F3EF] disabled:opacity-35"
+              >
+                <ZoomIn className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            {onQuickSendStamp && (
+              <div ref={stampMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsExportMenuOpen(false);
+                    setIsStampEditorOpen((v) => !v);
+                  }}
+                  title="開關與自訂快捷回饋印章（勾選顯示才會於總覽縮圖呈現印章）"
+                  className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition ${
+                    showQuickStampsOnThumbs
+                      ? 'border-[#537B9C] bg-[#EEF3F7] text-[#355570]'
+                      : 'border-[#DCDCD5] bg-white text-[#2F3330] hover:border-[#BDBDB4] hover:bg-[#F7F7F4]'
+                  }`}
+                >
+                  <Settings2 className="h-3.5 w-3.5 text-[#537B9C]" />
+                  <span>快捷印章</span>
+                </button>
+                {isStampEditorOpen && (
+                  <div className="absolute top-full right-0 z-50 mt-1.5 w-64 rounded-xl border border-[#E6E5DF] bg-white p-3 shadow-xl">
+                    <div className="mb-2 flex items-center justify-between text-xs font-bold text-[#272A27]">
+                      <span>快捷回饋印章</span>
+                      <button
+                        type="button"
+                        onClick={() => setIsStampEditorOpen(false)}
+                        className="rounded p-0.5 text-[#4A4D4A] hover:bg-[#F4F3EF]"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                    <label className="mb-2.5 flex cursor-pointer items-center gap-2 rounded-lg border border-[#E6E5DF] bg-[#F8F9F7] px-2.5 py-1.5 text-xs font-bold text-[#2F3330]">
+                      <input
+                        type="checkbox"
+                        checked={showQuickStampsOnThumbs}
+                        onChange={(e) => toggleShowQuickStampsOnThumbs(e.target.checked)}
+                        className="h-3.5 w-3.5 cursor-pointer rounded accent-[#537B9C]"
+                      />
+                      <span>於總覽縮圖顯示印章與快捷掣</span>
+                    </label>
+                    <div className="mb-2.5 flex flex-wrap gap-1.5">
+                      {quickStamps.map((st) => (
+                        <span
+                          key={st.id}
+                          className={`inline-flex items-center gap-1 rounded-[6px] border px-2 py-0.5 text-[11px] font-bold ${
+                            st.tone === 'brick'
+                              ? 'border-[#E6C5BE] bg-[#FCF6F5] text-[#B55647]'
+                              : st.tone === 'sage'
+                                ? 'border-[#CFDCD4] bg-[#EDF3EF] text-[#4A6B57]'
+                                : 'border-[#CAD8E4] bg-[#EEF3F7] text-[#355570]'
+                          }`}
+                        >
+                          {st.label}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveQuickStamp(st.id)}
+                            title="刪除此印章"
+                            className="opacity-65 hover:opacity-100"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-1">
+                      <input
+                        type="text"
+                        value={newStampLabel}
+                        onChange={(e) => setNewStampLabel(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleAddQuickStamp();
+                          }
+                        }}
+                        placeholder="新增印章（如：欠例子）"
+                        className="min-w-0 flex-1 rounded-[6px] border border-[#DCDCD5] px-2 py-1 text-xs outline-none focus:border-[#537B9C]"
+                      />
+                      <select
+                        aria-label="印章色系"
+                        value={newStampTone}
+                        onChange={(e) =>
+                          setNewStampTone(e.target.value as 'blue' | 'brick' | 'sage')
+                        }
+                        className="rounded-[6px] border border-[#DCDCD5] bg-white px-1 py-1 text-[11px] font-bold outline-none"
+                      >
+                        <option value="blue">藍</option>
+                        <option value="brick">紅</option>
+                        <option value="sage">綠</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={handleAddQuickStamp}
+                        className="rounded-[6px] bg-[#537B9C] p-1.5 text-white hover:bg-[#456987]"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             )}
-            {onExportInspectionPdf && (
-              <button
-                type="button"
-                onClick={onExportInspectionPdf}
-                title="匯出全班查簿用唯讀連結清單（PDF，含可點擊超連結）"
-                className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
-              >
-                <Download className="h-3.5 w-3.5 text-[#B55647]" />
-                <span>查簿 PDF</span>
-              </button>
+            {compareIds.length > 0 && (
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={compareIds.length < 2}
+                  onClick={() => setIsCompareOpen(true)}
+                  title="勾選 2–6 位學生即可開啟課堂匿名並排對比講評（AirPlay 適用）"
+                  className="inline-flex items-center gap-1 rounded-[8px] bg-[#537B9C] px-2.5 py-1 text-xs font-bold text-white shadow-2xs transition hover:bg-[#456987] disabled:opacity-50"
+                >
+                  <Columns2 className="h-3.5 w-3.5" />
+                  <span>
+                    {compareIds.length >= 2
+                      ? `匿名並排講評 (${compareIds.length}/6)`
+                      : `再選 1 位並排 (1/6)`}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCompareIds([])}
+                  title="清除已勾選學生"
+                  className="rounded-[7px] border border-[#DCDCD5] bg-white p-1 text-[#4A4D4A] hover:bg-[#F4F3EF]"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
             )}
-            {onExportInspectionDocx && (
-              <button
-                type="button"
-                onClick={onExportInspectionDocx}
-                title="匯出全班查簿用唯讀連結清單（Word .docx，含可點擊超連結）"
-                className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
-              >
-                <Download className="h-3.5 w-3.5 text-[#537B9C]" />
-                <span>查簿 Word</span>
-              </button>
-            )}
-            {onExportLessonExcel && (
-              <button
-                type="button"
-                onClick={onExportLessonExcel}
-                title="匯出此功課多工作表 Excel 成績表（含每題分數、總分與唯讀查簿連結）"
-                className="inline-flex items-center gap-1 rounded-[8px] bg-[#537B9C] px-3 py-1 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#456987] active:scale-[0.99]"
-              >
-                <FileSpreadsheet className="h-3.5 w-3.5" />
-                <span>匯出 Excel</span>
-              </button>
+
+            {/* 匯出／查簿統一下拉選單（三種模式共用，收起繁雜按鈕） */}
+            {(onOpenClassExportPdf ||
+              onExportLessonExcel ||
+              onCopyClassInspectLink ||
+              onExportInspectionPdf ||
+              onExportInspectionDocx) && (
+              <div ref={exportMenuRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsStampEditorOpen(false);
+                    setIsExportMenuOpen((v) => !v);
+                  }}
+                  aria-expanded={isExportMenuOpen}
+                  className="inline-flex items-center gap-1 rounded-[8px] bg-[#6C7278] px-2.5 py-1 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#5B6167]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>匯出／查簿</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform ${
+                      isExportMenuOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {isExportMenuOpen && (
+                  <div className="absolute top-full right-0 z-50 mt-1.5 w-60 overflow-hidden rounded-xl border border-[#E6E5DF] bg-white p-1.5 shadow-xl">
+                    {onOpenClassExportPdf && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsExportMenuOpen(false);
+                          onOpenClassExportPdf();
+                        }}
+                        className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#EEF3F7]"
+                      >
+                        <Download className="mt-0.5 h-4 w-4 shrink-0 text-[#6C7278]" />
+                        <div>
+                          <div className="text-xs font-extrabold text-[#272A27]">匯出全班批改 PDF</div>
+                          <div className="text-[10px] text-[#6E6259]">合併單檔或 ZIP 每人獨立一份</div>
+                        </div>
+                      </button>
+                    )}
+                    {onExportLessonExcel && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsExportMenuOpen(false);
+                          onExportLessonExcel();
+                        }}
+                        className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#EEF3F7]"
+                      >
+                        <FileSpreadsheet className="mt-0.5 h-4 w-4 shrink-0 text-[#537B9C]" />
+                        <div>
+                          <div className="text-xs font-extrabold text-[#272A27]">匯出 Excel 成績表</div>
+                          <div className="text-[10px] text-[#6E6259]">含每題分數、總分與唯讀連結</div>
+                        </div>
+                      </button>
+                    )}
+                    {onCopyClassInspectLink && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsExportMenuOpen(false);
+                          onCopyClassInspectLink();
+                        }}
+                        className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#F4F3EF]"
+                      >
+                        <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-[#537B9C]" />
+                        <div>
+                          <div className="text-xs font-extrabold text-[#272A27]">複製全班查簿連結</div>
+                          <div className="text-[10px] text-[#6E6259]">科主任免登入一條連結翻閱全班</div>
+                        </div>
+                      </button>
+                    )}
+                    {onExportInspectionPdf && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsExportMenuOpen(false);
+                          onExportInspectionPdf();
+                        }}
+                        className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#F4F3EF]"
+                      >
+                        <Download className="mt-0.5 h-4 w-4 shrink-0 text-[#B55647]" />
+                        <div>
+                          <div className="text-xs font-extrabold text-[#272A27]">下載查簿 PDF 清單</div>
+                          <div className="text-[10px] text-[#6E6259]">含全班可點擊唯讀超連結</div>
+                        </div>
+                      </button>
+                    )}
+                    {onExportInspectionDocx && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsExportMenuOpen(false);
+                          onExportInspectionDocx();
+                        }}
+                        className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#F4F3EF]"
+                      >
+                        <Download className="mt-0.5 h-4 w-4 shrink-0 text-[#537B9C]" />
+                        <div>
+                          <div className="text-xs font-extrabold text-[#272A27]">下載查簿 Word 清單</div>
+                          <div className="text-[10px] text-[#6E6259]">Word (.docx) 可點擊超連結</div>
+                        </div>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             )}
           </div>
         </div>
+
+        {/* 多份文件獨立分頁（兩份以上課業分開總覽，不混在一起） */}
+        {sortedDocs.length > 1 && (
+          <div className="mt-2 flex items-center gap-1.5 overflow-x-auto border-t border-[#F0EFEA] pt-2">
+            <span className="shrink-0 text-[11px] font-bold text-[#8C7A6B]">切換文件：</span>
+            {sortedDocs.map((doc) => {
+              const active = doc.id === activeDocIdInOverview;
+              const docPageCount = pages.filter((p) => p.documentId === doc.id).length;
+              return (
+                <button
+                  key={doc.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedDocId(doc.id);
+                    const firstPage = pages
+                      .filter((p) => p.documentId === doc.id)
+                      .sort((a, b) => a.sortOrder - b.sortOrder)[0];
+                    if (firstPage) onSelectPageId(firstPage.id);
+                  }}
+                  className={`shrink-0 rounded-xl px-3 py-1 text-xs font-extrabold transition ${
+                    active
+                      ? 'bg-[#6C7278] text-white shadow-2xs'
+                      : 'border border-[#E7DFD1] bg-white text-[#44403C] hover:bg-[#EFE7DA]'
+                  }`}
+                >
+                  {doc.title}（{docPageCount} 頁）
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {/* 全班逐頁：頁碼選擇列 */}
         {mode === 'by_page' && orderedPages.length > 0 && (
           <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pt-1">
             <span className="shrink-0 text-[11px] font-bold text-[#8C7A6B]">選擇頁面（← / →）：</span>
+            <button
+              type="button"
+              onClick={() => stepOverviewPage(-1)}
+              disabled={orderedPages.findIndex((i) => i.page.id === selectedPageEntry?.page.id) <= 0}
+              title="上一頁（鍵盤 ←）"
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#DCDCD5] bg-white text-[#4A4D4A] transition hover:bg-[#F4F3EF] disabled:opacity-35"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => stepOverviewPage(1)}
+              disabled={
+                orderedPages.findIndex((i) => i.page.id === selectedPageEntry?.page.id) >=
+                orderedPages.length - 1
+              }
+              title="下一頁（鍵盤 →）"
+              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#DCDCD5] bg-white text-[#4A4D4A] transition hover:bg-[#F4F3EF] disabled:opacity-35"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
             {orderedPages.map((entry) => {
               const active = selectedPageEntry?.page.id === entry.page.id;
               return (
@@ -458,12 +1127,33 @@ export function ClassViewWorkMatrix({
         )}
 
         {/* 全班逐題：題目選擇列 ＋ 評分標準展開掣 */}
-        {mode === 'by_question' && orderedZones.length > 0 && (
+        {mode === 'by_question' && visibleOrderedZones.length > 0 && (
           <div className="mt-2 space-y-2 pt-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] font-bold text-[#8C7A6B]">選擇題目（← / →）：</span>
-                {orderedZones.map((z) => {
+                <button
+                  type="button"
+                  onClick={() => stepOverviewZone(-1)}
+                  disabled={visibleOrderedZones.findIndex((z) => z.id === selectedZone?.id) <= 0}
+                  title="上一題（鍵盤 ←）"
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#DCDCD5] bg-white text-[#4A4D4A] transition hover:bg-[#F4F3EF] disabled:opacity-35"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepOverviewZone(1)}
+                  disabled={
+                    visibleOrderedZones.findIndex((z) => z.id === selectedZone?.id) >=
+                    visibleOrderedZones.length - 1
+                  }
+                  title="下一題（鍵盤 →）"
+                  className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-[#DCDCD5] bg-white text-[#4A4D4A] transition hover:bg-[#F4F3EF] disabled:opacity-35"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+                {visibleOrderedZones.map((z) => {
                   const active = selectedZone?.id === z.id;
                   return (
                     <button
@@ -525,11 +1215,12 @@ export function ClassViewWorkMatrix({
                     const stat = pageStatsMap.get(page.id);
                     const pct = Math.round((stat?.avgRatio ?? 0) * 100);
                     const barColor =
-                      pct >= 70 ? 'bg-[#EDF3EF]0' : pct >= 35 ? 'bg-amber-500' : 'bg-stone-300';
+                      pct >= 70 ? 'bg-[#6E8F7B]' : pct >= 35 ? 'bg-amber-500' : 'bg-stone-300';
                     return (
                       <th
                         key={page.id}
-                        className="w-48 min-w-44 max-w-52 border-r border-[#F0E9DC] px-3 py-2.5 text-center align-bottom"
+                        style={{ width: matrixCellWidthPx, minWidth: matrixCellWidthPx }}
+                        className="border-r border-[#F0E9DC] px-3 py-2.5 text-center align-bottom"
                       >
                         <div className="text-xs font-extrabold text-[#1C1917]">{shortLabel}</div>
                         <div className="mt-1 text-[10px] font-semibold text-[#8C7A6B]">
@@ -563,19 +1254,56 @@ export function ClassViewWorkMatrix({
                       <td className="sticky left-0 z-10 w-56 min-w-52 max-w-60 border-r border-[#E7DFD1] bg-white px-4 py-3 align-middle">
                         <div className="flex flex-col gap-1.5">
                           <div className="flex items-center justify-between gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const firstP = orderedPages[0]?.page.id;
-                                if (firstP) onJumpToStudentPage(stu.id, firstP);
-                              }}
-                              className="truncate text-left text-xs font-extrabold text-[#1C1917] hover:text-[#CE8461]"
-                            >
-                              {formatName(stu, idx)}
-                            </button>
-                            {meta?.hasBookmark && (
-                              <Bookmark className="h-3.5 w-3.5 shrink-0 text-[#383B38]" />
-                            )}
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <input
+                                type="checkbox"
+                                aria-label={`勾選 ${formatName(stu, idx)} 作並排講評`}
+                                title="勾選 2 位同學作課堂匿名並排對比講評"
+                                checked={compareIds.includes(stu.id)}
+                                onChange={() => toggleCompareStudent(stu.id)}
+                                className="h-3.5 w-3.5 shrink-0 cursor-pointer rounded accent-[#537B9C]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const firstP = orderedPages[0]?.page.id;
+                                  if (firstP) onJumpToStudentPage(stu.id, firstP);
+                                }}
+                                className="truncate text-left text-xs font-extrabold text-[#1C1917] hover:text-[#537B9C]"
+                              >
+                                {formatName(stu, idx)}
+                              </button>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-1">
+                              {(() => {
+                                const act = getStudentActivityState(stu);
+                                if (act === 'active') {
+                                  return (
+                                    <span
+                                      title="剛落筆作答中（90 秒內活躍）"
+                                      className="inline-block h-2 w-2 rounded-full bg-[#6E8F7B]"
+                                    />
+                                  );
+                                }
+                                if (act === 'idle') {
+                                  return (
+                                    <span
+                                      title="已動筆但逾 3 分鐘未再更新（可能卡關，可適時關心）"
+                                      className="inline-block h-2 w-2 rounded-full bg-amber-400"
+                                    />
+                                  );
+                                }
+                                return null;
+                              })()}
+                              {meta?.hasBookmark && (
+                                <span
+                                  title={`書籤：${meta.bookmarkLabels.join('、')}（長按縮圖可查看各頁書籤）`}
+                                  className="inline-flex items-center"
+                                >
+                                  <Bookmark className="h-3.5 w-3.5 shrink-0 text-[#537B9C]" />
+                                </span>
+                              )}
+                            </div>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5">
@@ -671,45 +1399,102 @@ export function ClassViewWorkMatrix({
                         return (
                           <td
                             key={page.id}
-                            className="w-48 min-w-44 max-w-52 border-r border-[#F0E9DC] p-2.5 align-top"
+                            style={{ width: matrixCellWidthPx, minWidth: matrixCellWidthPx }}
+                            className="border-r border-[#F0E9DC] p-2.5 align-top"
                           >
-                            <button
-                              type="button"
-                              onClick={() => onJumpToStudentPage(stu.id, page.id)}
-                              className={`group block w-40 rounded-xl p-1 text-left transition hover:-translate-y-0.5 hover:shadow-md ${
-                                hasFeedback
-                                  ? 'bg-[#EDF3EF] ring-1 ring-[#CFDCD4]'
-                                  : hasStudentWork
-                                    ? 'bg-[#FAF6EE] ring-1 ring-[#E7DFD1]'
-                                    : 'bg-stone-50/70 ring-1 ring-stone-200/70 opacity-75 hover:opacity-100'
-                              }`}
-                            >
-                              <LivePageThumbnail
-                                page={page}
-                                baseImageUrlOverride={pd?.customBaseImageUrl}
-                                studentStrokes={pd?.studentStrokes}
-                                feedbackStrokes={pd?.feedbackStrokes}
-                                stickers={pd?.stickers}
-                              />
-                              <div className="mt-1 flex items-center justify-between px-1 text-[10px] font-bold">
-                                <span
-                                  className={
-                                    hasFeedback
-                                      ? 'text-[#4A6B57]'
-                                      : hasStudentWork
-                                        ? 'text-[#CE8461]'
-                                        : 'text-stone-400'
-                                  }
-                                >
-                                  {hasFeedback
-                                    ? '✓ 已批改'
+                            <div className="relative" style={{ width: matrixThumbWidthPx }}>
+                              {renderBookmarkPeek(stu.id, page.id)}
+                              <button
+                                type="button"
+                                onPointerDown={() => startThumbLongPress(`${stu.id}:${page.id}`)}
+                                onPointerUp={clearLongPressTimer}
+                                onPointerLeave={clearLongPressTimer}
+                                onPointerCancel={clearLongPressTimer}
+                                onContextMenu={(e) => {
+                                  if (bookmarkPeekKey === `${stu.id}:${page.id}`) e.preventDefault();
+                                }}
+                                onClick={() =>
+                                  handleThumbClick(`${stu.id}:${page.id}`, () =>
+                                    onJumpToStudentPage(stu.id, page.id),
+                                  )
+                                }
+                                title="點擊進入紅筆批改；長按查看此頁書籤"
+                                style={{ width: matrixThumbWidthPx }}
+                                className={`group block rounded-xl p-1 text-left transition hover:-translate-y-0.5 hover:shadow-md ${
+                                  hasFeedback
+                                    ? 'bg-[#EDF3EF] ring-1 ring-[#CFDCD4]'
                                     : hasStudentWork
-                                      ? '● 作答中'
-                                      : '尚未動筆'}
-                                </span>
-                                <ExternalLink className="h-3 w-3 text-stone-400 opacity-0 transition group-hover:opacity-100" />
+                                      ? 'bg-[#FAF6EE] ring-1 ring-[#E7DFD1]'
+                                      : 'bg-stone-50/70 ring-1 ring-stone-200/70 opacity-75 hover:opacity-100'
+                                }`}
+                              >
+                                <LivePageThumbnail
+                                  page={page}
+                                  baseImageUrlOverride={pd?.customBaseImageUrl}
+                                  studentStrokes={pd?.studentStrokes}
+                                  feedbackStrokes={pd?.feedbackStrokes}
+                                  stickers={showQuickStampsOnThumbs ? pd?.stickers : undefined}
+                                  highRes={isHighResOverview}
+                                  onRemoveSticker={
+                                    onRemoveStickerForStudent
+                                      ? (sid) => onRemoveStickerForStudent(stu.id, page.id, sid)
+                                      : undefined
+                                  }
+                                />
+                                <div className="mt-1 flex items-center justify-between px-1 text-[10px] font-bold">
+                                  <span
+                                    className={
+                                      hasFeedback
+                                        ? 'text-[#4A6B57]'
+                                        : hasStudentWork
+                                          ? 'text-[#CE8461]'
+                                          : 'text-stone-400'
+                                    }
+                                  >
+                                    {hasFeedback
+                                      ? '✓ 已批改'
+                                      : hasStudentWork
+                                        ? '● 作答中'
+                                        : '尚未動筆'}
+                                  </span>
+                                  <ExternalLink className="h-3 w-3 text-stone-400 opacity-0 transition group-hover:opacity-100" />
+                                </div>
+                              </button>
+                            </div>
+                            {showQuickStampsOnThumbs && onQuickSendStamp && quickStamps.length > 0 && (
+                              <div
+                                style={{ width: matrixThumbWidthPx }}
+                                className="mt-1 flex flex-wrap items-center gap-1 opacity-90 transition hover:opacity-100"
+                              >
+                                {quickStamps.map((st) => {
+                                  const color =
+                                    st.tone === 'brick'
+                                      ? '#B55647'
+                                      : st.tone === 'sage'
+                                        ? '#4A6B57'
+                                        : '#355570';
+                                  const cls =
+                                    st.tone === 'brick'
+                                      ? 'border-[#E6C5BE] bg-[#FCF6F5] text-[#B55647] hover:bg-[#F7E8E5]'
+                                      : st.tone === 'sage'
+                                        ? 'border-[#CFDCD4] bg-[#EDF3EF] text-[#4A6B57] hover:bg-[#E2ECE6]'
+                                        : 'border-[#CAD8E4] bg-[#EEF3F7] text-[#355570] hover:bg-[#E1EBF3]';
+                                  return (
+                                    <button
+                                      key={st.id}
+                                      type="button"
+                                      onClick={() =>
+                                        onQuickSendStamp(stu.id, page.id, st.label, color, null)
+                                      }
+                                      title={`免點入頁面，直接送出「${st.label}」到此頁`}
+                                      className={`inline-flex flex-1 items-center justify-center truncate rounded-[6px] border px-1.5 py-0.5 text-[10px] font-bold transition ${cls}`}
+                                    >
+                                      {st.label}
+                                    </button>
+                                  );
+                                })}
                               </div>
-                            </button>
+                            )}
                           </td>
                         );
                       })}
@@ -722,7 +1507,12 @@ export function ClassViewWorkMatrix({
           </div>
         ) : mode === 'by_page' && selectedPageEntry ? (
           /* ===================== 模式 B：全班逐頁 ===================== */
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div
+            className="grid gap-4"
+            style={{
+              gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${byPageCardMinPx}px), 1fr))`,
+            }}
+          >
             {filteredStudents.map((stu, idx) => {
               const pd = pageDataMap.get(`${stu.id}:${selectedPageEntry.page.id}`);
               const meta = studentMetaMap.get(stu.id);
@@ -734,9 +1524,19 @@ export function ClassViewWorkMatrix({
                   }`}
                 >
                   <div className="mb-2 flex items-center justify-between gap-2">
-                    <span className="truncate text-xs font-extrabold text-[#1C1917]">
-                      {formatName(stu, idx)}
-                    </span>
+                    <div className="flex min-w-0 items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        aria-label={`勾選 ${formatName(stu, idx)} 作並排講評`}
+                        title="勾選 2 位同學作課堂匿名並排對比講評"
+                        checked={compareIds.includes(stu.id)}
+                        onChange={() => toggleCompareStudent(stu.id)}
+                        className="h-3.5 w-3.5 shrink-0 cursor-pointer rounded accent-[#537B9C]"
+                      />
+                      <span className="truncate text-xs font-extrabold text-[#1C1917]">
+                        {formatName(stu, idx)}
+                      </span>
+                    </div>
                     <div className="flex items-center gap-1">
                       {stu.needHelp && (
                         <span className="rounded-md bg-amber-500 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
@@ -750,18 +1550,81 @@ export function ClassViewWorkMatrix({
                       </span>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onJumpToStudentPage(stu.id, selectedPageEntry.page.id)}
-                    className="block w-full text-left"
-                  >
-                    <LivePageThumbnail
-                      page={selectedPageEntry.page}
-                      studentStrokes={pd?.studentStrokes}
-                      feedbackStrokes={pd?.feedbackStrokes}
-                      stickers={pd?.stickers}
-                    />
-                  </button>
+                  <div className="relative">
+                    {renderBookmarkPeek(stu.id, selectedPageEntry.page.id)}
+                    <button
+                      type="button"
+                      onPointerDown={() =>
+                        startThumbLongPress(`${stu.id}:${selectedPageEntry.page.id}`)
+                      }
+                      onPointerUp={clearLongPressTimer}
+                      onPointerLeave={clearLongPressTimer}
+                      onPointerCancel={clearLongPressTimer}
+                      onContextMenu={(e) => {
+                        if (bookmarkPeekKey === `${stu.id}:${selectedPageEntry.page.id}`) {
+                          e.preventDefault();
+                        }
+                      }}
+                      onClick={() =>
+                        handleThumbClick(`${stu.id}:${selectedPageEntry.page.id}`, () =>
+                          onJumpToStudentPage(stu.id, selectedPageEntry.page.id),
+                        )
+                      }
+                      title="點擊進入紅筆批改；長按查看此頁書籤"
+                      className="block w-full text-left"
+                    >
+                      <LivePageThumbnail
+                        page={selectedPageEntry.page}
+                        baseImageUrlOverride={pd?.customBaseImageUrl}
+                        studentStrokes={pd?.studentStrokes}
+                        feedbackStrokes={pd?.feedbackStrokes}
+                        stickers={showQuickStampsOnThumbs ? pd?.stickers : undefined}
+                        highRes={isHighResOverview}
+                        onRemoveSticker={
+                          onRemoveStickerForStudent
+                            ? (sid) =>
+                                onRemoveStickerForStudent(stu.id, selectedPageEntry.page.id, sid)
+                            : undefined
+                        }
+                      />
+                    </button>
+                  </div>
+                  {showQuickStampsOnThumbs && onQuickSendStamp && quickStamps.length > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1">
+                      {quickStamps.map((st) => {
+                        const color =
+                          st.tone === 'brick'
+                            ? '#B55647'
+                            : st.tone === 'sage'
+                              ? '#4A6B57'
+                              : '#355570';
+                        const cls =
+                          st.tone === 'brick'
+                            ? 'border-[#E6C5BE] bg-[#FCF6F5] text-[#B55647] hover:bg-[#F7E8E5]'
+                            : st.tone === 'sage'
+                              ? 'border-[#CFDCD4] bg-[#EDF3EF] text-[#4A6B57] hover:bg-[#E2ECE6]'
+                              : 'border-[#CAD8E4] bg-[#EEF3F7] text-[#355570] hover:bg-[#E1EBF3]';
+                        return (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() =>
+                              onQuickSendStamp(
+                                stu.id,
+                                selectedPageEntry.page.id,
+                                st.label,
+                                color,
+                                null,
+                              )
+                            }
+                            className={`inline-flex items-center justify-center rounded-[6px] border px-2 py-0.5 text-[10px] font-bold transition ${cls}`}
+                          >
+                            {st.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                   <div className="mt-2 flex items-center justify-between text-[11px]">
                     <span className="font-semibold text-[#8C7A6B]">
                       {pd && (pd.studentStrokes.length > 0 || pd.studentTexts.length > 0)
@@ -782,7 +1645,12 @@ export function ClassViewWorkMatrix({
           </div>
         ) : mode === 'by_question' && selectedZone && selectedZonePage ? (
           /* ===================== 模式 C：全班逐題速改 ===================== */
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div
+            className="grid gap-4"
+            style={{
+              gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${byQuestionCardMinPx}px), 1fr))`,
+            }}
+          >
             {filteredStudents.map((stu, idx) => {
               const pd = pageDataMap.get(`${stu.id}:${selectedZonePage.id}`);
               const meta = studentMetaMap.get(stu.id);
@@ -796,6 +1664,14 @@ export function ClassViewWorkMatrix({
                 >
                   <div className="mb-2 flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        aria-label={`勾選 ${formatName(stu, idx)} 作並排講評`}
+                        title="勾選 2 位同學作課堂匿名並排對比講評"
+                        checked={compareIds.includes(stu.id)}
+                        onChange={() => toggleCompareStudent(stu.id)}
+                        className="h-3.5 w-3.5 shrink-0 cursor-pointer rounded accent-[#537B9C]"
+                      />
                       <span className="truncate text-sm font-extrabold text-[#1C1917]">
                         {formatName(stu, idx)}
                       </span>
@@ -832,22 +1708,82 @@ export function ClassViewWorkMatrix({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onJumpToStudentPage(stu.id, selectedZonePage.id, selectedZone.id)
-                    }
-                    className="block w-full text-left"
-                    title="點擊進入全頁紅筆批改"
-                  >
-                    <LivePageThumbnail
-                      page={selectedZonePage}
-                      studentStrokes={pd?.studentStrokes}
-                      feedbackStrokes={pd?.feedbackStrokes}
-                      stickers={pd?.stickers}
-                      cropZone={selectedZone}
-                    />
-                  </button>
+                  <div className="relative">
+                    {renderBookmarkPeek(stu.id, selectedZonePage.id)}
+                    <button
+                      type="button"
+                      onPointerDown={() =>
+                        startThumbLongPress(`${stu.id}:${selectedZonePage.id}`)
+                      }
+                      onPointerUp={clearLongPressTimer}
+                      onPointerLeave={clearLongPressTimer}
+                      onPointerCancel={clearLongPressTimer}
+                      onContextMenu={(e) => {
+                        if (bookmarkPeekKey === `${stu.id}:${selectedZonePage.id}`) {
+                          e.preventDefault();
+                        }
+                      }}
+                      onClick={() =>
+                        handleThumbClick(`${stu.id}:${selectedZonePage.id}`, () =>
+                          onJumpToStudentPage(stu.id, selectedZonePage.id, selectedZone.id),
+                        )
+                      }
+                      className="block w-full text-left"
+                      title="點擊進入全頁紅筆批改；長按查看此頁書籤"
+                    >
+                      <LivePageThumbnail
+                        page={selectedZonePage}
+                        baseImageUrlOverride={pd?.customBaseImageUrl}
+                        studentStrokes={pd?.studentStrokes}
+                        feedbackStrokes={pd?.feedbackStrokes}
+                        stickers={showQuickStampsOnThumbs ? pd?.stickers : undefined}
+                        cropZone={selectedZone}
+                        highRes={isHighResOverview}
+                        onRemoveSticker={
+                          onRemoveStickerForStudent
+                            ? (sid) =>
+                                onRemoveStickerForStudent(stu.id, selectedZonePage.id, sid)
+                            : undefined
+                        }
+                      />
+                    </button>
+                  </div>
+                  {showQuickStampsOnThumbs && onQuickSendStamp && quickStamps.length > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1">
+                      {quickStamps.map((st) => {
+                        const color =
+                          st.tone === 'brick'
+                            ? '#B55647'
+                            : st.tone === 'sage'
+                              ? '#4A6B57'
+                              : '#355570';
+                        const cls =
+                          st.tone === 'brick'
+                            ? 'border-[#E6C5BE] bg-[#FCF6F5] text-[#B55647] hover:bg-[#F7E8E5]'
+                            : st.tone === 'sage'
+                              ? 'border-[#CFDCD4] bg-[#EDF3EF] text-[#4A6B57] hover:bg-[#E2ECE6]'
+                              : 'border-[#CAD8E4] bg-[#EEF3F7] text-[#355570] hover:bg-[#E1EBF3]';
+                        return (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() =>
+                              onQuickSendStamp(
+                                stu.id,
+                                selectedZonePage.id,
+                                st.label,
+                                color,
+                                selectedZone,
+                              )
+                            }
+                            className={`inline-flex items-center justify-center rounded-[6px] border px-2 py-0.5 text-[10px] font-bold transition ${cls}`}
+                          >
+                            {st.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   {/* 卡片底部一鍵給分按鈕 + 進入紅筆批改 */}
                   <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -895,6 +1831,28 @@ export function ClassViewWorkMatrix({
           </div>
         )}
       </div>
+
+      {isCompareOpen && compareStudentList.length >= 2 && (
+        <CompareStudentsModal
+          students={compareStudentList}
+          orderedPages={orderedPages.map((item) => ({
+            page: item.page,
+            shortLabel: item.shortLabel,
+          }))}
+          orderedZones={orderedZones}
+          studentPageData={studentPageData}
+          initialPageId={
+            mode === 'by_question' && selectedZonePage
+              ? selectedZonePage.id
+              : mode === 'by_page' && selectedPageEntry
+                ? selectedPageEntry.page.id
+                : activePageId
+          }
+          initialCropZone={mode === 'by_question' ? selectedZone : null}
+          defaultAnonymous={true}
+          onClose={() => setIsCompareOpen(false)}
+        />
+      )}
     </div>
   );
 }

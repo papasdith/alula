@@ -43,7 +43,7 @@ export function buildClassScoreReport(params: {
     zones,
     scoreRecords,
     pageDataList,
-    defaultTagLabels = ['佳句', '錯別字', '需跟進'],
+    defaultTagLabels = ['⭐ 佳作參考', '📌 常見錯誤', '🔍 需再講解'],
   } = params;
 
   const sortedDocs = [...documents].sort((a, b) => a.sortOrder - b.sortOrder);

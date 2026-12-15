@@ -7,7 +7,7 @@ import {
   RefreshCw,
   Search,
 } from 'lucide-react';
-import { calculateStudentLessonScore } from '@/core';
+import { calculateStudentLessonScore, stripEmailFromName } from '@/core';
 import type { LessonWorkspaceBundle } from '@/core/storage';
 
 export interface CourseworkGradebookViewProps {
@@ -306,7 +306,7 @@ export function CourseworkGradebookView({
               {studentRows.map((row) => (
                 <tr key={row.studentKey} className="transition hover:bg-[#FCF9F2]">
                   <td className="sticky left-0 z-10 border-r border-[#E7DFD1] bg-white px-4 py-2.5 text-xs font-extrabold text-[#1C1917]">
-                    <div>{row.studentKey}</div>
+                    <div>{stripEmailFromName(row.studentKey)}</div>
                     <div className="text-[10px] font-semibold text-[#8C7A6B]">
                       已入座 {row.submitted} / {lessonColumns.length} 份
                     </div>

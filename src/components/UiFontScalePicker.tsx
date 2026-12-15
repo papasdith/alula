@@ -92,12 +92,11 @@ export function UiFontScalePicker({ variant = 'compact' }: UiFontScalePickerProp
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        title={`調整全頁介面字體大小（目前 ${scale}%）`}
-        className="inline-flex items-center gap-1 rounded-[7px] border border-[#E6E5DF] bg-white px-2.5 py-1.5 text-xs font-bold text-[#383B38] shadow-2xs transition hover:border-[#537B9C] hover:bg-[#F8F9F7]"
+        aria-label={`顯示設定：調整全頁字體大小（目前 ${scale}%）`}
+        title={`顯示設定：全頁字體大小（目前 ${scale}%）`}
+        className="inline-flex h-8 w-8 items-center justify-center rounded-[8px] border border-[#DCDCD5] bg-white text-sm shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.98]"
       >
-        <Type className="h-3.5 w-3.5 text-[#537B9C]" />
-        <span className="hidden sm:inline">字體</span>
-        <span className="font-mono text-[11px] text-[#537B9C]">{scale}%</span>
+        <span aria-hidden="true" className="leading-none">⚙️</span>
       </button>
 
       {open && (

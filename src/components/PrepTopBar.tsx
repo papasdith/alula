@@ -161,7 +161,6 @@ export function PrepTopBar({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <UiFontScalePicker variant="compact" />
           {onOpenScoringModal && (
             <button
               type="button"
@@ -192,21 +191,23 @@ export function PrepTopBar({
           </button>
           <button
             type="button"
-            onClick={onSwitchToGrading}
-            className="inline-flex items-center gap-1 rounded-[8px] bg-[#537B9C] px-3 py-1.5 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#456987] active:scale-[0.99]"
-          >
-            <PenTool className="h-3.5 w-3.5" />
-            批改工作台
-          </button>
-          <button
-            type="button"
             onClick={onToggleFullscreen}
             title="進入真全螢幕書寫"
             className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1.5 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
           >
-            <Maximize2 className="h-3.5 w-3.5" />
+            <Maximize2 className="h-3.5 w-3.5 text-[#383B38]" />
             <span className="hidden sm:inline">全螢幕</span>
           </button>
+          <span className="mx-0.5 hidden h-5 w-px bg-[#E6E5DF] sm:inline-block" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={onSwitchToGrading}
+            className="inline-flex items-center gap-1 rounded-[8px] bg-[#B55647] px-3 py-1.5 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#9E493B] active:scale-[0.99]"
+          >
+            <PenTool className="h-3.5 w-3.5" />
+            批改工作台
+          </button>
+          <UiFontScalePicker variant="compact" />
         </div>
       </div>
 
