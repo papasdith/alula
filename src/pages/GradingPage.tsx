@@ -400,9 +400,22 @@ export function GradingPage() {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       const isSpaceKey = e.code === 'Space' || e.key === ' ';
+      const isEnterKey = e.key === 'Enter';
       const isPageUpDown = e.key === 'PageUp' || e.key === 'PageDown';
       const isArrowKey = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
-      if (!isPageUpDown && !isArrowKey && !isSpaceKey) return;
+      if (!isPageUpDown && !isArrowKey && !isSpaceKey && !isEnterKey) return;
+
+      // 若正在開啟氣泡評語／錄音編輯卡，把 Space / Enter 留給該彈卡處理（Enter = 確定）
+      if (
+        (isSpaceKey || isEnterKey) &&
+        document.querySelector('[data-pin-editor-open="true"]')
+      ) {
+        return;
+      }
+      // 若老師目前正選取文字工具（text），不以 Enter 跳題，避免干擾文字操作
+      if (isEnterKey && tool.activeTool === 'text') {
+        return;
+      }
 
       const doStepStudent = (delta: -1 | 1) => {
         if (students.length <= 1 || !activeStudent) return false;
@@ -462,13 +475,13 @@ export function GradingPage() {
       };
 
       e.preventDefault();
-      if (isSpaceKey) {
-        // Space = 下一題（Shift + Space = 上一題）；若未設定題目框則自動跳下一頁／上一頁
-        const spaceDelta: -1 | 1 = e.shiftKey ? -1 : 1;
+      if (isSpaceKey || isEnterKey) {
+        // Space / Enter = 下一題（Shift + Space/Enter = 上一題）；若未設定題目框則自動跳下一頁／上一頁
+        const stepDelta: -1 | 1 = e.shiftKey ? -1 : 1;
         if (orderedZones.length > 1) {
-          doStepQuestion(spaceDelta);
+          doStepQuestion(stepDelta);
         } else if (docPages.length > 1) {
-          doStepPage(spaceDelta);
+          doStepPage(stepDelta);
         }
         return;
       }
@@ -528,6 +541,7 @@ export function GradingPage() {
     activePage?.id,
     pages,
     activeDoc?.id,
+    tool.activeTool,
     store,
   ]);
 

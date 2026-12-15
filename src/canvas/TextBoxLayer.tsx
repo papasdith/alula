@@ -315,14 +315,16 @@ export function TextBoxLayer({
                   rows={Math.max(2, editValue.split('\n').length)}
                   value={editValue}
                   onChange={(e) => setEditValue(e.target.value)}
-                  placeholder="輸入中文或評語（Cmd/Ctrl+Enter 完成）..."
+                  placeholder="輸入中文或評語（Enter 確定，Shift+Enter 換行）..."
                   onKeyDown={(e) => {
                     if (e.nativeEvent.isComposing) return;
-                    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                    if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault();
+                      e.stopPropagation();
                       commitEdit(tb, editValue);
                     } else if (e.key === 'Escape') {
                       e.preventDefault();
+                      e.stopPropagation();
                       cancelEdit(tb);
                     }
                   }}

@@ -236,6 +236,40 @@ export function StickerLayer({
     });
     return () => window.cancelAnimationFrame(raf);
   }, [editingPinId]);
+
+  // 氣泡評語／錄音編輯中：按 Enter = 停止錄音或直接確定完成（Shift+Enter 於文字框內保留換行）
+  useEffect(() => {
+    if (!editable || !editingPinId) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
+      if (e.key !== 'Enter' || e.shiftKey) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      // 文字框內的 Enter 已由 textarea 自身處理，避免重複觸發
+      if (target?.tagName === 'TEXTAREA') return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (isRecordingVoice) {
+        stopVoiceRecording();
+      } else if (!isUploadingVoice) {
+        onUpdatePinComment?.(editingPinId, pinDraftText, {
+          audioUrl: pinDraftAudioUrl,
+          audioDurationSec: pinDraftAudioDuration,
+        });
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [
+    editable,
+    editingPinId,
+    isRecordingVoice,
+    isUploadingVoice,
+    pinDraftText,
+    pinDraftAudioUrl,
+    pinDraftAudioDuration,
+    onUpdatePinComment,
+  ]);
   const dragRef = useRef<{
     origin: StickerItem;
     startX: number;
@@ -425,6 +459,7 @@ export function StickerLayer({
               {/* 老師編輯氣泡評語彈卡（支援文字 ＋ 最長 5 分鐘原生語音評語） */}
               {isEditingPin && (
                 <div
+                  data-pin-editor-open="true"
                   onPointerDown={(e) => e.stopPropagation()}
                   className={`absolute top-full z-40 mt-2 w-80 rounded-2xl border border-[#E6E5DF] bg-white p-3 shadow-2xl ${
                     alignRight ? 'right-0' : 'left-0'
@@ -454,20 +489,27 @@ export function StickerLayer({
                     value={pinDraftText}
                     onChange={(e) => setPinDraftText(e.target.value)}
                     onKeyDown={(e) => {
-                      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                      if (e.nativeEvent.isComposing) return;
+                      if (e.key === 'Enter' && !e.shiftKey) {
                         e.preventDefault();
-                        onUpdatePinComment?.(item.id, pinDraftText, {
-                          audioUrl: pinDraftAudioUrl,
-                          audioDurationSec: pinDraftAudioDuration,
-                        });
+                        e.stopPropagation();
+                        if (isRecordingVoice) {
+                          stopVoiceRecording();
+                        } else if (!isUploadingVoice) {
+                          onUpdatePinComment?.(item.id, pinDraftText, {
+                            audioUrl: pinDraftAudioUrl,
+                            audioDurationSec: pinDraftAudioDuration,
+                          });
+                        }
                       } else if (e.key === 'Escape') {
                         e.preventDefault();
+                        e.stopPropagation();
                         cleanupVoiceRecorder();
                         onStartEditPin?.(null);
                         if (item.label.trim() === '' && !item.audioUrl) deleteOnce(item.id);
                       }
                     }}
-                    placeholder="輸入批改評語，或直接錄製語音評語（最長 5 分鐘）…"
+                    placeholder="輸入批改評語，或錄製語音（Enter 確定，Shift+Enter 換行）…"
                     className="w-full resize-y rounded-xl border border-[#E6E5DF] bg-[#F8F9F7] p-2 text-xs leading-relaxed text-[#1C1917] outline-none focus:border-[#537B9C] focus:bg-white"
                   />
 
