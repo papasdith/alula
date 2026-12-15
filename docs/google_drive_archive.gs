@@ -31,10 +31,41 @@ function getOrCreateSubFolder_(parent, name) {
   return parent.createFolder(safeName);
 }
 
-function doGet() {
-  return ContentService.createTextOutput(
-    JSON.stringify({ ok: true, service: 'Alula Drive Archive' }),
-  ).setMimeType(ContentService.MimeType.JSON);
+function doGet(e) {
+  try {
+    const action = e && e.parameter ? e.parameter.action : '';
+    const fileId = e && e.parameter ? e.parameter.id : '';
+
+    // 支援 Alula 自訂播放器跨網域串流讀取已公開分享的錄音檔（僅允許 ANYONE / ANYONE_WITH_LINK 檔案，確保私密雲端硬碟檔案絕對安全）
+    if (action === 'audio' && fileId) {
+      const file = DriveApp.getFileById(String(fileId).trim());
+      const access = file.getSharingAccess();
+      if (
+        access !== DriveApp.Access.ANYONE_WITH_LINK &&
+        access !== DriveApp.Access.ANYONE
+      ) {
+        return ContentService.createTextOutput(
+          JSON.stringify({ ok: false, error: 'File is not publicly shared' }),
+        ).setMimeType(ContentService.MimeType.JSON);
+      }
+      const blob = file.getBlob();
+      return ContentService.createTextOutput(
+        JSON.stringify({
+          ok: true,
+          mimeType: blob.getContentType() || 'audio/webm',
+          base64: Utilities.base64Encode(blob.getBytes()),
+        }),
+      ).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    return ContentService.createTextOutput(
+      JSON.stringify({ ok: true, service: 'Alula Drive Archive', audioStream: true }),
+    ).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(
+      JSON.stringify({ ok: false, error: String(err) }),
+    ).setMimeType(ContentService.MimeType.JSON);
+  }
 }
 
 /**

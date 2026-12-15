@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import {
   loadAdminStorageConfig,
+  normalizeAppsScriptUrl,
   resolveLessonStorageProvider,
   uploadFileToGoogleDriveScript,
 } from '../storageRouting';
@@ -200,7 +201,9 @@ export async function uploadVoiceNoteToStorage(
         mimeType: contentType,
         bytes: new Uint8Array(buf),
       });
-      return uploaded.directUrl;
+      const cleanScript = normalizeAppsScriptUrl(adminCfg.schoolDriveScriptUrl);
+      const sep = cleanScript.includes('?') ? '&' : '?';
+      return `${cleanScript}${sep}action=audio&id=${encodeURIComponent(uploaded.fileId)}`;
     } catch (err) {
       console.warn('[Alula] Google Drive 語音上載失敗，自動回退至 Supabase／內嵌模式：', err);
     }

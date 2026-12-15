@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Loader2, MessageSquareText, Mic, Square, Trash2, Volume2, X } from 'lucide-react';
 import { clamp01, getStickerDefinition, type StickerItem } from '@/core';
+import { VoiceAudioPlayer } from '@/components/VoiceAudioPlayer';
 
 const MAX_VOICE_NOTE_SECONDS = 300; // 最長 5 分鐘（零 AI 成本原生壓縮錄音）
 
@@ -337,6 +338,12 @@ export function StickerLayer({
       }
       const next = stickers.map((s) => (s.id === finalItem.id ? finalItem : s));
       onMoveCommit(stickers, next);
+    } else if (!drag.moved && drag.origin.category === 'pin' && editable) {
+      // 因為外層容器使用了 setPointerCapture 以支援拖曳，瀏覽器未必觸發內層 button 的 onClick；
+      // 這裡直接於未移動放手時開啟／關閉編輯卡片，確保滑鼠與 iPad 輕點 100% 可編輯！
+      suppressPinClickRef.current = drag.origin.id;
+      onSelect(drag.origin.id);
+      onStartEditPin?.(editingPinId === drag.origin.id ? null : drag.origin.id);
     }
   };
 
@@ -419,7 +426,7 @@ export function StickerLayer({
               {isEditingPin && (
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
-                  className={`absolute top-full z-40 mt-2 w-72 rounded-2xl border border-[#E6E5DF] bg-white p-3 shadow-2xl ${
+                  className={`absolute top-full z-40 mt-2 w-80 rounded-2xl border border-[#E6E5DF] bg-white p-3 shadow-2xl ${
                     alignRight ? 'right-0' : 'left-0'
                   }`}
                 >
@@ -526,7 +533,10 @@ export function StickerLayer({
                             </button>
                           </div>
                         </div>
-                        <audio controls preload="metadata" src={pinDraftAudioUrl} className="h-8 w-full" />
+                        <VoiceAudioPlayer
+                          src={pinDraftAudioUrl}
+                          durationHintSec={pinDraftAudioDuration}
+                        />
                       </div>
                     ) : (
                       <button
@@ -577,7 +587,7 @@ export function StickerLayer({
               {isReadOpen && (
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
-                  className={`absolute top-full z-40 mt-2 w-68 rounded-2xl border border-[#E6E5DF] bg-white p-3 shadow-xl ${
+                  className={`absolute top-full z-40 mt-2 w-80 rounded-2xl border border-[#E6E5DF] bg-white p-3 shadow-xl ${
                     alignRight ? 'right-0' : 'left-0'
                   }`}
                 >
@@ -608,7 +618,10 @@ export function StickerLayer({
                           ? `（${formatVoiceDuration(item.audioDurationSec)}）`
                           : ''}
                       </div>
-                      <audio controls preload="metadata" src={item.audioUrl} className="h-8 w-full" />
+                      <VoiceAudioPlayer
+                        src={item.audioUrl}
+                        durationHintSec={item.audioDurationSec}
+                      />
                     </div>
                   )}
                 </div>

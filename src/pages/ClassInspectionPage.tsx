@@ -20,6 +20,7 @@ import {
   type ClassPdfExportProgress,
 } from '@/canvas/exportStudentPdf';
 import { prewarmPdfPageImage } from '@/canvas/pdfPageCache';
+import { VoiceAudioPlayer } from '@/components/VoiceAudioPlayer';
 
 export interface ClassInspectionPageProps {
   workCode: string;
@@ -681,7 +682,7 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
                                 ).padStart(2, '0')}）`
                               : ''}
                           </div>
-                          <audio controls preload="metadata" src={pin.audioUrl} className="h-8 w-full" />
+                          <VoiceAudioPlayer src={pin.audioUrl} />
                         </div>
                       )}
                     </div>

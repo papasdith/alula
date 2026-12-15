@@ -17,6 +17,7 @@ import {
   type StickerItem,
 } from '@/core';
 import type { LessonWorkspaceBundle } from '@/core/storage';
+import { VoiceAudioPlayer } from './VoiceAudioPlayer';
 
 export interface StudentPortfolioModalProps {
   studentKey: string;
@@ -578,12 +579,7 @@ export function StudentPortfolioModal({
                             </p>
                           )}
                           {pin.audioUrl && (
-                            <audio
-                              controls
-                              preload="metadata"
-                              src={pin.audioUrl}
-                              className="mt-1.5 h-8 w-full max-w-md"
-                            />
+                            <VoiceAudioPlayer src={pin.audioUrl} className="mt-1.5 max-w-md" />
                           )}
                         </div>
                       ))}

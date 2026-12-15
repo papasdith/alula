@@ -21,6 +21,7 @@ import {
 } from '@/core/storage';
 import { WorksheetBoard } from '@/canvas/WorksheetBoard';
 import { exportStudentPdf } from '@/canvas/exportStudentPdf';
+import { VoiceAudioPlayer } from '@/components/VoiceAudioPlayer';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
 export interface StudentReadOnlyPreviewPageProps {
@@ -492,7 +493,7 @@ export function StudentReadOnlyPreviewPage({
                             ).padStart(2, '0')}）`
                           : ''}
                       </div>
-                      <audio controls preload="metadata" src={pin.audioUrl} className="h-8 w-full" />
+                      <VoiceAudioPlayer src={pin.audioUrl} />
                     </div>
                   )}
                 </div>
