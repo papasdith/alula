@@ -75,6 +75,8 @@ export interface WorksheetBoardProps {
   onCommitStrokes: (prev: Stroke[], next: Stroke[], kind: 'stroke:add' | 'stroke:erase', label: string) => void;
   onCommitTexts: (prev: TextBox[], next: TextBox[], kind: 'text:add' | 'text:move' | 'text:resize' | 'text:update' | 'text:delete', label: string) => void;
   onCommitStickers?: (prev: StickerItem[], next: StickerItem[], kind: 'sticker:add' | 'sticker:move' | 'sticker:delete', label: string) => void;
+  /** 上載老師語音氣泡評語（最長 5 分鐘原生壓縮音檔） */
+  onUploadVoiceNote?: (blob: Blob, ext: string) => Promise<string>;
   /** 框選多物件時一次批次刪除（單一步驟可復原） */
   onBatchDeleteItems?: (payload: { strokeIds: string[]; textIds: string[]; stickerIds: string[] }) => void;
   /** 跨平台螢幕手勢：雙指輕點復原、三指輕點重做、防誤觸單指雙點切筆擦 */
@@ -161,6 +163,7 @@ export function WorksheetBoard({
   onCommitStrokes,
   onCommitTexts,
   onCommitStickers,
+  onUploadVoiceNote,
   onBatchDeleteItems,
   onGestureUndo,
   onGestureRedo,
@@ -1200,23 +1203,36 @@ export function WorksheetBoard({
       ? [...stickers, pendingPinSticker]
       : stickers;
 
-  const handleUpdatePinComment = (stickerId: string, rawText: string) => {
+  const handleUpdatePinComment = (
+    stickerId: string,
+    rawText: string,
+    audio?: { audioUrl?: string; audioDurationSec?: number },
+  ) => {
     const cleaned = rawText.trim();
+    const hasAudio = Boolean(audio?.audioUrl);
     setEditingPinId(null);
     if (pendingPinSticker && pendingPinSticker.id === stickerId) {
       const draft = pendingPinSticker;
       setPendingPinSticker(null);
-      if (!cleaned || !onCommitStickers) return;
+      if ((!cleaned && !hasAudio) || !onCommitStickers) return;
       onCommitStickers(
         stickers,
-        [...stickers, { ...draft, label: cleaned }],
+        [
+          ...stickers,
+          {
+            ...draft,
+            label: cleaned,
+            audioUrl: audio?.audioUrl,
+            audioDurationSec: audio?.audioDurationSec,
+          },
+        ],
         'sticker:add',
-        '新增氣泡註解',
+        hasAudio ? '新增語音氣泡評語' : '新增氣泡註解',
       );
       return;
     }
     if (!onCommitStickers) return;
-    if (!cleaned) {
+    if (!cleaned && !hasAudio) {
       onCommitStickers(
         stickers,
         stickers.filter((s) => s.id !== stickerId),
@@ -1227,9 +1243,18 @@ export function WorksheetBoard({
     }
     onCommitStickers(
       stickers,
-      stickers.map((s) => (s.id === stickerId ? { ...s, label: cleaned } : s)),
+      stickers.map((s) =>
+        s.id === stickerId
+          ? {
+              ...s,
+              label: cleaned,
+              audioUrl: audio?.audioUrl,
+              audioDurationSec: audio?.audioDurationSec,
+            }
+          : s,
+      ),
       'sticker:move',
-      '編輯氣泡註解',
+      hasAudio ? '編輯語音氣泡評語' : '編輯氣泡註解',
     );
   };
 
@@ -1395,6 +1420,7 @@ export function WorksheetBoard({
                     if (!id && pendingPinSticker) setPendingPinSticker(null);
                   }}
                   onUpdatePinComment={handleUpdatePinComment}
+                  onUploadVoiceNote={onUploadVoiceNote}
                   onSelect={(id) => {
                     if (editableLayer !== 'feedback') return;
                     setSelectedStickerId(id);

@@ -41,3 +41,11 @@
   - **Redirect URLs**：包含 `https://alula-hk.vercel.app/**` 與 `http://localhost:5173/**`
 - **Google Cloud Console → OAuth 2.0 用戶端 → 已授權的重新導向 URI**：
   - `https://<你的Supabase專案ID>.supabase.co/auth/v1/callback`
+
+---
+
+## 4. 語音氣泡評語雲端儲存開放（建議）
+
+系統已內置自動回退機制（即使未開放亦能直接錄音與播放），但如希望長錄音（最長 5 分鐘）直接存放於 Supabase Storage 而非資料庫欄位：
+1. 打開 **Supabase Dashboard** → **SQL Editor** → **New query**。
+2. 貼上 [supabase/voice_storage_mime.sql](supabase/voice_storage_mime.sql) 並按 **Run**，即開放 `lesson-pages` bucket 接受 `audio/mp4`、`audio/webm`、`audio/ogg`、`audio/mpeg`。

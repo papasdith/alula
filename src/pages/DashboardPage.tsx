@@ -827,10 +827,10 @@ export function DashboardPage() {
               onClick={() =>
                 activeTab === 'batch' ? setIsBatchImportOpen(true) : setIsCreateOpen(true)
               }
-              className={`inline-flex shrink-0 items-center gap-1 rounded-[6px] px-3 py-2 text-xs font-bold text-white shadow-2xs transition ${
+              className={`inline-flex shrink-0 items-center gap-1 rounded-[8px] border px-3 py-2 text-xs font-bold shadow-2xs transition ${
                 activeTab === 'batch'
-                  ? 'bg-[#6C7278] hover:bg-[#5B6167]'
-                  : 'bg-[#537B9C] hover:bg-[#456987]'
+                  ? 'border-[#CFD4D8] bg-[#EEF0F2] text-[#3E4347] hover:border-[#BCC3C8] hover:bg-[#E3E7EA]'
+                  : 'border-[#C2D4E3] bg-[#EBF2F7] text-[#355570] hover:border-[#A9C2D6] hover:bg-[#DFEAF2]'
               }`}
             >
               <Plus className="h-3.5 w-3.5" />
@@ -1298,7 +1298,9 @@ export function DashboardPage() {
                       title="Classkick 列表檢視"
                       className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold transition ${
                         layoutMode === 'table'
-                          ? 'bg-[#6C7278] text-white'
+                          ? activeTab === 'batch'
+                            ? 'bg-[#EEF0F2] text-[#3E4347]'
+                            : 'bg-[#EBF2F7] text-[#355570]'
                           : 'text-[#6E6259] hover:text-[#1C1917]'
                       }`}
                     >
@@ -1310,7 +1312,9 @@ export function DashboardPage() {
                       title="卡片檢視"
                       className={`inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-bold transition ${
                         layoutMode === 'grid'
-                          ? 'bg-[#6C7278] text-white'
+                          ? activeTab === 'batch'
+                            ? 'bg-[#EEF0F2] text-[#3E4347]'
+                            : 'bg-[#EBF2F7] text-[#355570]'
                           : 'text-[#6E6259] hover:text-[#1C1917]'
                       }`}
                     >
@@ -1324,7 +1328,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => setIsBatchImportOpen(true)}
-                  className="hidden items-center gap-1.5 rounded-[6px] bg-[#6C7278] px-4 py-2 text-xs font-bold tracking-wider text-white shadow-2xs transition hover:bg-[#5B6167] lg:inline-flex"
+                  className="hidden items-center gap-1.5 rounded-[8px] border border-[#CFD4D8] bg-[#EEF0F2] px-3.5 py-2 text-xs font-bold tracking-wider text-[#3E4347] shadow-2xs transition hover:border-[#BCC3C8] hover:bg-[#E3E7EA] lg:inline-flex"
                 >
                   <FileStack className="h-4 w-4" />
                   批次匯入已做答卷
@@ -1333,7 +1337,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => setIsCreateOpen(true)}
-                  className="hidden items-center gap-1.5 rounded-[6px] bg-[#537B9C] px-4 py-2 text-xs font-bold tracking-wider text-white shadow-2xs transition hover:bg-[#456987] lg:inline-flex"
+                  className="hidden items-center gap-1.5 rounded-[8px] border border-[#C2D4E3] bg-[#EBF2F7] px-3.5 py-2 text-xs font-bold tracking-wider text-[#355570] shadow-2xs transition hover:border-[#A9C2D6] hover:bg-[#DFEAF2] lg:inline-flex"
                 >
                   <Plus className="h-4 w-4" />
                   建立新功課
@@ -1387,10 +1391,10 @@ export function DashboardPage() {
                 onClick={() =>
                   activeTab === 'batch' ? setIsBatchImportOpen(true) : setIsCreateOpen(true)
                 }
-                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold text-white ${
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-4 py-2 text-xs font-bold transition ${
                   activeTab === 'batch'
-                    ? 'bg-[#6C7278] hover:bg-[#5B6167]'
-                    : 'bg-[#6C7278] hover:bg-[#5B6167]'
+                    ? 'border-[#CFD4D8] bg-[#EEF0F2] text-[#3E4347] hover:border-[#BCC3C8] hover:bg-[#E3E7EA]'
+                    : 'border-[#C2D4E3] bg-[#EBF2F7] text-[#355570] hover:border-[#A9C2D6] hover:bg-[#DFEAF2]'
                 }`}
               >
                 {activeTab === 'batch' ? (
@@ -1610,7 +1614,11 @@ export function DashboardPage() {
                               void openLesson(summary.lesson.id, 'grading', 'matrix')
                             }
                             title="開啟全班總覽矩陣"
-                            className="inline-flex items-center gap-1 rounded-[8px] bg-[#537B9C] px-2.5 py-1.5 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#456987] active:scale-[0.99] disabled:opacity-60"
+                            className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition active:scale-[0.99] disabled:opacity-60 ${
+                              activeTab === 'batch'
+                                ? 'border-[#CFD4D8] bg-[#EEF0F2] text-[#3E4347] hover:border-[#BCC3C8] hover:bg-[#E3E7EA]'
+                                : 'border-[#C2D4E3] bg-[#EBF2F7] text-[#355570] hover:border-[#A9C2D6] hover:bg-[#DFEAF2]'
+                            }`}
                           >
                             {isOpeningMatrix ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />

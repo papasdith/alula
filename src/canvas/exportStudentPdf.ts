@@ -375,7 +375,9 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
 
     const pagePins =
       pd && options.includeStickers
-        ? pd.stickers.filter((s) => s.category === 'pin' && s.label.trim() !== '')
+        ? pd.stickers.filter(
+            (s) => s.category === 'pin' && (s.label.trim() !== '' || Boolean(s.audioUrl)),
+          )
         : [];
     const showSidePanel = options.includeSidePanel || pagePins.length > 0;
     const headerH = options.includeHeaderSummary ? Math.round(paperW * 0.055) : 0;
@@ -549,10 +551,20 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
 
           for (let pIdx = 0; pIdx < pagePins.length; pIdx++) {
             const pin = pagePins[pIdx];
+            const audioNotice = pin.audioUrl
+              ? `🎙️ 老師語音評語${
+                  pin.audioDurationSec
+                    ? `（${String(Math.floor(pin.audioDurationSec / 60)).padStart(2, '0')}:${String(
+                        Math.round(pin.audioDurationSec % 60),
+                      ).padStart(2, '0')}）`
+                    : ''
+                }— 請開啟唯讀連結收聽`
+              : '';
+            const pinDisplayText = [pin.label.trim(), audioNotice].filter(Boolean).join('\n');
             ctx.font = `600 ${bodySize}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
             const wrapped: string[] = [];
             const maxTextW = cardW - 34;
-            for (const para of pin.label.split('\n')) {
+            for (const para of pinDisplayText.split('\n')) {
               let line = '';
               for (const ch of para) {
                 const test = line + ch;
@@ -565,7 +577,7 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
               }
               if (line) wrapped.push(line);
             }
-            const lines = wrapped.length > 0 ? wrapped : [pin.label];
+            const lines = wrapped.length > 0 ? wrapped : [pinDisplayText];
             const cardH = Math.max(66, 36 + lines.length * lineH + 14);
             const cardY = cursorY;
 

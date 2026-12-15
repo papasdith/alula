@@ -215,7 +215,7 @@ export function PrepTopBar({
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
         <div className="flex flex-wrap items-center gap-1.5">
           {lesson.mode === 'batch' ? (
-            <span className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#6C7278] px-3 py-1.5 text-xs font-bold text-white shadow-2xs">
+            <span className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#C2D4E3] bg-[#EBF2F7] px-3 py-1.5 text-xs font-bold text-[#355570]">
               📑 Control 卷（基準框題範本）
             </span>
           ) : (
@@ -228,7 +228,7 @@ export function PrepTopBar({
                   onClick={() => onSelectDoc(doc.id)}
                   className={`rounded-[8px] px-3 py-1.5 text-xs font-bold transition ${
                     active
-                      ? 'bg-[#6C7278] text-white shadow-2xs'
+                      ? 'border border-[#C2D4E3] bg-[#EBF2F7] text-[#355570]'
                       : 'border border-[#E4E3DD] bg-[#F4F3EF] text-[#383B38] hover:bg-[#EAE9E3]'
                   }`}
                 >

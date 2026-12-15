@@ -164,7 +164,7 @@ export function StudentReadOnlyPreviewPage({
   const pagePins = useMemo(() => {
     if (!showFeedback || !activeStudentPageData) return [];
     return activeStudentPageData.stickers.filter(
-      (s) => s.category === 'pin' && s.label.trim() !== '',
+      (s) => s.category === 'pin' && (s.label.trim() !== '' || Boolean(s.audioUrl)),
     );
   }, [activeStudentPageData, showFeedback]);
 
@@ -454,9 +454,9 @@ export function StudentReadOnlyPreviewPage({
           </div>
         )}
 
-        {/* 右側氣泡評語一覽欄（當本頁有氣泡註解且開啟時顯示） */}
+        {/* 右側氣泡評語一覽欄（當本頁有氣泡註解或語音評語且開啟時顯示） */}
         {showPinSidebar && pagePins.length > 0 && (
-          <aside className="hidden w-72 shrink-0 flex-col border-l border-[#E7DFD1] bg-[#FAF6EE] lg:flex">
+          <aside className="hidden w-72 shrink-0 flex-col border-l border-[#E7DFD1] bg-[#FAF6EE] md:flex">
             <div className="border-b border-[#E7DFD1] px-4 py-3">
               <h2 className="flex items-center gap-1.5 text-xs font-extrabold text-[#1C1917]">
                 <MessageSquareText className="h-4 w-4 text-[#B55647]" />
@@ -477,9 +477,24 @@ export function StudentReadOnlyPreviewPage({
                       評語 #{idx + 1}
                     </span>
                   </div>
-                  <p className="whitespace-pre-wrap text-xs leading-relaxed font-medium text-[#1C1917]">
-                    {pin.label}
-                  </p>
+                  {pin.label.trim() && (
+                    <p className="whitespace-pre-wrap text-xs leading-relaxed font-medium text-[#1C1917]">
+                      {pin.label}
+                    </p>
+                  )}
+                  {pin.audioUrl && (
+                    <div className="mt-2 rounded-xl border border-[#E6E5DF] bg-[#F8F9F7] p-2">
+                      <div className="mb-1 text-[10px] font-bold text-[#355570]">
+                        🎙️ 老師語音評語
+                        {pin.audioDurationSec
+                          ? `（${String(Math.floor(pin.audioDurationSec / 60)).padStart(2, '0')}:${String(
+                              Math.round(pin.audioDurationSec % 60),
+                            ).padStart(2, '0')}）`
+                          : ''}
+                      </div>
+                      <audio controls preload="metadata" src={pin.audioUrl} className="h-8 w-full" />
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

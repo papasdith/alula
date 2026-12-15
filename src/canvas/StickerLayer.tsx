@@ -1,6 +1,31 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, MessageSquareText, Trash2, X } from 'lucide-react';
+import { Check, Loader2, MessageSquareText, Mic, Square, Trash2, Volume2, X } from 'lucide-react';
 import { clamp01, getStickerDefinition, type StickerItem } from '@/core';
+
+const MAX_VOICE_NOTE_SECONDS = 300; // 最長 5 分鐘（零 AI 成本原生壓縮錄音）
+
+function formatVoiceDuration(sec: number): string {
+  const safe = Math.max(0, Math.round(sec));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function pickSupportedAudioMime(): { mimeType: string; ext: string } {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return { mimeType: '', ext: 'webm' };
+  }
+  const candidates = [
+    { mimeType: 'audio/mp4', ext: 'm4a' }, // Safari / iPad / iPhone 原生最穩陣
+    { mimeType: 'audio/webm;codecs=opus', ext: 'webm' },
+    { mimeType: 'audio/webm', ext: 'webm' },
+    { mimeType: 'audio/ogg;codecs=opus', ext: 'ogg' },
+  ];
+  for (const c of candidates) {
+    if (MediaRecorder.isTypeSupported(c.mimeType)) return c;
+  }
+  return { mimeType: '', ext: 'webm' };
+}
 
 interface StickerLayerProps {
   stickers: StickerItem[];
@@ -11,7 +36,13 @@ interface StickerLayerProps {
   /** 剛釘下但尚未輸入完成的氣泡註解 ID（僅本機編輯，確認後才同步） */
   editingPinId?: string | null;
   onStartEditPin?: (id: string | null) => void;
-  onUpdatePinComment?: (stickerId: string, nextText: string) => void;
+  onUpdatePinComment?: (
+    stickerId: string,
+    nextText: string,
+    audio?: { audioUrl?: string; audioDurationSec?: number },
+  ) => void;
+  /** 上載老師語音氣泡評語（最長 5 分鐘）並回傳可播放網址 */
+  onUploadVoiceNote?: (blob: Blob, ext: string) => Promise<string>;
   onSelect: (id: string | null) => void;
   onMoveCommit: (prev: StickerItem[], next: StickerItem[]) => void;
   onDeleteSticker: (stickerId: string) => void;
@@ -33,6 +64,7 @@ export function StickerLayer({
   editingPinId = null,
   onStartEditPin,
   onUpdatePinComment,
+  onUploadVoiceNote,
   onSelect,
   onMoveCommit,
   onDeleteSticker,
@@ -41,7 +73,134 @@ export function StickerLayer({
   const [draggingItem, setDraggingItem] = useState<StickerItem | null>(null);
   const [openReadPinId, setOpenReadPinId] = useState<string | null>(null);
   const [pinDraftText, setPinDraftText] = useState('');
+  const [pinDraftAudioUrl, setPinDraftAudioUrl] = useState<string | undefined>(undefined);
+  const [pinDraftAudioDuration, setPinDraftAudioDuration] = useState<number | undefined>(undefined);
+  const [isRecordingVoice, setIsRecordingVoice] = useState(false);
+  const [recordingSec, setRecordingSec] = useState(0);
+  const [isUploadingVoice, setIsUploadingVoice] = useState(false);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const pinTextareaRef = useRef<HTMLTextAreaElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const voiceChunksRef = useRef<BlobPart[]>([]);
+  const recordTimerRef = useRef<number | null>(null);
+  const recordStartMsRef = useRef<number>(0);
+
+  const cleanupVoiceRecorder = () => {
+    if (recordTimerRef.current !== null) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    const mr = mediaRecorderRef.current;
+    if (mr && mr.state !== 'inactive') {
+      try {
+        mr.onstop = null;
+        mr.stop();
+      } catch {
+        // 忽略
+      }
+    }
+    mediaRecorderRef.current = null;
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+    setIsRecordingVoice(false);
+  };
+
+  useEffect(() => {
+    return () => cleanupVoiceRecorder();
+  }, []);
+
+  const stopVoiceRecording = () => {
+    if (recordTimerRef.current !== null) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    const mr = mediaRecorderRef.current;
+    if (mr && mr.state !== 'inactive') {
+      try {
+        mr.stop();
+      } catch {
+        cleanupVoiceRecorder();
+      }
+    }
+  };
+
+  const startVoiceRecording = async () => {
+    setVoiceError(null);
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setVoiceError('此瀏覽器不支援原生麥克風錄音。');
+      return;
+    }
+    if (!onUploadVoiceNote) {
+      setVoiceError('目前模式未啟用語音上載。');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      mediaStreamRef.current = stream;
+      const { mimeType, ext } = pickSupportedAudioMime();
+      const options: MediaRecorderOptions = { audioBitsPerSecond: 32_000 };
+      if (mimeType) options.mimeType = mimeType;
+      const recorder = new MediaRecorder(stream, options);
+      mediaRecorderRef.current = recorder;
+      voiceChunksRef.current = [];
+      recordStartMsRef.current = Date.now();
+      setRecordingSec(0);
+      setIsRecordingVoice(true);
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) {
+          voiceChunksRef.current.push(ev.data);
+        }
+      };
+
+      recorder.onstop = async () => {
+        const elapsed = Math.max(
+          1,
+          Math.min(MAX_VOICE_NOTE_SECONDS, Math.round((Date.now() - recordStartMsRef.current) / 1000)),
+        );
+        if (mediaStreamRef.current) {
+          mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+          mediaStreamRef.current = null;
+        }
+        mediaRecorderRef.current = null;
+        setIsRecordingVoice(false);
+
+        const blob = new Blob(voiceChunksRef.current, {
+          type: mimeType || recorder.mimeType || 'audio/webm',
+        });
+        voiceChunksRef.current = [];
+        if (blob.size < 200) {
+          setVoiceError('錄音時間過短，請再試一次。');
+          return;
+        }
+        setIsUploadingVoice(true);
+        try {
+          const url = await onUploadVoiceNote(blob, ext);
+          setPinDraftAudioUrl(url);
+          setPinDraftAudioDuration(elapsed);
+        } catch (err) {
+          setVoiceError(err instanceof Error ? err.message : '上載語音失敗，請重試。');
+        } finally {
+          setIsUploadingVoice(false);
+        }
+      };
+
+      recorder.start(500);
+      recordTimerRef.current = window.setInterval(() => {
+        const sec = Math.floor((Date.now() - recordStartMsRef.current) / 1000);
+        setRecordingSec(sec);
+        if (sec >= MAX_VOICE_NOTE_SECONDS) {
+          stopVoiceRecording();
+        }
+      }, 250);
+    } catch {
+      cleanupVoiceRecorder();
+      setVoiceError('未能存取麥克風，請於瀏覽器允許麥克風權限。');
+    }
+  };
 
   // 為本頁所有氣泡註解（pin）依建立順序編配 ①、②、③ 編號
   const pinNumberMap = useMemo(() => {
@@ -57,10 +216,15 @@ export function StickerLayer({
   }, [stickers]);
 
   useEffect(() => {
+    cleanupVoiceRecorder();
+    setVoiceError(null);
+    setIsUploadingVoice(false);
     if (!editingPinId) return;
     const target = stickers.find((s) => s.id === editingPinId);
     if (!target) return;
     setPinDraftText(target.label);
+    setPinDraftAudioUrl(target.audioUrl);
+    setPinDraftAudioDuration(target.audioDurationSec);
     const raf = window.requestAnimationFrame(() => {
       const el = pinTextareaRef.current;
       if (el) {
@@ -79,6 +243,7 @@ export function StickerLayer({
   } | null>(null);
   const lastTapRef = useRef<{ id: string; time: number; x: number; y: number } | null>(null);
   const recentlyDeletedRef = useRef<{ id: string; time: number } | null>(null);
+  const suppressPinClickRef = useRef<string | null>(null);
 
   const deleteOnce = (id: string) => {
     const now = Date.now();
@@ -126,6 +291,19 @@ export function StickerLayer({
     setDraggingItem({ ...item });
   };
 
+  const handlePinPointerDown = (e: React.PointerEvent, item: StickerItem) => {
+    if (!editable) return;
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    dragRef.current = {
+      origin: { ...item },
+      startX: e.clientX,
+      startY: e.clientY,
+      moved: false,
+    };
+    setDraggingItem({ ...item });
+  };
+
   const handlePointerMove = (e: React.PointerEvent) => {
     const drag = dragRef.current;
     if (!drag) return;
@@ -154,6 +332,9 @@ export function StickerLayer({
     setDraggingItem(null);
 
     if (drag.moved && finalItem) {
+      if (finalItem.category === 'pin') {
+        suppressPinClickRef.current = finalItem.id;
+      }
       const next = stickers.map((s) => (s.id === finalItem.id ? finalItem : s));
       onMoveCommit(stickers, next);
     }
@@ -174,8 +355,8 @@ export function StickerLayer({
           const isReadOpen = !editable && openReadPinId === item.id;
           // 若氣泡靠右半邊，展開卡片自動向左靠齊以免超出紙張右邊界
           const alignRight = item.x > 0.58;
-          // 唯讀端（學生）絕不顯示未輸入完成的空白氣泡
-          if (!editable && item.label.trim() === '') return null;
+          // 唯讀端（學生）絕不顯示未輸入完成的空白氣泡（但純語音氣泡需正常顯示）
+          if (!editable && item.label.trim() === '' && !item.audioUrl) return null;
 
           return (
             <div
@@ -188,8 +369,8 @@ export function StickerLayer({
               className="pointer-events-auto absolute z-28 -translate-x-1/2 -translate-y-1/2"
               onPointerDown={(e) => {
                 e.stopPropagation();
-                if (editable && allowDrag && !isEditingPin) {
-                  handlePointerDown(e, item);
+                if (editable && !isEditingPin) {
+                  handlePinPointerDown(e, item);
                 }
               }}
               onPointerMove={handlePointerMove}
@@ -199,6 +380,10 @@ export function StickerLayer({
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
+                  if (suppressPinClickRef.current === item.id) {
+                    suppressPinClickRef.current = null;
+                    return;
+                  }
                   if (editable) {
                     onSelect(item.id);
                     onStartEditPin?.(isEditingPin ? null : item.id);
@@ -208,23 +393,33 @@ export function StickerLayer({
                 }}
                 title={
                   editable
-                    ? `氣泡註解 #${pinNo}：點擊檢視／編輯評語`
-                    : `老師評語 #${pinNo}：點擊展開閱讀`
+                    ? `氣泡註解 #${pinNo}${item.audioUrl ? '（含語音評語）' : ''}：點擊編輯評語，拖曳可移位`
+                    : `老師評語 #${pinNo}${item.audioUrl ? '（含語音評語）' : ''}：點擊展開閱讀`
                 }
-                className={`no-touch-select flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[#D9381E] text-[11px] font-black text-white shadow-md transition hover:scale-110 ${
+                className={`no-touch-select relative flex h-6 w-6 items-center justify-center rounded-full border-2 border-white bg-[#D9381E] text-[11px] font-black text-white shadow-md transition hover:scale-110 ${
+                  editable && !isEditingPin ? 'cursor-grab active:cursor-grabbing' : ''
+                } ${
                   isSelected || isEditingPin || isReadOpen
-                    ? 'scale-110 ring-2 ring-[#1E3A5F] ring-offset-1'
+                    ? 'scale-110 ring-2 ring-[#537B9C] ring-offset-1'
                     : ''
                 }`}
               >
                 {pinNo}
+                {item.audioUrl && (
+                  <span
+                    aria-label="含語音評語"
+                    className="absolute -right-1 -bottom-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-white bg-[#537B9C] text-white shadow-xs"
+                  >
+                    <Mic className="h-2 w-2" />
+                  </span>
+                )}
               </button>
 
-              {/* 老師編輯氣泡評語彈卡 */}
+              {/* 老師編輯氣泡評語彈卡（支援文字 ＋ 最長 5 分鐘原生語音評語） */}
               {isEditingPin && (
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
-                  className={`absolute top-full z-40 mt-2 w-64 rounded-2xl border border-[#E7DFD1] bg-white p-3 shadow-2xl ${
+                  className={`absolute top-full z-40 mt-2 w-72 rounded-2xl border border-[#E6E5DF] bg-white p-3 shadow-2xl ${
                     alignRight ? 'right-0' : 'left-0'
                   }`}
                 >
@@ -236,6 +431,7 @@ export function StickerLayer({
                     <button
                       type="button"
                       onClick={() => {
+                        cleanupVoiceRecorder();
                         onStartEditPin?.(null);
                         deleteOnce(item.id);
                       }}
@@ -253,22 +449,107 @@ export function StickerLayer({
                     onKeyDown={(e) => {
                       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
                         e.preventDefault();
-                        onUpdatePinComment?.(item.id, pinDraftText);
+                        onUpdatePinComment?.(item.id, pinDraftText, {
+                          audioUrl: pinDraftAudioUrl,
+                          audioDurationSec: pinDraftAudioDuration,
+                        });
                       } else if (e.key === 'Escape') {
                         e.preventDefault();
+                        cleanupVoiceRecorder();
                         onStartEditPin?.(null);
-                        if (item.label.trim() === '') deleteOnce(item.id);
+                        if (item.label.trim() === '' && !item.audioUrl) deleteOnce(item.id);
                       }
                     }}
-                    placeholder="輸入詳細批改評語（按完成後同步至學生端，匯出 PDF 自動排入右側備註欄）…"
-                    className="w-full resize-y rounded-xl border border-[#E7DFD1] bg-[#FAF6EE]/60 p-2 text-xs leading-relaxed text-[#1C1917] outline-none focus:border-[#CE8461] focus:bg-white"
+                    placeholder="輸入批改評語，或直接錄製語音評語（最長 5 分鐘）…"
+                    className="w-full resize-y rounded-xl border border-[#E6E5DF] bg-[#F8F9F7] p-2 text-xs leading-relaxed text-[#1C1917] outline-none focus:border-[#537B9C] focus:bg-white"
                   />
+
+                  {/* 語音評語錄音／播放區（最長 5 分鐘，零 AI 成本） */}
+                  <div className="mt-2 rounded-xl border border-[#E6E5DF] bg-[#F8F9F7] p-2">
+                    {isRecordingVoice ? (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] font-bold">
+                          <span className="inline-flex items-center gap-1.5 text-[#B55647]">
+                            <span className="h-2 w-2 animate-pulse rounded-full bg-[#B55647]" />
+                            錄音中 {formatVoiceDuration(recordingSec)} / 05:00
+                          </span>
+                          <button
+                            type="button"
+                            onClick={stopVoiceRecording}
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#B55647] px-2 py-0.5 text-[11px] font-bold text-white hover:bg-[#9E493B]"
+                          >
+                            <Square className="h-2.5 w-2.5 fill-current" />
+                            停止並儲存
+                          </button>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E6E5DF]">
+                          <div
+                            className="h-full rounded-full bg-[#B55647] transition-all"
+                            style={{
+                              width: `${Math.min(100, (recordingSec / MAX_VOICE_NOTE_SECONDS) * 100)}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ) : isUploadingVoice ? (
+                      <div className="flex items-center justify-center gap-1.5 py-1 text-[11px] font-bold text-[#537B9C]">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        上載語音評語中…
+                      </div>
+                    ) : pinDraftAudioUrl ? (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-[#355570]">
+                          <span className="inline-flex items-center gap-1">
+                            <Volume2 className="h-3.5 w-3.5 text-[#537B9C]" />
+                            語音評語
+                            {pinDraftAudioDuration
+                              ? `（${formatVoiceDuration(pinDraftAudioDuration)}）`
+                              : ''}
+                          </span>
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => void startVoiceRecording()}
+                              className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[#537B9C] hover:bg-[#EEF3F7]"
+                            >
+                              重錄
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPinDraftAudioUrl(undefined);
+                                setPinDraftAudioDuration(undefined);
+                              }}
+                              className="rounded px-1.5 py-0.5 text-[10px] font-bold text-[#B55647] hover:bg-[#FCF6F5]"
+                            >
+                              刪除
+                            </button>
+                          </div>
+                        </div>
+                        <audio controls preload="metadata" src={pinDraftAudioUrl} className="h-8 w-full" />
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void startVoiceRecording()}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#DCDCD5] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#2F3330] transition hover:border-[#537B9C] hover:bg-[#EEF3F7] hover:text-[#355570]"
+                      >
+                        <Mic className="h-3.5 w-3.5 text-[#B55647]" />
+                        <span>錄製語音評語（最長 5 分鐘）</span>
+                      </button>
+                    )}
+                    {voiceError && (
+                      <p className="mt-1 text-[10px] font-semibold text-[#B55647]">{voiceError}</p>
+                    )}
+                  </div>
+
                   <div className="mt-2 flex items-center justify-end gap-1.5">
                     <button
                       type="button"
                       onClick={() => {
+                        cleanupVoiceRecorder();
                         onStartEditPin?.(null);
-                        if (item.label.trim() === '') deleteOnce(item.id);
+                        if (item.label.trim() === '' && !item.audioUrl) deleteOnce(item.id);
                       }}
                       className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-50"
                     >
@@ -276,8 +557,14 @@ export function StickerLayer({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onUpdatePinComment?.(item.id, pinDraftText)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-[#D9381E] px-2.5 py-1 text-[11px] font-bold text-white shadow-2xs hover:bg-[#B82D16]"
+                      disabled={isRecordingVoice || isUploadingVoice}
+                      onClick={() =>
+                        onUpdatePinComment?.(item.id, pinDraftText, {
+                          audioUrl: pinDraftAudioUrl,
+                          audioDurationSec: pinDraftAudioDuration,
+                        })
+                      }
+                      className="inline-flex items-center gap-1 rounded-lg border border-[#C2D4E3] bg-[#EBF2F7] px-2.5 py-1 text-[11px] font-bold text-[#355570] shadow-2xs hover:bg-[#DFEAF2] disabled:opacity-50"
                     >
                       <Check className="h-3 w-3" />
                       完成
@@ -286,11 +573,11 @@ export function StickerLayer({
                 </div>
               )}
 
-              {/* 學生端唯讀展開評語卡 */}
+              {/* 學生端唯讀展開評語卡（含語音播放器） */}
               {isReadOpen && (
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
-                  className={`absolute top-full z-40 mt-2 w-60 rounded-2xl border border-[#F5B5A9] bg-white p-3 shadow-xl ${
+                  className={`absolute top-full z-40 mt-2 w-68 rounded-2xl border border-[#E6E5DF] bg-white p-3 shadow-xl ${
                     alignRight ? 'right-0' : 'left-0'
                   }`}
                 >
@@ -307,9 +594,23 @@ export function StickerLayer({
                       <X className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                  <p className="whitespace-pre-wrap text-xs leading-relaxed font-medium text-[#1C1917]">
-                    {item.label}
-                  </p>
+                  {item.label.trim() && (
+                    <p className="whitespace-pre-wrap text-xs leading-relaxed font-medium text-[#1C1917]">
+                      {item.label}
+                    </p>
+                  )}
+                  {item.audioUrl && (
+                    <div className="mt-2 rounded-xl border border-[#E6E5DF] bg-[#F8F9F7] p-2">
+                      <div className="mb-1 inline-flex items-center gap-1 text-[10px] font-bold text-[#355570]">
+                        <Volume2 className="h-3 w-3 text-[#537B9C]" />
+                        老師語音評語
+                        {item.audioDurationSec
+                          ? `（${formatVoiceDuration(item.audioDurationSec)}）`
+                          : ''}
+                      </div>
+                      <audio controls preload="metadata" src={item.audioUrl} className="h-8 w-full" />
+                    </div>
+                  )}
                 </div>
               )}
             </div>

@@ -121,7 +121,7 @@ export function StudentSwitcherBar({
                   aria-label={anonymousMode ? '匿名選擇學生' : '選擇學生'}
                   value={activeStudent?.id ?? ''}
                   onChange={(e) => onSelectStudent(e.target.value)}
-                  className="rounded-[8px] bg-[#6C7278] px-3 py-1.5 text-xs font-bold text-white outline-none sm:text-sm"
+                  className="rounded-[8px] border border-[#C2D4E3] bg-[#EBF2F7] px-3 py-1.5 text-xs font-bold text-[#355570] outline-none sm:text-sm"
                 >
                   {students.map((stu, idx) => (
                     <option key={stu.id} value={stu.id} className="bg-white text-[#1C2430]">
@@ -162,7 +162,7 @@ export function StudentSwitcherBar({
                         if (Number.isFinite(n) && n >= 0) onManualTotalScoreChange(n);
                       }
                     }}
-                    className="w-12 rounded-[6px] border border-[#DCDCD5] bg-white py-0.5 text-center text-xs font-bold text-[#1C1917] outline-none focus:border-[#6C7278]"
+                    className="w-12 rounded-[6px] border border-[#DCDCD5] bg-white py-0.5 text-center text-xs font-bold text-[#1C1917] outline-none focus:border-[#537B9C]"
                   />
                   {maxScore > 0 && <span className="text-[11px] font-bold text-[#4A4D4A]">/ {maxScore}</span>}
                   {onOpenScoringFormula && (
@@ -172,7 +172,7 @@ export function StudentSwitcherBar({
                       title="開啟分項給分器為目前學生計分（全班計分規則請於備課頁設定）"
                       className={`ml-0.5 rounded-[5px] p-1 transition ${
                         hasCustomScoringFormula
-                          ? 'bg-[#6C7278] text-white'
+                          ? 'bg-[#EBF2F7] text-[#355570]'
                           : 'text-[#4A4D4A] hover:bg-white'
                       }`}
                     >
@@ -196,7 +196,7 @@ export function StudentSwitcherBar({
                   onClick={() => onSelectDoc(doc.id)}
                   className={`rounded-[8px] px-2.5 py-1.5 text-xs font-bold transition ${
                     active
-                      ? 'bg-[#6C7278] text-white shadow-2xs'
+                      ? 'border border-[#C2D4E3] bg-[#EBF2F7] text-[#355570]'
                       : 'border border-[#E4E3DD] bg-[#F4F3EF] text-[#383B38] hover:bg-[#EAE9E3]'
                   }`}
                 >
@@ -249,7 +249,7 @@ export function StudentSwitcherBar({
                   title="一鍵隱藏全班學生姓名與學號（適合 AirPlay 課堂即時投屏講解）"
                   className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition active:scale-[0.99] ${
                     anonymousMode
-                      ? 'border-[#6C7278] bg-[#6C7278] text-white'
+                      ? 'border-[#C2D4E3] bg-[#EBF2F7] text-[#355570]'
                       : 'border-[#DCDCD5] bg-white text-[#2F3330] hover:border-[#BDBDB4] hover:bg-[#F7F7F4]'
                   }`}
                 >
@@ -833,7 +833,7 @@ export function WorksheetPaneOverlays({
                         }}
                         className={`mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold transition last:mb-0 ${
                           isCurrent
-                            ? 'bg-[#6C7278] text-white'
+                            ? 'bg-[#EBF2F7] text-[#355570]'
                             : 'text-[#1C1917] hover:bg-[#FAF6EE]'
                         }`}
                       >
@@ -864,7 +864,7 @@ export function WorksheetPaneOverlays({
                         }}
                         className={`mb-1 flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-xs font-bold transition last:mb-0 ${
                           isCurrent
-                            ? 'bg-[#6C7278] text-white'
+                            ? 'bg-[#EBF2F7] text-[#355570]'
                             : 'text-[#1C1917] hover:bg-[#FAF6EE]'
                         }`}
                       >

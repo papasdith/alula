@@ -35,6 +35,7 @@ import {
   markRemoteBroadcastReceived,
   studentRepo,
   subscribeLessonRealtime,
+  uploadVoiceNoteToStorage,
   type ClassroomControlState,
   type RealtimeConnectionState,
 } from '@/core/storage';
@@ -2127,6 +2128,9 @@ export function GradingPage() {
               onCommitStrokes={handleCommitStrokes}
               onCommitTexts={handleCommitTexts}
               onCommitStickers={handleCommitStickers}
+              onUploadVoiceNote={(blob, ext) =>
+                uploadVoiceNoteToStorage(lesson.id, `${activeStudent.id}_${Date.now()}`, blob, ext)
+              }
               onBatchDeleteItems={handleBatchDeleteItems}
               onGestureUndo={() => runScopedUndo(scopeKey)}
               onGestureRedo={() => runScopedRedo(scopeKey)}

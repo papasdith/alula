@@ -154,3 +154,46 @@ export async function uploadRawFileToStorage(
   const { data: pub } = sb.storage.from('lesson-pages').getPublicUrl(path);
   return pub.publicUrl;
 }
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result ?? ''));
+    reader.onerror = () => reject(new Error('讀取錄音檔失敗'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * 上載老師語音氣泡評語（最長 5 分鐘原生壓縮音檔）至 Supabase Storage；
+ * 若處於本機離線模式，或 Supabase `lesson-pages` bucket 尚未開放 `audio/*` MIME 類型，
+ * 則自動優雅回退為壓縮 Data URL 儲存，確保即刻可錄可播不報錯。
+ */
+export async function uploadVoiceNoteToStorage(
+  lessonId: string,
+  noteKey: string,
+  blob: Blob,
+  ext: string,
+): Promise<string> {
+  if (!isSupabaseConfigured()) {
+    return await blobToDataUrl(blob);
+  }
+  const sb = requireSupabase();
+  const safeExt = ext.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'webm';
+  const path = `${lessonId}/voice-${noteKey}.${safeExt}`;
+  const contentType =
+    blob.type || (safeExt === 'm4a' || safeExt === 'mp4' ? 'audio/mp4' : 'audio/webm');
+  const { error } = await sb.storage.from('lesson-pages').upload(path, blob, {
+    contentType,
+    upsert: true,
+  });
+  if (error) {
+    // 若 Supabase bucket 限制了 allowed_mime_types（未加入 audio/*），自動無縫回退為內嵌音檔 Data URL
+    if (/mime/i.test(error.message) || /not supported/i.test(error.message)) {
+      return await blobToDataUrl(blob);
+    }
+    throw new Error(`上載語音評語至雲端失敗：${error.message}`);
+  }
+  const { data: pub } = sb.storage.from('lesson-pages').getPublicUrl(path);
+  return pub.publicUrl;
+}

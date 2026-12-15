@@ -740,7 +740,7 @@ export function ClassViewWorkMatrix({
                     active
                       ? chip.id === 'need_help'
                         ? 'bg-amber-500 text-white shadow-2xs'
-                        : 'bg-[#6C7278] text-white shadow-2xs'
+                        : 'border border-[#C2D4E3] bg-[#EBF2F7] text-[#355570]'
                       : 'border border-[#E7DFD1] bg-white text-[#57534E] hover:bg-[#F1E8D8]'
                   }`}
                 >
@@ -917,7 +917,7 @@ export function ClassViewWorkMatrix({
                   disabled={compareIds.length < 2}
                   onClick={() => setIsCompareOpen(true)}
                   title="勾選 2–6 位學生即可開啟課堂匿名並排對比講評（AirPlay 適用）"
-                  className="inline-flex items-center gap-1 rounded-[8px] bg-[#537B9C] px-2.5 py-1 text-xs font-bold text-white shadow-2xs transition hover:bg-[#456987] disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-[8px] border border-[#C2D4E3] bg-[#EBF2F7] px-2.5 py-1 text-xs font-bold text-[#355570] shadow-2xs transition hover:border-[#A9C2D6] hover:bg-[#DFEAF2] disabled:opacity-50"
                 >
                   <Columns2 className="h-3.5 w-3.5" />
                   <span>
@@ -951,7 +951,7 @@ export function ClassViewWorkMatrix({
                     setIsExportMenuOpen((v) => !v);
                   }}
                   aria-expanded={isExportMenuOpen}
-                  className="inline-flex items-center gap-1 rounded-[8px] bg-[#6C7278] px-2.5 py-1 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#5B6167]"
+                  className="inline-flex items-center gap-1 rounded-[8px] bg-[#537B9C] px-2.5 py-1 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#456987]"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>匯出／查簿</span>
@@ -1070,7 +1070,7 @@ export function ClassViewWorkMatrix({
                   }}
                   className={`shrink-0 rounded-xl px-3 py-1 text-xs font-extrabold transition ${
                     active
-                      ? 'bg-[#6C7278] text-white shadow-2xs'
+                      ? 'border border-[#C2D4E3] bg-[#EBF2F7] text-[#355570]'
                       : 'border border-[#E7DFD1] bg-white text-[#44403C] hover:bg-[#EFE7DA]'
                   }`}
                 >
@@ -1115,7 +1115,7 @@ export function ClassViewWorkMatrix({
                   onClick={() => onSelectPageId(entry.page.id)}
                   className={`shrink-0 rounded-xl px-3 py-1 text-xs font-extrabold transition ${
                     active
-                      ? 'bg-[#6C7278] text-white shadow-2xs'
+                      ? 'border border-[#C2D4E3] bg-[#EBF2F7] text-[#355570]'
                       : 'border border-[#E7DFD1] bg-white text-[#44403C] hover:bg-[#EFE7DA]'
                   }`}
                 >
@@ -1162,7 +1162,7 @@ export function ClassViewWorkMatrix({
                       onClick={() => onSelectZoneId(z.id)}
                       className={`rounded-xl px-3 py-1 text-xs font-extrabold transition ${
                         active
-                          ? 'bg-[#B55647] text-white shadow-2xs'
+                          ? 'border border-[#E3C1BA] bg-[#FAF0EE] text-[#9E493B]'
                           : 'border border-[#E7DFD1] bg-white text-[#44403C] hover:bg-[#EFE7DA]'
                       }`}
                     >
@@ -1634,7 +1634,7 @@ export function ClassViewWorkMatrix({
                     <button
                       type="button"
                       onClick={() => onJumpToStudentPage(stu.id, selectedPageEntry.page.id)}
-                      className="rounded-lg bg-[#6C7278] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#5B6167]"
+                      className="rounded-lg border border-[#C2D4E3] bg-[#EBF2F7] px-2.5 py-1 text-[11px] font-bold text-[#355570] hover:bg-[#DFEAF2]"
                     >
                       紅筆批改 →
                     </button>
@@ -1813,7 +1813,7 @@ export function ClassViewWorkMatrix({
                       onClick={() =>
                         onJumpToStudentPage(stu.id, selectedZonePage.id, selectedZone.id)
                       }
-                      className="rounded-lg bg-[#6C7278] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#5B6167]"
+                      className="rounded-lg border border-[#C2D4E3] bg-[#EBF2F7] px-2.5 py-1 text-[11px] font-bold text-[#355570] hover:bg-[#DFEAF2]"
                     >
                       紅筆批改 →
                     </button>

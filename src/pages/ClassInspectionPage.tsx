@@ -175,7 +175,9 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
 
   const pagePins = useMemo(() => {
     if (!activePageData) return [];
-    return activePageData.stickers.filter((s) => s.category === 'pin' && s.label.trim() !== '');
+    return activePageData.stickers.filter(
+      (s) => s.category === 'pin' && (s.label.trim() !== '' || Boolean(s.audioUrl)),
+    );
   }, [activePageData]);
 
   // 背景預載下一頁與下一位學生
@@ -664,9 +666,24 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
                       <div className="mb-1 text-[11px] font-extrabold text-[#B55647]">
                         評語 #{idx + 1}
                       </div>
-                      <p className="whitespace-pre-wrap text-xs leading-relaxed font-medium text-[#1C1917]">
-                        {pin.label}
-                      </p>
+                      {pin.label.trim() && (
+                        <p className="whitespace-pre-wrap text-xs leading-relaxed font-medium text-[#1C1917]">
+                          {pin.label}
+                        </p>
+                      )}
+                      {pin.audioUrl && (
+                        <div className="mt-2 rounded-xl border border-[#E6E5DF] bg-[#F8F9F7] p-2">
+                          <div className="mb-1 text-[10px] font-bold text-[#355570]">
+                            🎙️ 老師語音評語
+                            {pin.audioDurationSec
+                              ? `（${String(Math.floor(pin.audioDurationSec / 60)).padStart(2, '0')}:${String(
+                                  Math.round(pin.audioDurationSec % 60),
+                                ).padStart(2, '0')}）`
+                              : ''}
+                          </div>
+                          <audio controls preload="metadata" src={pin.audioUrl} className="h-8 w-full" />
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
