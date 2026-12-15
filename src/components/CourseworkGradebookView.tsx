@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  ChevronDown,
   FileSpreadsheet,
   FileText,
   Hand,
@@ -39,6 +40,8 @@ export function CourseworkGradebookView({
   onOpenLessonMatrix,
 }: CourseworkGradebookViewProps) {
   const [search, setSearch] = useState('');
+  const [modeFilter, setModeFilter] = useState<'all' | 'live' | 'batch'>('all');
+  const [isLessonListOpen, setIsLessonListOpen] = useState(true);
   const [excludedLessonIds, setExcludedLessonIds] = useState<Set<string>>(() => new Set());
   const [portfolioStudent, setPortfolioStudent] = useState<{
     studentKey: string;
@@ -46,9 +49,24 @@ export function CourseworkGradebookView({
     displayName: string;
   } | null>(null);
 
+  const liveBundles = useMemo(
+    () => bundles.filter((b) => b.lesson.mode !== 'batch'),
+    [bundles],
+  );
+  const batchBundles = useMemo(
+    () => bundles.filter((b) => b.lesson.mode === 'batch'),
+    [bundles],
+  );
+
+  const modeFilteredBundles = useMemo(() => {
+    if (modeFilter === 'live') return liveBundles;
+    if (modeFilter === 'batch') return batchBundles;
+    return bundles;
+  }, [bundles, liveBundles, batchBundles, modeFilter]);
+
   const activeBundles = useMemo(
-    () => bundles.filter((b) => !excludedLessonIds.has(b.lesson.id)),
-    [bundles, excludedLessonIds],
+    () => modeFilteredBundles.filter((b) => !excludedLessonIds.has(b.lesson.id)),
+    [modeFilteredBundles, excludedLessonIds],
   );
 
   const toggleLessonIncluded = (lessonId: string) => {
@@ -213,15 +231,50 @@ export function CourseworkGradebookView({
 
       {/* 功課勾選列：自由勾選要納入統計、平均分與匯出的課業 */}
       {bundles.length > 0 && (
-        <div className="rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE]/80 px-3.5 py-2.5">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-extrabold text-[#1C1917]">
-              勾選納入總表與平均分之功課（已選 {activeBundles.length} / {bundles.length} 份）
-            </span>
+        <div className="rounded-2xl border border-[#E6E5DF] bg-white px-4 py-3 shadow-2xs">
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-extrabold text-[#1C1917]">
+                勾選納入總表與平均分之功課（已選 {activeBundles.length} / {modeFilteredBundles.length} 份）
+              </span>
+              <div className="inline-flex items-center rounded-xl border border-[#E6E5DF] bg-[#F4F3EF] p-0.5 text-[11px] font-bold">
+                {(
+                  [
+                    { id: 'all', label: `全部 (${bundles.length})` },
+                    { id: 'live', label: `互動課堂 Live (${liveBundles.length})` },
+                    { id: 'batch', label: `批次批改 Batch (${batchBundles.length})` },
+                  ] as const
+                ).map((tab) => {
+                  const active = modeFilter === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setModeFilter(tab.id)}
+                      className={`rounded-lg px-2 py-0.5 transition ${
+                        active
+                          ? tab.id === 'batch'
+                            ? 'bg-white text-[#3E4347] shadow-2xs'
+                            : 'bg-white text-[#355570] shadow-2xs'
+                          : 'text-[#6E6259] hover:text-[#1C1917]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
             <div className="flex items-center gap-2 text-[11px] font-bold">
               <button
                 type="button"
-                onClick={() => setExcludedLessonIds(new Set())}
+                onClick={() =>
+                  setExcludedLessonIds((prev) => {
+                    const next = new Set(prev);
+                    for (const b of modeFilteredBundles) next.delete(b.lesson.id);
+                    return next;
+                  })
+                }
                 className="text-[#4A6B57] hover:underline"
               >
                 全選
@@ -229,37 +282,100 @@ export function CourseworkGradebookView({
               <span className="text-[#D6CCBC]">｜</span>
               <button
                 type="button"
-                onClick={() => setExcludedLessonIds(new Set(bundles.map((b) => b.lesson.id)))}
+                onClick={() =>
+                  setExcludedLessonIds((prev) => {
+                    const next = new Set(prev);
+                    for (const b of modeFilteredBundles) next.add(b.lesson.id);
+                    return next;
+                  })
+                }
                 className="text-[#8C7A6B] hover:text-[#1C1917] hover:underline"
               >
                 全不選
               </button>
+              <span className="text-[#D6CCBC]">｜</span>
+              <button
+                type="button"
+                onClick={() => setIsLessonListOpen((v) => !v)}
+                className="inline-flex items-center gap-0.5 text-[#355570] hover:underline"
+              >
+                <span>{isLessonListOpen ? '收合清單' : '展開清單'}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform ${
+                    isLessonListOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
             </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            {bundles.map((b) => {
-              const checked = !excludedLessonIds.has(b.lesson.id);
-              return (
-                <label
-                  key={b.lesson.id}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-bold transition ${
-                    checked
-                      ? 'border-[#6C7278]/30 bg-white text-[#1C1917] shadow-2xs'
-                      : 'border-[#E7DFD1] bg-transparent text-[#8C7A6B] opacity-70 hover:bg-white/60'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleLessonIncluded(b.lesson.id)}
-                    className="h-3.5 w-3.5 accent-[#1C1917]"
-                  />
-                  <span className="max-w-44 truncate">{b.lesson.title}</span>
-                  <span className="font-mono text-[10px] text-[#8C7A6B]">{b.lesson.workCode}</span>
-                </label>
-              );
-            })}
-          </div>
+
+          {isLessonListOpen &&
+            (modeFilteredBundles.length === 0 ? (
+              <div className="py-2 text-xs font-semibold text-[#8C7A6B]">
+                此分類暫未有功課。
+              </div>
+            ) : (
+              <div className="max-h-56 overflow-y-auto rounded-xl border border-[#EFEFEA] bg-[#FCFBF9]">
+                {(modeFilter === 'all' && liveBundles.length > 0 && batchBundles.length > 0
+                  ? [
+                      { key: 'live', title: '互動課堂（Live）', items: liveBundles },
+                      { key: 'batch', title: '批次批改（Batch）', items: batchBundles },
+                    ]
+                  : [{ key: modeFilter, title: '', items: modeFilteredBundles }]
+                ).map((group) => (
+                  <div key={group.key}>
+                    {group.title && (
+                      <div className="sticky top-0 z-10 border-b border-[#EFEFEA] bg-[#F4F3EF]/95 px-3 py-1 text-[10px] font-extrabold tracking-wide text-[#5C605C] backdrop-blur-xs">
+                        {group.title}（{group.items.length}）
+                      </div>
+                    )}
+                    <div className="divide-y divide-[#F0EFEA]">
+                      {group.items.map((b) => {
+                        const checked = !excludedLessonIds.has(b.lesson.id);
+                        const isBatch = b.lesson.mode === 'batch';
+                        return (
+                          <label
+                            key={b.lesson.id}
+                            className={`flex cursor-pointer items-center justify-between gap-3 px-3 py-1.5 text-xs transition ${
+                              checked
+                                ? 'bg-white text-[#1C1917] hover:bg-[#F8FAFC]'
+                                : 'bg-transparent text-[#8C7A6B] opacity-70 hover:bg-white/70 hover:opacity-100'
+                            }`}
+                          >
+                            <div className="flex min-w-0 items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleLessonIncluded(b.lesson.id)}
+                                className={`h-3.5 w-3.5 shrink-0 ${
+                                  isBatch ? 'accent-[#6C7278]' : 'accent-[#537B9C]'
+                                }`}
+                              />
+                              <span
+                                className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-black uppercase ${
+                                  isBatch
+                                    ? 'bg-[#E3E7EA] text-[#4E5459]'
+                                    : 'bg-[#E1ECF4] text-[#355570]'
+                                }`}
+                              >
+                                {isBatch ? 'Batch' : 'Live'}
+                              </span>
+                              <span className="truncate font-bold">{b.lesson.title}</span>
+                            </div>
+                            <div className="flex shrink-0 items-center gap-2 text-[11px] font-semibold text-[#8C7A6B]">
+                              <span className="font-mono text-[10px]">{b.lesson.workCode}</span>
+                              <span className="hidden sm:inline">
+                                · {b.students.length} 人
+                              </span>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ))}
         </div>
       )}
 
