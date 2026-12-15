@@ -910,17 +910,17 @@ export function DashboardPage() {
                 src="/alula-mark.png"
                 alt=""
                 aria-hidden="true"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleSecretLogoTap();
-                }}
                 className="h-10 w-auto shrink-0 object-contain"
               />
               <div className="min-w-0">
                 <img
                   src="/alula-wordmark.png"
                   alt="Alula"
-                  className="h-5 w-auto object-contain"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleSecretLogoTap();
+                  }}
+                  className="h-5 w-auto cursor-pointer object-contain"
                 />
                 <div className="mt-0.5 truncate text-[10px] text-[#7C7E79]">
                   中文科互動批改

@@ -78,13 +78,13 @@ export function HomePortalView({
               src="/alula-mark.png"
               alt=""
               aria-hidden="true"
-              onClick={onSecretLogoTap}
-              className="h-11 w-auto cursor-pointer object-contain"
+              className="h-11 w-auto object-contain"
             />
             <img
               src="/alula-wordmark.png"
               alt="Alula"
-              className="h-6 w-auto object-contain"
+              onClick={onSecretLogoTap}
+              className="h-6 w-auto cursor-pointer object-contain"
             />
             <span className="hidden border-l border-[#E6E5DF] pl-2.5 text-xs font-medium tracking-[0.08em] text-[#5C605C] sm:inline">
               中文科互動批改工作台

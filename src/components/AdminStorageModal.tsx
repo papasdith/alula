@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Check, Cloud, HardDrive, Loader2, Shield, X } from 'lucide-react';
 import {
   loadAdminStorageConfig,
+  normalizeAppsScriptUrl,
   saveAdminStorageConfig,
   type AdminStorageConfig,
   type LessonSummary,
@@ -32,27 +33,37 @@ export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps
   };
 
   const handleTestDriveUrl = async () => {
-    const url = config.schoolDriveScriptUrl.trim();
-    if (!url) {
+    const rawUrl = config.schoolDriveScriptUrl.trim();
+    if (!rawUrl) {
       setTestState('fail');
       setTestMsg('請先貼上 Google Apps Script 網頁應用程式網址（/exec）');
       return;
     }
+    const normalized = normalizeAppsScriptUrl(rawUrl);
+    if (normalized !== rawUrl) {
+      handleSave({ ...config, schoolDriveScriptUrl: normalized });
+    }
     setTestState('testing');
     setTestMsg('');
     try {
-      const resp = await fetch(url);
+      const resp = await fetch(normalized, {
+        method: 'GET',
+        redirect: 'follow',
+        credentials: 'omit',
+      });
       const data = (await resp.json()) as { ok?: boolean; service?: string };
       if (data.ok) {
         setTestState('ok');
-        setTestMsg(`連線成功（${data.service || 'Alula Drive Archive'}）`);
+        setTestMsg(`✓ 連線成功（${data.service || 'Alula Drive Archive'}）`);
       } else {
         setTestState('fail');
         setTestMsg('網址可存取但回傳格式不正確，請確認已部署最新腳本');
       }
     } catch {
       setTestState('fail');
-      setTestMsg('未能直接連線：若屬學校網域限定腳本，請確保本瀏覽器已登入學校 Google 帳號');
+      setTestMsg(
+        '瀏覽器未能跨網域讀取回應；可按右邊「新分頁檢查」確認見到 {"ok":true}，並確認 Apps Script 部署已設為「所有人（Anyone）」。',
+      );
     }
   };
 
@@ -83,7 +94,7 @@ export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps
                 🚉 9¾ 月台 · 管理員儲存路由模式
               </h2>
               <p className="text-[11px] text-[#6E6259]">
-                自由分配每份功課嘅錄音與檔案存於 Supabase（補習／校外通用）或學校 Google Drive（無限容量）
+                自由分配每份功課嘅語音評語存於 Supabase 或私人 Google Drive（免費 15GB，免登入可播）
               </p>
             </div>
           </div>
@@ -109,16 +120,18 @@ export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps
           <div className="rounded-2xl border border-[#E6E5DF] bg-white p-4">
             <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-[#1C1917]">
               <HardDrive className="h-4 w-4 text-[#537B9C]" />
-              <span>學校 Google Drive 歸檔腳本網址（Apps Script Web App `/exec`）</span>
+              <span>私人 Google Drive 歸檔腳本網址（Apps Script Web App `/exec`）</span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <input
                 type="url"
                 value={config.schoolDriveScriptUrl}
-                onChange={(e) =>
-                  handleSave({ ...config, schoolDriveScriptUrl: e.target.value })
-                }
-                placeholder="https://script.google.com/a/macros/.../exec"
+                onChange={(e) => {
+                  setTestState('idle');
+                  setTestMsg('');
+                  handleSave({ ...config, schoolDriveScriptUrl: e.target.value });
+                }}
+                placeholder="https://script.google.com/macros/s/.../exec"
                 className="min-w-0 flex-1 rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] px-3 py-2 font-mono text-xs text-[#1C1917] outline-none focus:border-[#537B9C] focus:bg-white"
               />
               <button
@@ -130,6 +143,16 @@ export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps
                 {testState === 'testing' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 測試連線
               </button>
+              {config.schoolDriveScriptUrl.trim() && (
+                <a
+                  href={normalizeAppsScriptUrl(config.schoolDriveScriptUrl)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center rounded-xl border border-[#DCDCD5] bg-white px-2.5 py-2 text-xs font-medium text-[#4A4D4A] hover:bg-[#F4F3EF]"
+                >
+                  新分頁檢查
+                </a>
+              )}
             </div>
             {testMsg && (
               <p
@@ -141,7 +164,7 @@ export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps
               </p>
             )}
             <p className="mt-2 text-[11px] text-[#8C7A6B]">
-              提示：若補習學生使用私人 Gmail，學校網域 Google Drive 連結對方可能無法開啟，請為補習功課選擇「Supabase」。
+              提示：使用私人 Gmail 部署「所有人」Apps Script，免費 15GB 夠放 12,000+ 段 5 分鐘錄音，校內外學生及免登入查簿都 100% 暢順播放。
             </p>
           </div>
 
@@ -157,12 +180,12 @@ export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps
                   {
                     id: 'supabase',
                     title: 'Supabase 雲端（預設）',
-                    desc: '校內外通用，私人補習學生亦可暢順播放',
+                    desc: '直接存於 Supabase Storage（1GB 免費額度）',
                   },
                   {
                     id: 'google_drive',
-                    title: '學校 Google Drive（Apps Script）',
-                    desc: '學校無限空間，不佔 Supabase 1GB Storage',
+                    title: '私人 Google Drive（Apps Script）',
+                    desc: '免費 15GB 空間，不佔 Supabase 1GB Storage，免登入可播',
                   },
                 ] as const
               ).map((opt) => {
@@ -192,7 +215,7 @@ export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps
               <span className="text-xs font-medium text-[#1C1917]">
                 個別功課儲存路由（共 {summaries.length} 份）
               </span>
-              <span className="text-[11px] text-[#8C7A6B]">可獨立把補習功課鎖定喺 Supabase</span>
+              <span className="text-[11px] text-[#8C7A6B]">可按功課個別指定儲存位置</span>
             </div>
             {summaries.length === 0 ? (
               <div className="py-6 text-center text-xs text-[#8C7A6B]">暫未有功課紀錄。</div>
@@ -223,10 +246,10 @@ export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps
                         className="rounded-lg border border-[#DCDCD5] bg-[#FAF9F6] px-2.5 py-1 text-xs text-[#2F3330] outline-none focus:border-[#537B9C]"
                       >
                         <option value="default">
-                          跟隨預設（{config.defaultProvider === 'google_drive' ? '學校 Drive' : 'Supabase'}）
+                          跟隨預設（{config.defaultProvider === 'google_drive' ? '私人 Google Drive' : 'Supabase'}）
                         </option>
-                        <option value="supabase">Supabase（補習／校外通用）</option>
-                        <option value="google_drive">學校 Google Drive（無限空間）</option>
+                        <option value="supabase">Supabase 雲端</option>
+                        <option value="google_drive">私人 Google Drive（15GB）</option>
                       </select>
                     </div>
                   );

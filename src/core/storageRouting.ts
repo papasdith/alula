@@ -72,6 +72,13 @@ function uint8ToBase64(bytes: Uint8Array): string {
 }
 
 /**
+ * 清理 Apps Script 網址前後空白（保留完整網域路徑，避免網域部署腳本被誤改為 404）。
+ */
+export function normalizeAppsScriptUrl(raw: string): string {
+  return raw.trim();
+}
+
+/**
  * 透過老師已部署之學校 Google Apps Script Web App 上載單一檔案至 Google Drive。
  * 使用 text/plain 以避免瀏覽器 CORS preflight 被 Apps Script 拒絕。
  */
@@ -83,10 +90,12 @@ export async function uploadFileToGoogleDriveScript(params: {
   mimeType: string;
   bytes: Uint8Array;
 }): Promise<DriveUploadResult> {
-  const url = params.scriptUrl.trim();
+  const url = normalizeAppsScriptUrl(params.scriptUrl);
   if (!url) throw new Error('尚未設定 Google Drive Apps Script 網址。');
   const resp = await fetch(url, {
     method: 'POST',
+    redirect: 'follow',
+    credentials: 'omit',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({
       lessonFolder: params.lessonFolder,
