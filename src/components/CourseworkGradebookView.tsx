@@ -6,9 +6,11 @@ import {
   Loader2,
   RefreshCw,
   Search,
+  TrendingUp,
 } from 'lucide-react';
 import { calculateStudentLessonScore, stripEmailFromName } from '@/core';
 import type { LessonWorkspaceBundle } from '@/core/storage';
+import { StudentPortfolioModal } from './StudentPortfolioModal';
 
 export interface CourseworkGradebookViewProps {
   bundles: LessonWorkspaceBundle[];
@@ -38,6 +40,11 @@ export function CourseworkGradebookView({
 }: CourseworkGradebookViewProps) {
   const [search, setSearch] = useState('');
   const [excludedLessonIds, setExcludedLessonIds] = useState<Set<string>>(() => new Set());
+  const [portfolioStudent, setPortfolioStudent] = useState<{
+    studentKey: string;
+    studentNo: string;
+    displayName: string;
+  } | null>(null);
 
   const activeBundles = useMemo(
     () => bundles.filter((b) => !excludedLessonIds.has(b.lesson.id)),
@@ -306,7 +313,21 @@ export function CourseworkGradebookView({
               {studentRows.map((row) => (
                 <tr key={row.studentKey} className="transition hover:bg-[#FCF9F2]">
                   <td className="sticky left-0 z-10 border-r border-[#E7DFD1] bg-white px-4 py-2.5 text-xs font-extrabold text-[#1C1917]">
-                    <div>{stripEmailFromName(row.studentKey)}</div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPortfolioStudent({
+                          studentKey: row.studentKey,
+                          studentNo: row.studentNo,
+                          displayName: row.displayName,
+                        })
+                      }
+                      title="點擊開啟此學生的「全學期成長檔案」（成績走勢、書籤、語音評語與歷次卷面）"
+                      className="group flex items-center gap-1.5 text-left transition hover:text-[#537B9C]"
+                    >
+                      <span>{stripEmailFromName(row.studentKey)}</span>
+                      <TrendingUp className="h-3.5 w-3.5 shrink-0 text-[#537B9C] opacity-45 transition group-hover:opacity-100" />
+                    </button>
                     <div className="text-[10px] font-semibold text-[#8C7A6B]">
                       已入座 {row.submitted} / {lessonColumns.length} 份
                     </div>
@@ -368,6 +389,17 @@ export function CourseworkGradebookView({
             </tbody>
           </table>
         </div>
+      )}
+
+      {portfolioStudent && (
+        <StudentPortfolioModal
+          studentKey={portfolioStudent.studentKey}
+          studentNo={portfolioStudent.studentNo}
+          displayName={portfolioStudent.displayName}
+          bundles={activeBundles}
+          onClose={() => setPortfolioStudent(null)}
+          onOpenStudentInLesson={onOpenStudentInLesson}
+        />
       )}
     </div>
   );
