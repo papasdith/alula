@@ -208,6 +208,7 @@ export function ClassViewWorkMatrix({
   const stampMenuRef = useRef<HTMLDivElement | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const suppressClickKeyRef = useRef<string | null>(null);
+  const overviewSwipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
 
   const clearLongPressTimer = () => {
     if (longPressTimerRef.current !== null) {
@@ -1217,8 +1218,38 @@ export function ClassViewWorkMatrix({
         )}
       </div>
 
-      {/* 主內容區 */}
-      <div className="min-h-0 flex-1 overflow-auto p-4">
+      {/* 主內容區（按頁總覽／按題總覽支援 iPad 單指左右撥動切頁／切題） */}
+      <div
+        onTouchStart={(e) => {
+          if ((mode !== 'by_page' && mode !== 'by_question') || e.touches.length !== 1) {
+            overviewSwipeRef.current = null;
+            return;
+          }
+          const t = e.touches[0];
+          overviewSwipeRef.current = { x: t.clientX, y: t.clientY, t: Date.now() };
+        }}
+        onTouchMove={(e) => {
+          if (e.touches.length > 1) overviewSwipeRef.current = null;
+        }}
+        onTouchEnd={(e) => {
+          const start = overviewSwipeRef.current;
+          overviewSwipeRef.current = null;
+          if (!start || e.changedTouches.length !== 1) return;
+          if (Date.now() - start.t > 500) return;
+          const end = e.changedTouches[0];
+          const dx = end.clientX - start.x;
+          const dy = end.clientY - start.y;
+          if (Math.abs(dx) >= 72 && Math.abs(dx) > Math.abs(dy) * 1.75) {
+            const delta: -1 | 1 = dx < 0 ? 1 : -1;
+            if (mode === 'by_page') stepOverviewPage(delta);
+            else if (mode === 'by_question') stepOverviewZone(delta);
+          }
+        }}
+        onTouchCancel={() => {
+          overviewSwipeRef.current = null;
+        }}
+        className="min-h-0 flex-1 overflow-auto p-4"
+      >
         {filteredStudents.length === 0 ? (
           <div className="mx-auto mt-12 max-w-md rounded-3xl border border-dashed border-[#D6CBB8] bg-white/80 p-8 text-center">
             <p className="text-sm font-bold text-[#1C1917]">未有符合篩選條件的學生</p>

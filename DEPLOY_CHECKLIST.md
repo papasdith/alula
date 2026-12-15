@@ -49,3 +49,22 @@
 系統已內置自動回退機制（即使未開放亦能直接錄音與播放），但如希望長錄音（最長 5 分鐘）直接存放於 Supabase Storage 而非資料庫欄位：
 1. 打開 **Supabase Dashboard** → **SQL Editor** → **New query**。
 2. 貼上 [supabase/voice_storage_mime.sql](supabase/voice_storage_mime.sql) 並按 **Run**，即開放 `lesson-pages` bucket 接受 `audio/mp4`、`audio/webm`、`audio/ogg`、`audio/mpeg`。
+
+---
+
+## 5. 🚉 9¾ 月台（管理員主密碼 × 私人 Google Drive Apps Script）
+
+讓系統擁有者將重磅 5 分鐘語音評語分流至免費 15 GB 私人 Google Drive，保護 Supabase 1 GB Storage；其他新老師帳號一律預設使用 Supabase，無法進入 9¾ 月台。
+
+### Vercel 環境變數（更改管理員主密碼）
+1. 打開 **Vercel Dashboard → `alula` 專案 → Settings → Environment Variables → Add Environment Variable**。
+2. 新增：
+   - **Key**：`VITE_ADMIN_PASSCODE`
+   - **Value**：你自訂嘅管理員主密碼（未設定時預設為 `9340`）
+3. 儲存後 **Redeploy**（或 `git push`）即生效。
+
+### 進入與設定步驟
+- **進入方式**：喺分流首頁或後台側欄，連點左上角 **`Alula` 字樣 5 下**（或按 `Cmd/Ctrl + Shift + 9`），輸入管理員主密碼解鎖。
+- **Google Apps Script 腳本檔**：[docs/google_drive_archive.gs](docs/google_drive_archive.gs)（用私人 `@gmail.com` 部署做 Web App，**「誰可以存取」務必揀最底「所有人（Anyone）」**）。
+- **跨裝置自動同步**：設定好嘅 `/exec` 網址與儲存路由會自動綁定你嘅老師登入帳號（嚴格按帳號隔離，Mac ↔ iPad 免重貼）。
+- **詳細操作與離線封存清空間說明**：見 [PLATFORM_9_3_4_GUIDE.md](PLATFORM_9_3_4_GUIDE.md)。

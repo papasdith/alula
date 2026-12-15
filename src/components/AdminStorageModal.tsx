@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  getAdminMasterPasscode,
   loadAdminStorageConfig,
   normalizeAppsScriptUrl,
   pullAdminStorageConfigFromCloud,
@@ -33,12 +34,12 @@ export interface AdminStorageModalProps {
  */
 export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps) {
   const [config, setConfig] = useState<AdminStorageConfig>(() => loadAdminStorageConfig());
-  const [unlocked, setUnlocked] = useState<boolean>(() => !loadAdminStorageConfig().passcode);
+  // 一律以系統擁有者主密碼（VITE_ADMIN_PASSCODE）保護，非管理員老師無法進入或自訂密碼
+  const [unlocked, setUnlocked] = useState<boolean>(false);
   const [unlockInput, setUnlockInput] = useState('');
   const [unlockError, setUnlockError] = useState(false);
 
   const [showScriptUrl, setShowScriptUrl] = useState(false);
-  const [passcodeDraft, setPasscodeDraft] = useState<string>(() => loadAdminStorageConfig().passcode ?? '');
   const [testState, setTestState] = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle');
   const [testMsg, setTestMsg] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
@@ -47,10 +48,6 @@ export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps
   useEffect(() => {
     void pullAdminStorageConfigFromCloud().then((fresh) => {
       setConfig(fresh);
-      setPasscodeDraft(fresh.passcode ?? '');
-      if (fresh.passcode && !unlocked) {
-        setUnlocked(false);
-      }
     });
   }, []);
 
@@ -63,7 +60,7 @@ export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps
 
   const handleTryUnlock = (e: React.FormEvent) => {
     e.preventDefault();
-    if (unlockInput === (config.passcode ?? '')) {
+    if (unlockInput.trim() === getAdminMasterPasscode()) {
       setUnlocked(true);
       setUnlockError(false);
     } else {
@@ -161,9 +158,9 @@ export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps
               <div className="mx-auto mb-3 inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EBF2F7] text-[#355570]">
                 <Lock className="h-5 w-5" />
               </div>
-              <h3 className="text-sm font-medium text-[#1C1917]">請輸入 9¾ 月台開門密碼</h3>
+              <h3 className="text-sm font-medium text-[#1C1917]">請輸入系統管理員主密碼</h3>
               <p className="mt-1 text-[11px] text-[#6E6259]">
-                已啟用密碼保護，防止課堂投屏或借用裝置時外洩設定。
+                9¾ 月台為系統擁有者專用入口；一般老師帳號預設使用 Supabase 雲端儲存。
               </p>
               <input
                 type="password"
@@ -339,33 +336,6 @@ export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps
                   })}
                 </div>
               )}
-            </div>
-
-            {/* 4. 9¾ 月台開門密碼鎖 */}
-            <div className="rounded-2xl border border-[#E6E5DF] bg-white p-4">
-              <div className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-[#1C1917]">
-                <Lock className="h-4 w-4 text-[#537B9C]" />
-                <span>9¾ 月台開門密碼鎖（選填）</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type="password"
-                  value={passcodeDraft}
-                  onChange={(e) => setPasscodeDraft(e.target.value)}
-                  placeholder={config.passcode ? '已設定密碼（留空儲存可取消）' : '輸入自訂密碼（如 4 位數字）'}
-                  className="min-w-0 flex-1 rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] px-3 py-2 text-xs text-[#1C1917] outline-none focus:border-[#537B9C] focus:bg-white"
-                />
-                <button
-                  type="button"
-                  onClick={() => handleSave({ ...config, passcode: passcodeDraft.trim() })}
-                  className="rounded-xl border border-[#C2D4E3] bg-[#EBF2F7] px-3 py-2 text-xs font-medium text-[#355570] transition hover:bg-[#DFEAF2]"
-                >
-                  {passcodeDraft.trim() ? '儲存密碼鎖' : '取消密碼鎖'}
-                </button>
-              </div>
-              <p className="mt-1.5 text-[11px] text-[#8C7A6B]">
-                設定後，下次連點 Alula 5 下需輸入密碼才可進入（亦會隨帳號同步至你的所有裝置）。
-              </p>
             </div>
           </div>
         )}

@@ -2168,6 +2168,17 @@ export function GradingPage() {
               onGestureUndo={() => runScopedUndo(scopeKey)}
               onGestureRedo={() => runScopedRedo(scopeKey)}
               onQuickSwitchPenEraser={handleQuickSwitchPenEraser}
+              onSwipeHorizontal={(delta) => {
+                if (gradingViewMode === 'by_question') {
+                  stepStudent(delta);
+                } else if (gradingViewMode === 'by_page') {
+                  stepPage(delta);
+                } else if (orderedZones.length > 0) {
+                  stepQuestion(delta, false);
+                } else {
+                  stepPage(delta);
+                }
+              }}
             />
           ) : (
             <div className="flex flex-1 items-center justify-center p-8 text-sm text-slate-500">

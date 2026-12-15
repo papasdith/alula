@@ -79,10 +79,11 @@ export interface WorksheetBoardProps {
   onUploadVoiceNote?: (blob: Blob, ext: string) => Promise<string>;
   /** 框選多物件時一次批次刪除（單一步驟可復原） */
   onBatchDeleteItems?: (payload: { strokeIds: string[]; textIds: string[]; stickerIds: string[] }) => void;
-  /** 跨平台螢幕手勢：雙指輕點復原、三指輕點重做、防誤觸單指雙點切筆擦 */
+  /** 跨平台螢幕手勢：雙指輕點復原、三指輕點重做、防誤觸單指雙點切筆擦、iPad 單指左右撥動切題／切頁 */
   onGestureUndo?: () => void;
   onGestureRedo?: () => void;
   onQuickSwitchPenEraser?: () => void;
+  onSwipeHorizontal?: (delta: -1 | 1) => void;
 }
 
 function rectsIntersect(a: NormalizedRect, b: NormalizedRect): boolean {
@@ -168,8 +169,10 @@ export function WorksheetBoard({
   onGestureUndo,
   onGestureRedo,
   onQuickSwitchPenEraser,
+  onSwipeHorizontal,
 }: WorksheetBoardProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
+  const touchSwipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const paperRef = useRef<HTMLDivElement>(null);
   const { resolvedUrl: resolvedBaseImageUrl, isRenderingPdf } = useResolvedPageImageUrl(
     baseImageUrlOverride || page.baseImageUrl,
@@ -1271,6 +1274,44 @@ export function WorksheetBoard({
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#F6F2EA]">
       <div
         ref={scrollerRef}
+        onTouchStart={(e) => {
+          if (!onSwipeHorizontal || e.touches.length !== 1 || zoom > 1.05) {
+            touchSwipeRef.current = null;
+            return;
+          }
+          // 僅於瀏覽模式（捲動／無工具）或開啟 Apple Pencil 防誤觸時啟用手指左右撥動，絕不干擾畫筆書寫
+          if (activeTool !== 'hand' && activeTool !== null && !applePencilOnly) {
+            touchSwipeRef.current = null;
+            return;
+          }
+          const target = e.target as HTMLElement | null;
+          if (target?.closest('button, input, textarea, select, audio, [data-sticker-id]')) {
+            touchSwipeRef.current = null;
+            return;
+          }
+          const t = e.touches[0];
+          touchSwipeRef.current = { x: t.clientX, y: t.clientY, t: Date.now() };
+        }}
+        onTouchMove={(e) => {
+          if (e.touches.length > 1) touchSwipeRef.current = null;
+        }}
+        onTouchEnd={(e) => {
+          const start = touchSwipeRef.current;
+          touchSwipeRef.current = null;
+          if (!start || !onSwipeHorizontal || e.changedTouches.length !== 1) return;
+          const dt = Date.now() - start.t;
+          if (dt > 500) return;
+          const end = e.changedTouches[0];
+          const dx = end.clientX - start.x;
+          const dy = end.clientY - start.y;
+          if (Math.abs(dx) >= 72 && Math.abs(dx) > Math.abs(dy) * 1.75) {
+            // 手指向左撥（dx < 0）＝ 下一題／下一頁（跟鍵盤 →）；向右撥（dx > 0）＝ 上一題／上一頁（跟鍵盤 ←）
+            onSwipeHorizontal(dx < 0 ? 1 : -1);
+          }
+        }}
+        onTouchCancel={() => {
+          touchSwipeRef.current = null;
+        }}
         className="flex-1 select-none overflow-auto px-3 pt-7 pb-32 [-webkit-overflow-scrolling:touch]"
       >
         <div className="mx-auto w-fit">

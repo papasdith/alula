@@ -1,8 +1,7 @@
 /**
  * Platform 9¾ 管理員進階儲存路由設定（純邏輯，零 React）：
- * - 支援老師逐份功課決定語音／歸檔存放在 Supabase 或私人 Google Drive（15GB）
- * - 自動透過老師 Supabase 帳號 `user_metadata` 跨裝置（Mac ↔ iPad ↔ 學校電腦）私密同步，換機免重貼 `/exec`
- * - 支援自訂 9¾ 月台開門密碼鎖
+ * - 僅供系統擁有者以主密碼（VITE_ADMIN_PASSCODE，未設定時預設 9340）解鎖進入
+ * - 所有其他新老師帳號一律預設使用 Supabase，且嚴格按 userId 隔離，同機切換帳號絕不外洩設定
  */
 
 import { getSupabaseClient, isSupabaseConfigured } from './storage/supabaseClient';
@@ -14,17 +13,21 @@ export interface AdminStorageConfig {
   schoolDriveScriptUrl: string;
   /** 逐份功課覆寫儲存目標（lessonId -> 'supabase' | 'google_drive'） */
   lessonOverrides: Record<string, StorageProviderKind>;
-  /** 選填：9¾ 月台開門密碼（設定後需輸入密碼才可檢視或修改設定） */
-  passcode?: string;
 }
 
 const STORAGE_CONFIG_KEY = 'alula_admin_storage_config_v1';
+const STORAGE_OWNER_UID_KEY = 'alula_admin_storage_owner_uid_v1';
+
+/** 取得系統管理員 9¾ 月台主密碼（由 Vercel 環境變數 VITE_ADMIN_PASSCODE 控制，預設 9340） */
+export function getAdminMasterPasscode(): string {
+  const envVal = (import.meta.env.VITE_ADMIN_PASSCODE as string | undefined)?.trim();
+  return envVal && envVal.length > 0 ? envVal : '9340';
+}
 
 const DEFAULT_CONFIG: AdminStorageConfig = {
   defaultProvider: 'supabase',
   schoolDriveScriptUrl: '',
   lessonOverrides: {},
-  passcode: '',
 };
 
 export function loadAdminStorageConfig(): AdminStorageConfig {
@@ -40,7 +43,6 @@ export function loadAdminStorageConfig(): AdminStorageConfig {
         parsed.lessonOverrides && typeof parsed.lessonOverrides === 'object'
           ? { ...parsed.lessonOverrides }
           : {},
-      passcode: typeof parsed.passcode === 'string' ? parsed.passcode : '',
     };
   } catch {
     return { ...DEFAULT_CONFIG, lessonOverrides: {} };
@@ -65,7 +67,6 @@ function scheduleAdminStorageCloudSync(cfg: AdminStorageConfig): void {
             defaultProvider: cfg.defaultProvider,
             schoolDriveScriptUrl: cfg.schoolDriveScriptUrl,
             lessonOverrides: cfg.lessonOverrides,
-            passcode: cfg.passcode ?? '',
           },
         },
       })
@@ -90,8 +91,9 @@ export function saveAdminStorageConfig(cfg: AdminStorageConfig): void {
 }
 
 /**
- * 從老師已登入之 Supabase 帳號 `user_metadata` 自動拉取 9¾ 月台設定：
- * 換裝置（Mac ↔ iPad ↔ 學校電腦）登入同一個帳號即可自動帶出 `/exec` 網址與密碼鎖，毋須重貼！
+ * 從當前已登入老師的 Supabase 帳號 `user_metadata` 拉取 9¾ 月台設定：
+ * - 嚴格按 `userId` 隔離：同一部電腦切換另一個老師帳號登入時，立即清空前一個帳號的本機快取並改用新帳號設定（新帳號預設 Supabase）。
+ * - 同一個帳號換裝置（Mac ↔ iPad）則自動帶出已存設定，毋須重貼 `/exec`。
  */
 export async function pullAdminStorageConfigFromCloud(): Promise<AdminStorageConfig> {
   const local = loadAdminStorageConfig();
@@ -100,40 +102,48 @@ export async function pullAdminStorageConfigFromCloud(): Promise<AdminStorageCon
   if (!sb) return local;
   try {
     const { data } = await sb.auth.getUser();
+    const uid = data.user?.id ?? '';
+    if (!uid) return { ...DEFAULT_CONFIG, lessonOverrides: {} };
+
+    const prevUid = window.localStorage.getItem(STORAGE_OWNER_UID_KEY) ?? '';
+    const isDifferentAccount = Boolean(prevUid && prevUid !== uid);
+    window.localStorage.setItem(STORAGE_OWNER_UID_KEY, uid);
+
     const remote = data.user?.user_metadata?.alula_admin_storage_v1 as
       | Partial<AdminStorageConfig>
       | undefined;
+
     if (!remote || typeof remote !== 'object') {
-      // 若雲端尚未存過，而本機已有設定，順手推送上雲端
-      if (local.schoolDriveScriptUrl || local.passcode || Object.keys(local.lessonOverrides).length > 0) {
+      // 若切換了另一個老師帳號（且新帳號未曾設定 9¾），嚴格重設為預設 Supabase，絕不繼承前一位老師的 Drive 網址！
+      if (isDifferentAccount) {
+        const clean: AdminStorageConfig = { ...DEFAULT_CONFIG, lessonOverrides: {} };
+        window.localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(clean));
+        return clean;
+      }
+      if (local.schoolDriveScriptUrl || Object.keys(local.lessonOverrides).length > 0) {
         scheduleAdminStorageCloudSync(local);
       }
       return local;
     }
 
+    const baseLocal = isDifferentAccount ? { ...DEFAULT_CONFIG, lessonOverrides: {} } : local;
     const merged: AdminStorageConfig = {
       defaultProvider:
         remote.defaultProvider === 'google_drive' || remote.defaultProvider === 'supabase'
           ? remote.defaultProvider
-          : local.defaultProvider,
+          : baseLocal.defaultProvider,
       schoolDriveScriptUrl:
         typeof remote.schoolDriveScriptUrl === 'string' && remote.schoolDriveScriptUrl.trim()
           ? remote.schoolDriveScriptUrl.trim()
-          : local.schoolDriveScriptUrl,
+          : baseLocal.schoolDriveScriptUrl,
       lessonOverrides: {
-        ...local.lessonOverrides,
+        ...baseLocal.lessonOverrides,
         ...(remote.lessonOverrides && typeof remote.lessonOverrides === 'object'
           ? remote.lessonOverrides
           : {}),
       },
-      passcode:
-        typeof remote.passcode === 'string' ? remote.passcode : (local.passcode ?? ''),
     };
-    try {
-      window.localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(merged));
-    } catch {
-      // 忽略
-    }
+    window.localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(merged));
     return merged;
   } catch {
     return local;

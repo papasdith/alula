@@ -87,7 +87,9 @@ function scheduleCloudRosterSync(registry: RosterRegistry): void {
   }, 450);
 }
 
-/** 從老師 Supabase 帳號 user_metadata 拉取雲端班別設定並與本機合併（免新增資料表，Mac ↔ iPad 即時同步） */
+const ROSTER_OWNER_UID_KEY = 'alula_roster_owner_uid_v1';
+
+/** 從老師 Supabase 帳號 user_metadata 拉取雲端班別設定（嚴格按 userId 隔離，同機換帳號絕不混用班別） */
 export async function pullRosterRegistryFromCloud(): Promise<RosterRegistry> {
   const local = loadRosterRegistry();
   if (!isSupabaseConfigured()) return local;
@@ -95,27 +97,53 @@ export async function pullRosterRegistryFromCloud(): Promise<RosterRegistry> {
   if (!sb) return local;
   try {
     const { data } = await sb.auth.getUser();
+    const uid = data.user?.id ?? '';
+    if (!uid) return local;
+
+    const prevUid =
+      typeof window !== 'undefined' ? (window.localStorage.getItem(ROSTER_OWNER_UID_KEY) ?? '') : '';
+    const isDifferentAccount = Boolean(prevUid && prevUid !== uid);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem(ROSTER_OWNER_UID_KEY, uid);
+    }
+
     const remote = data.user?.user_metadata?.alula_rosters_v1 as
       | { rosters?: RosterFolder[]; lessonRosterMap?: Record<string, string> }
       | undefined;
     if (!remote || !Array.isArray(remote.rosters)) {
+      if (isDifferentAccount) {
+        const empty: RosterRegistry = {
+          rosters: [],
+          lessonRosterMap: {},
+          dummyLessonIds: [],
+          dummyRosterIds: [],
+        };
+        if (typeof window !== 'undefined') {
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(empty));
+        }
+        return empty;
+      }
       if (local.rosters.length > 0) scheduleCloudRosterSync(local);
       return local;
     }
 
-    // 合併本機與雲端（以雲端為主，保留本機獨有項目與 dummy 標記）
+    // 同一帳號才合併本機與雲端；若是切換了另一個帳號，完全以新帳號雲端為準，絕不混入前一位老師的班別
     const byId = new Map<string, RosterFolder>();
-    for (const r of local.rosters) byId.set(r.id, r);
+    if (!isDifferentAccount) {
+      for (const r of local.rosters) byId.set(r.id, r);
+    }
     for (const r of remote.rosters) byId.set(r.id, r);
 
     const merged: RosterRegistry = {
       rosters: Array.from(byId.values()),
-      lessonRosterMap: {
-        ...local.lessonRosterMap,
-        ...(remote.lessonRosterMap ?? {}),
-      },
-      dummyLessonIds: local.dummyLessonIds,
-      dummyRosterIds: local.dummyRosterIds,
+      lessonRosterMap: isDifferentAccount
+        ? { ...(remote.lessonRosterMap ?? {}) }
+        : {
+            ...local.lessonRosterMap,
+            ...(remote.lessonRosterMap ?? {}),
+          },
+      dummyLessonIds: isDifferentAccount ? [] : local.dummyLessonIds,
+      dummyRosterIds: isDifferentAccount ? [] : local.dummyRosterIds,
     };
     if (typeof window !== 'undefined') {
       try {

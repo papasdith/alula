@@ -103,7 +103,7 @@ function drawStickersOnCanvas(
   for (const st of stickers) {
     ctx.save();
     if (st.category === 'pin') {
-      if (st.label.trim() === '') {
+      if (st.label.trim() === '' && !st.audioUrl) {
         ctx.restore();
         continue;
       }
