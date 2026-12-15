@@ -217,17 +217,17 @@ export function VoiceAudioPlayer({
     const viewUrl = `https://drive.google.com/file/d/${driveId}/view`;
     return (
       <div className={`space-y-1.5 ${className}`}>
-        <div className="relative h-[76px] w-full overflow-hidden rounded-xl border border-[#E6E5DF] bg-[#202124]">
+        <div className="relative h-[90px] w-full overflow-hidden rounded-xl border border-[#E6E5DF] bg-[#202124]">
           <iframe
             src={previewUrl}
             title="老師語音評語播放器"
             allow="autoplay"
             scrolling="no"
-            className="absolute top-0 left-0 h-[140px] w-[182%] origin-top-left scale-[0.55] border-0"
+            className="absolute top-0 left-0 h-[164px] w-[182%] origin-top-left scale-[0.55] border-0"
           />
         </div>
         <div className="flex items-center justify-between gap-2 text-[10px]">
-          <span className="text-[#8A8983]">升級 Apps Script 可改用原生簡約播放器</span>
+          <span className="text-[#8A8983]">升級 Apps Script 並重錄可改用原生簡約播放器</span>
           <a
             href={viewUrl}
             target="_blank"

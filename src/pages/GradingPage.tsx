@@ -387,14 +387,22 @@ export function GradingPage() {
       if (gradingViewMode === 'matrix') return;
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) {
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        tag === 'AUDIO' ||
+        tag === 'VIDEO' ||
+        target?.isContentEditable
+      ) {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
+      const isSpaceKey = e.code === 'Space' || e.key === ' ';
       const isPageUpDown = e.key === 'PageUp' || e.key === 'PageDown';
       const isArrowKey = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
-      if (!isPageUpDown && !isArrowKey) return;
+      if (!isPageUpDown && !isArrowKey && !isSpaceKey) return;
 
       const doStepStudent = (delta: -1 | 1) => {
         if (students.length <= 1 || !activeStudent) return false;
@@ -454,6 +462,17 @@ export function GradingPage() {
       };
 
       e.preventDefault();
+      if (isSpaceKey) {
+        // Space = 下一題（Shift + Space = 上一題）；若未設定題目框則自動跳下一頁／上一頁
+        const spaceDelta: -1 | 1 = e.shiftKey ? -1 : 1;
+        if (orderedZones.length > 1) {
+          doStepQuestion(spaceDelta);
+        } else if (docPages.length > 1) {
+          doStepPage(spaceDelta);
+        }
+        return;
+      }
+
       const delta: -1 | 1 = isArrowKey
         ? e.key === 'ArrowRight'
           ? 1
