@@ -50,6 +50,8 @@ import { ClassroomControlPopover } from '@/components/ClassroomControlPopover';
 import { ClassViewWorkMatrix } from '@/components/ClassViewWorkMatrix';
 import { FloatingToolDock } from '@/components/FloatingToolDock';
 import { LessonExportArchiveModal } from '@/components/LessonExportArchiveModal';
+import { QuickJumpQuestionModal } from '@/components/QuickJumpQuestionModal';
+import { QuickJumpStudentModal } from '@/components/QuickJumpStudentModal';
 import { MarkingSchemeCard } from '@/components/MarkingSchemeCard';
 import { MarkingSchemeFullscreenModal } from '@/components/MarkingSchemeFullscreenModal';
 import { PageGridModal } from '@/components/PageGridModal';
@@ -93,6 +95,8 @@ export function GradingPage() {
   const isPageGridOpen = useWorkspaceStore((s) => s.isPageGridOpen);
 
   const [anonymousMode, setAnonymousMode] = useState(false);
+  const [isQuickJumpOpen, setIsQuickJumpOpen] = useState(false);
+  const [isQuickJumpStudentOpen, setIsQuickJumpStudentOpen] = useState(false);
   const gradingViewMode = useWorkspaceStore((s) => s.gradingViewMode);
   const setStoreGradingViewMode = useWorkspaceStore((s) => s.setGradingViewMode);
   const setGradingViewMode = useCallback(
@@ -391,7 +395,16 @@ export function GradingPage() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.isComposing) return;
-      if (airplaySchemeZoneId || isExportModalOpen || isClassExportModalOpen || isPageGridOpen) return;
+      if (
+        airplaySchemeZoneId ||
+        isExportModalOpen ||
+        isClassExportModalOpen ||
+        isPageGridOpen ||
+        isQuickJumpOpen ||
+        isQuickJumpStudentOpen
+      ) {
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (
@@ -427,6 +440,28 @@ export function GradingPage() {
           store.showToast(next ? '已開啟匿名模式（已遮蓋學生姓名）' : '已關閉匿名模式', 'info');
           return next;
         });
+        return;
+      }
+
+      // Shift + Q：快速跳題選單（↑ / ↓ 選擇題目，Enter 跳至該題所在頁）
+      if (!isPinEditorOpen && e.shiftKey && lowerKey === 'q') {
+        e.preventDefault();
+        if (orderedZones.length === 0) {
+          store.showToast('此份功課尚未設定任何題目框', 'info');
+          return;
+        }
+        setIsQuickJumpOpen(true);
+        return;
+      }
+
+      // Shift + S：快速切換學生選單（↑ / ↓ 選擇學生，Enter 切換至該生卷面）
+      if (!isPinEditorOpen && e.shiftKey && lowerKey === 's') {
+        e.preventDefault();
+        if (students.length === 0) {
+          store.showToast('目前尚未有學生加入此功課', 'info');
+          return;
+        }
+        setIsQuickJumpStudentOpen(true);
         return;
       }
 
@@ -671,6 +706,8 @@ export function GradingPage() {
     isExportModalOpen,
     isClassExportModalOpen,
     isPageGridOpen,
+    isQuickJumpOpen,
+    isQuickJumpStudentOpen,
     students,
     activeStudent,
     docPages,
@@ -2644,6 +2681,63 @@ export function GradingPage() {
           <span>{offlineArchiveProgress}</span>
         </div>
       )}
+
+      <QuickJumpQuestionModal
+        open={isQuickJumpOpen}
+        zones={orderedZones}
+        pages={pages}
+        currentZoneId={
+          viewingSchemeZoneId ??
+          focusZoneState?.zoneId ??
+          (gradingViewMode === 'by_question' ? batchZoneId : null)
+        }
+        scoreByZoneId={
+          new Map(
+            orderedZones.map((z) => {
+              const rec = activeStudent
+                ? scoreRecords.find(
+                    (r) => r.studentDocId === activeStudent.id && r.zoneId === z.id,
+                  )
+                : undefined;
+              return [z.id, rec ? rec.numericScore : null] as const;
+            }),
+          )
+        }
+        onSelectZone={(zoneId) => {
+          if (gradingViewMode === 'matrix') {
+            setGradingViewMode('single');
+          }
+          handleFocusZoneOnly(zoneId);
+        }}
+        onClose={() => setIsQuickJumpOpen(false)}
+      />
+
+      <QuickJumpStudentModal
+        open={isQuickJumpStudentOpen}
+        students={students}
+        currentStudentId={activeStudent?.id ?? null}
+        anonymousMode={anonymousMode}
+        totalMaxScore={orderedZones.reduce((acc, z) => acc + (z.maxScore || 0), 0)}
+        scoreSumByStudentId={
+          new Map(
+            students.map((stu) => {
+              const recs = scoreRecords.filter(
+                (r) => r.studentDocId === stu.id && r.numericScore !== null,
+              );
+              if (recs.length === 0) return [stu.id, null] as const;
+              const sum = recs.reduce((acc, r) => acc + (r.numericScore ?? 0), 0);
+              return [stu.id, Math.round(sum * 100) / 100] as const;
+            }),
+          )
+        }
+        onSelectStudent={(stuId) => {
+          store.setActiveStudentId(stuId);
+          if (gradingViewMode === 'matrix') {
+            setGradingViewMode('single');
+          }
+        }}
+        onClose={() => setIsQuickJumpStudentOpen(false)}
+      />
 
       {isScoringFormulaOpen && (
         <ScoringFormulaModal

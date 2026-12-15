@@ -23,6 +23,8 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
     items: [
       { keys: ['Space', 'Enter'], desc: '跳到下一題（無題目框則下一頁）' },
       { keys: ['Shift + Space / Enter'], desc: '返回上一題（無題目框則上一頁）' },
+      { keys: ['Shift + Q'], desc: '開啟快速跳題選單（↑↓ 選擇，Enter 跳至該頁）' },
+      { keys: ['Shift + S'], desc: '開啟快速切換學生選單（↑↓ 選擇，Enter 切換）' },
       { keys: ['←', '→'], desc: '依批改模式切題／換學生／換頁' },
       { keys: ['PageUp', 'PageDown'], desc: '單人模式換學生；按題模式換題目' },
       { keys: ['0–9'], desc: '選中題目框時直接填入分數' },
