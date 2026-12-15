@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
   Check,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
@@ -119,7 +118,9 @@ export interface ClassViewWorkMatrixProps {
   ) => void;
   onClearHandForStudent: (studentId: string) => void;
   onExportStudentPdf: (studentId: string) => void;
+  onOpenExportHub?: () => void;
   onOpenClassExportPdf?: () => void;
+  onExportOfflineArchive?: () => void;
   onExportLessonExcel?: () => void;
   onExportInspectionPdf?: () => void;
   onExportInspectionDocx?: () => void;
@@ -163,7 +164,9 @@ export function ClassViewWorkMatrix({
   onZoneScoreChangeForStudent,
   onClearHandForStudent,
   onExportStudentPdf,
+  onOpenExportHub,
   onOpenClassExportPdf,
+  onExportOfflineArchive,
   onExportLessonExcel,
   onExportInspectionPdf,
   onExportInspectionDocx,
@@ -937,8 +940,10 @@ export function ClassViewWorkMatrix({
               </div>
             )}
 
-            {/* 匯出／查簿統一下拉選單（三種模式共用，收起繁雜按鈕） */}
-            {(onOpenClassExportPdf ||
+            {/* 匯出／查簿統一彈窗按鈕（點擊開啟與首頁一致的匯出與離線封存彈窗） */}
+            {(onOpenExportHub ||
+              onOpenClassExportPdf ||
+              onExportOfflineArchive ||
               onExportLessonExcel ||
               onCopyClassInspectLink ||
               onExportInspectionPdf ||
@@ -948,18 +953,17 @@ export function ClassViewWorkMatrix({
                   type="button"
                   onClick={() => {
                     setIsStampEditorOpen(false);
-                    setIsExportMenuOpen((v) => !v);
+                    if (onOpenExportHub) {
+                      onOpenExportHub();
+                    } else {
+                      setIsExportMenuOpen((v) => !v);
+                    }
                   }}
-                  aria-expanded={isExportMenuOpen}
+                  aria-expanded={onOpenExportHub ? undefined : isExportMenuOpen}
                   className="inline-flex items-center gap-1 rounded-[8px] bg-[#537B9C] px-2.5 py-1 text-xs font-bold text-white shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition hover:bg-[#456987]"
                 >
                   <Download className="h-3.5 w-3.5" />
                   <span>匯出／查簿</span>
-                  <ChevronDown
-                    className={`h-3.5 w-3.5 transition-transform ${
-                      isExportMenuOpen ? 'rotate-180' : ''
-                    }`}
-                  />
                 </button>
                 {isExportMenuOpen && (
                   <div className="absolute top-full right-0 z-50 mt-1.5 w-60 overflow-hidden rounded-xl border border-[#E6E5DF] bg-white p-1.5 shadow-xl">
@@ -976,6 +980,24 @@ export function ClassViewWorkMatrix({
                         <div>
                           <div className="text-xs font-extrabold text-[#272A27]">匯出全班批改 PDF</div>
                           <div className="text-[10px] text-[#6E6259]">合併單檔或 ZIP 每人獨立一份</div>
+                        </div>
+                      </button>
+                    )}
+                    {onExportOfflineArchive && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsExportMenuOpen(false);
+                          onExportOfflineArchive();
+                        }}
+                        className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-[#EDF3EF]"
+                      >
+                        <Download className="mt-0.5 h-4 w-4 shrink-0 text-[#4A6B57]" />
+                        <div>
+                          <div className="text-xs font-extrabold text-[#272A27]">下載離線封存包（ZIP）</div>
+                          <div className="text-[10px] text-[#6E6259]">
+                            含全班 PDF＋語音檔＋免上網總覽頁
+                          </div>
                         </div>
                       </button>
                     )}

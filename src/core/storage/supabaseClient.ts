@@ -1,4 +1,9 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
+import {
+  loadAdminStorageConfig,
+  resolveLessonStorageProvider,
+  uploadFileToGoogleDriveScript,
+} from '../storageRouting';
 
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
 const SUPABASE_ANON_KEY =
@@ -175,14 +180,37 @@ export async function uploadVoiceNoteToStorage(
   blob: Blob,
   ext: string,
 ): Promise<string> {
+  const safeExt = ext.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'webm';
+  const contentType =
+    blob.type || (safeExt === 'm4a' || safeExt === 'mp4' ? 'audio/mp4' : 'audio/webm');
+
+  // 若老師於「9¾ 月台管理員模式」為此功課啟用了學校 Google Drive 路由，優先直傳至學校無限空間
+  const adminCfg = loadAdminStorageConfig();
+  if (
+    adminCfg.schoolDriveScriptUrl &&
+    resolveLessonStorageProvider(lessonId, adminCfg) === 'google_drive'
+  ) {
+    try {
+      const buf = await blob.arrayBuffer();
+      const uploaded = await uploadFileToGoogleDriveScript({
+        scriptUrl: adminCfg.schoolDriveScriptUrl,
+        lessonFolder: `Alula_${lessonId.slice(0, 8)}`,
+        subFolder: 'audio',
+        fileName: `voice-${noteKey}.${safeExt}`,
+        mimeType: contentType,
+        bytes: new Uint8Array(buf),
+      });
+      return uploaded.directUrl;
+    } catch (err) {
+      console.warn('[Alula] Google Drive 語音上載失敗，自動回退至 Supabase／內嵌模式：', err);
+    }
+  }
+
   if (!isSupabaseConfigured()) {
     return await blobToDataUrl(blob);
   }
   const sb = requireSupabase();
-  const safeExt = ext.replace(/[^a-z0-9]/gi, '').toLowerCase() || 'webm';
   const path = `${lessonId}/voice-${noteKey}.${safeExt}`;
-  const contentType =
-    blob.type || (safeExt === 'm4a' || safeExt === 'mp4' ? 'audio/mp4' : 'audio/webm');
   const { error } = await sb.storage.from('lesson-pages').upload(path, blob, {
     contentType,
     upsert: true,

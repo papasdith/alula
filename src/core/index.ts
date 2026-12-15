@@ -12,3 +12,4 @@ export * from './rosterStore';
 export * from './scoringFormula';
 export * from './uiFontScale';
 export * from './lessonBackup';
+export * from './storageRouting';

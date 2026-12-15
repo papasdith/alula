@@ -358,6 +358,20 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
     pageDataMap.set(pd.pageId, pd);
   }
 
+  // 檢查整份匯出卷面是否有任何一頁包含氣泡／語音備註：
+  // 只要有任一頁有備註，全份所有頁統一保留右側欄（列印比例完全一致）；
+  // 若全份皆無備註，則全份皆不展開右側欄（簡潔純淨原卷＋紙面得分小徽章）。
+  const docHasAnyPinComments =
+    options.includeStickers &&
+    orderedPages.some((page) => {
+      const pd = pageDataMap.get(page.id);
+      return Boolean(
+        pd?.stickers.some(
+          (s) => s.category === 'pin' && (s.label.trim() !== '' || Boolean(s.audioUrl)),
+        ),
+      );
+    });
+
   for (let i = 0; i < orderedPages.length; i++) {
     const page = orderedPages[i];
     const pd = pageDataMap.get(page.id);
@@ -379,7 +393,8 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
             (s) => s.category === 'pin' && (s.label.trim() !== '' || Boolean(s.audioUrl)),
           )
         : [];
-    const showSidePanel = options.includeSidePanel || pagePins.length > 0;
+    // 全份統一：只要整份卷有任一頁含備註，全份皆顯示一致寬度右側欄；全部無備註則全份無右欄
+    const showSidePanel = docHasAnyPinComments;
     const headerH = options.includeHeaderSummary ? Math.round(paperW * 0.055) : 0;
     const sideW = showSidePanel ? Math.round(paperW * 0.28) : 0;
     const totalW = paperW + sideW;
@@ -503,13 +518,39 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
         );
 
         let cursorY = headerH + sidePad + titleSize * 2;
+        const cardW = sideW - sidePad * 2;
+        const bodySize = Math.max(18, Math.round(paperW * 0.0135));
+        const lineH = Math.round(bodySize * 1.48);
+
+        // 將「題目分數卡」與「紅色氣泡評語卡」依紙面實際 Y 高度混合由上而下排序，
+        // 確保貼喺 Q1 旁邊嘅評語就排喺 Q1 旁邊，唔會被推落最底！
+        type SideItem =
+          | { kind: 'zone'; targetY: number; zone: AnswerZone }
+          | { kind: 'pin'; targetY: number; pin: StickerItem; pinNo: number };
+
+        const sideItems: SideItem[] = [];
         if (options.includeSidePanel) {
           for (const z of pageZones) {
+            sideItems.push({ kind: 'zone', targetY: headerH + z.y * paperH, zone: z });
+          }
+        }
+        pagePins.forEach((pin, idx) => {
+          sideItems.push({
+            kind: 'pin',
+            targetY: headerH + pin.y * paperH - 18,
+            pin,
+            pinNo: idx + 1,
+          });
+        });
+        sideItems.sort((a, b) => a.targetY - b.targetY);
+
+        for (const item of sideItems) {
+          if (item.kind === 'zone') {
+            const z = item.zone;
             const earned = zoneScoreMap.get(z.id) ?? null;
             const tone = earned !== null ? getScoreToneColor(earned, z.maxScore) : '#94A3B8';
-            const cardY = Math.max(cursorY, headerH + z.y * paperH);
             const cardH = Math.max(76, Math.round(titleSize * 3.4));
-            const cardW = sideW - sidePad * 2;
+            const cardY = Math.max(cursorY, item.targetY);
 
             // 虛線連接題框右緣與右側分數卡
             ctx.save();
@@ -534,23 +575,14 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
             ctx.fillRect(paperW + sidePad, cardY + 4, 6, cardH - 8);
 
             ctx.fillStyle = '#1C1917';
-            ctx.font = `800 ${Math.round(titleSize * 1.05)}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
+            ctx.font = `700 ${Math.round(titleSize * 1.05)}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
             const scoreText =
               earned !== null ? `${z.label}   ${earned} / ${z.maxScore} 分` : `${z.label}   未評分`;
             ctx.fillText(scoreText, paperW + sidePad + 18, cardY + 18);
 
-            cursorY = cardY + cardH + 18;
-          }
-        }
-
-        // 氣泡註解（Pin Comment ① ② ③）完整文字自動換行排入右側備註欄
-        if (pagePins.length > 0) {
-          const cardW = sideW - sidePad * 2;
-          const bodySize = Math.max(18, Math.round(paperW * 0.0135));
-          const lineH = Math.round(bodySize * 1.48);
-
-          for (let pIdx = 0; pIdx < pagePins.length; pIdx++) {
-            const pin = pagePins[pIdx];
+            cursorY = cardY + cardH + 14;
+          } else {
+            const { pin, pinNo } = item;
             const audioNotice = pin.audioUrl
               ? `🎙️ 老師語音評語${
                   pin.audioDurationSec
@@ -561,7 +593,7 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
                 }— 請開啟唯讀連結收聽`
               : '';
             const pinDisplayText = [pin.label.trim(), audioNotice].filter(Boolean).join('\n');
-            ctx.font = `600 ${bodySize}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
+            ctx.font = `500 ${bodySize}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
             const wrapped: string[] = [];
             const maxTextW = cardW - 34;
             for (const para of pinDisplayText.split('\n')) {
@@ -579,7 +611,21 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
             }
             const lines = wrapped.length > 0 ? wrapped : [pinDisplayText];
             const cardH = Math.max(66, 36 + lines.length * lineH + 14);
-            const cardY = cursorY;
+            const pinPxX = Math.round(pin.x * paperW);
+            const pinPxY = headerH + Math.round(pin.y * paperH);
+            const maxAllowedY = Math.max(cursorY, totalH - cardH - 16);
+            const cardY = Math.min(maxAllowedY, Math.max(cursorY, item.targetY));
+
+            // 畫出從紙面紅色波波（pin）連向右側評語卡的細虛線，一眼對應位置
+            ctx.save();
+            ctx.strokeStyle = 'rgba(217, 56, 30, 0.52)';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 5]);
+            ctx.beginPath();
+            ctx.moveTo(Math.min(paperW - 6, pinPxX + 18), pinPxY);
+            ctx.lineTo(paperW + sidePad, cardY + 20);
+            ctx.stroke();
+            ctx.restore();
 
             drawRoundedRect(ctx, paperW + sidePad, cardY, cardW, cardH, 10);
             ctx.fillStyle = '#FFFFFF';
@@ -591,11 +637,11 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
             ctx.fillStyle = '#D9381E';
             ctx.fillRect(paperW + sidePad, cardY + 4, 5, cardH - 8);
 
-            ctx.font = `800 ${Math.round(bodySize * 0.95)}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
+            ctx.font = `700 ${Math.round(bodySize * 0.95)}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
             ctx.fillStyle = '#D9381E';
-            ctx.fillText(`評語 #${pIdx + 1}`, paperW + sidePad + 16, cardY + 12);
+            ctx.fillText(`評語 #${pinNo}`, paperW + sidePad + 16, cardY + 12);
 
-            ctx.font = `600 ${bodySize}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
+            ctx.font = `500 ${bodySize}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
             ctx.fillStyle = '#1C1917';
             lines.forEach((ln, li) => {
               ctx.fillText(ln, paperW + sidePad + 16, cardY + 12 + lineH + li * lineH);
@@ -637,10 +683,9 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
   }
 }
 
-/**
- * 老師／學生通用高清 PDF 匯出引擎（支援多選項：範圍、圖層、貼紙、每題分色得分框、頁首摘要、右側評分邊欄與匿名範文）
- */
-export async function exportGradedPdf(params: ExportGradedPdfParams): Promise<void> {
+export async function buildStudentGradedPdfBytes(
+  params: ExportGradedPdfParams & { imageCache?: Map<string, HTMLImageElement> },
+): Promise<Uint8Array> {
   const {
     lessonTitle,
     studentDisplayName,
@@ -655,6 +700,7 @@ export async function exportGradedPdf(params: ExportGradedPdfParams): Promise<vo
     activePageId,
     options,
     onProgress,
+    imageCache = new Map<string, HTMLImageElement>(),
   } = params;
 
   const orderedPages = resolveOrderedPages(documents, pages, options.scope, activeDocId, activePageId);
@@ -665,7 +711,6 @@ export async function exportGradedPdf(params: ExportGradedPdfParams): Promise<vo
   const { PDFDocument } = await import('pdf-lib');
   const pdfDoc = await PDFDocument.create();
   const labelName = options.anonymousMode ? '匿名範文' : studentDisplayName;
-  const imageCache = new Map<string, HTMLImageElement>();
 
   await appendStudentPagesToPdfDoc({
     pdfDoc,
@@ -682,9 +727,17 @@ export async function exportGradedPdf(params: ExportGradedPdfParams): Promise<vo
     onPageProgress: onProgress,
   });
 
-  const pdfBytes = await pdfDoc.save();
+  return await pdfDoc.save();
+}
+
+/**
+ * 老師／學生通用高清 PDF 匯出引擎（支援多選項：範圍、圖層、貼紙、每題分色得分框、頁首摘要、右側評分邊欄與匿名範文）
+ */
+export async function exportGradedPdf(params: ExportGradedPdfParams): Promise<void> {
+  const pdfBytes = await buildStudentGradedPdfBytes(params);
+  const labelName = params.options.anonymousMode ? '匿名範文' : params.studentDisplayName;
   const blob = new Blob([pdfBytes as unknown as BlobPart], { type: 'application/pdf' });
-  const safeLesson = sanitizeFileName(lessonTitle, '工作紙');
+  const safeLesson = sanitizeFileName(params.lessonTitle, '工作紙');
   const safeStudent = sanitizeFileName(labelName, '學生');
   triggerBlobDownload(blob, `${safeLesson}_${safeStudent}.pdf`);
 }

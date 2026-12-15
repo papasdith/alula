@@ -25,6 +25,7 @@ export interface HomePortalViewProps {
   onCreateBatch: () => void;
   onOpenRecent: (summary: LessonSummary) => void;
   onPrefetchLesson: (lessonId: string) => void;
+  onSecretLogoTap?: () => void;
   onSignOut: () => void;
 }
 
@@ -64,6 +65,7 @@ export function HomePortalView({
   onCreateBatch,
   onOpenRecent,
   onPrefetchLesson,
+  onSecretLogoTap,
   onSignOut,
 }: HomePortalViewProps) {
   return (
@@ -76,7 +78,8 @@ export function HomePortalView({
               src="/alula-mark.png"
               alt=""
               aria-hidden="true"
-              className="h-11 w-auto object-contain"
+              onClick={onSecretLogoTap}
+              className="h-11 w-auto cursor-pointer object-contain"
             />
             <img
               src="/alula-wordmark.png"

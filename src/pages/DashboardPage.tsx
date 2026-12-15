@@ -30,6 +30,7 @@ import {
 import {
   addRosterFolder,
   assignLessonRoster,
+  buildClassInspectPath,
   formatRosterLabel,
   loadRosterRegistry,
   parseLessonBackup,
@@ -59,13 +60,19 @@ import {
   restoreLessonFromBackup,
   type LessonWorkspaceBundle,
 } from '@/core/storage';
+import { AdminStorageModal } from '@/components/AdminStorageModal';
 import { BatchImportModal } from '@/components/BatchImportModal';
 import { CourseworkGradebookView } from '@/components/CourseworkGradebookView';
 import { HomePortalView } from '@/components/HomePortalView';
 import { LessonCard } from '@/components/LessonCard';
+import { LessonExportArchiveModal } from '@/components/LessonExportArchiveModal';
 import { LessonFormModal, type LessonFormSubmitValues } from '@/components/LessonFormModal';
 import { StudentJoinQrModal } from '@/components/StudentJoinQrModal';
 import { UiFontScalePicker } from '@/components/UiFontScalePicker';
+import {
+  exportLessonOfflineArchiveZip,
+  type OfflineArchiveOptions,
+} from '@/canvas/exportOfflineArchive';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
 type DashboardTab = 'portal' | 'assignments' | 'batch' | 'gradebook';
@@ -167,6 +174,64 @@ export function DashboardPage() {
   const [isBatchImportOpen, setIsBatchImportOpen] = useState(false);
   const [editingSummary, setEditingSummary] = useState<LessonSummary | null>(null);
   const [qrSummary, setQrSummary] = useState<LessonSummary | null>(null);
+  const [archiveSummary, setArchiveSummary] = useState<LessonSummary | null>(null);
+  const [archiveBusyMsg, setArchiveBusyMsg] = useState<string | null>(null);
+  const [isAdminStorageOpen, setIsAdminStorageOpen] = useState(false);
+  const secretLogoTapRef = useRef<{ count: number; lastMs: number }>({ count: 0, lastMs: 0 });
+
+  const handleSecretLogoTap = () => {
+    const now = Date.now();
+    const prev = secretLogoTapRef.current;
+    const nextCount = now - prev.lastMs <= 2000 ? prev.count + 1 : 1;
+    secretLogoTapRef.current = { count: nextCount, lastMs: now };
+    if (nextCount >= 5) {
+      secretLogoTapRef.current = { count: 0, lastMs: 0 };
+      setIsAdminStorageOpen(true);
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key === '9') {
+        e.preventDefault();
+        setIsAdminStorageOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleDownloadOfflineArchiveZip = async (
+    lessonId: string,
+    options: OfflineArchiveOptions,
+  ) => {
+    if (archiveBusyMsg) return;
+    setArchiveBusyMsg('正在載入功課資料…');
+    try {
+      const bundle = await lessonRepo.getLessonWorkspace(lessonId);
+      if (!bundle) {
+        showToast('找不到此功課資料。', 'error');
+        return;
+      }
+      await exportLessonOfflineArchiveZip({
+        lesson: bundle.lesson,
+        documents: bundle.documents,
+        pages: bundle.pages,
+        zones: bundle.zones,
+        students: bundle.students,
+        studentPageData: bundle.studentPageData,
+        scoreRecords: bundle.scoreRecords,
+        options,
+        onProgress: (p) => setArchiveBusyMsg(p.currentLabel),
+      });
+      showToast('離線封存包（ZIP）已下載完成！解壓即可離線查卷與播語音', 'success');
+      setArchiveSummary(null);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '打包離線封存包失敗', 'error');
+    } finally {
+      setArchiveBusyMsg(null);
+    }
+  };
   const [teacherEmail, setTeacherEmail] = useState<string | null>(null);
 
   const [gradebookBundles, setGradebookBundles] = useState<LessonWorkspaceBundle[]>([]);
@@ -735,6 +800,65 @@ export function DashboardPage() {
           onClose={() => setQrSummary(null)}
         />
       )}
+
+      {archiveSummary && (
+        <LessonExportArchiveModal
+          lessonTitle={archiveSummary.lesson.title}
+          workCode={archiveSummary.lesson.workCode}
+          busyMessage={archiveBusyMsg}
+          onClose={() => setArchiveSummary(null)}
+          onDownloadZip={(opts) =>
+            void handleDownloadOfflineArchiveZip(archiveSummary.lesson.id, opts)
+          }
+          onExportExcel={() => void handleExportSingleLessonExcel(archiveSummary.lesson.id)}
+          onCopyClassInspectLink={() => {
+            const url = `${window.location.origin}${buildClassInspectPath(
+              archiveSummary.lesson.workCode,
+              archiveSummary.lesson.id,
+            )}`;
+            void navigator.clipboard.writeText(url);
+            showToast('已複製全班免登入唯讀查簿連結！', 'success');
+          }}
+          onExportInspectionPdf={() => {
+            void (async () => {
+              const bundle = await lessonRepo.getLessonWorkspace(archiveSummary.lesson.id);
+              if (bundle) {
+                await exportInspectionListPdf(
+                  [bundle],
+                  window.location.origin,
+                  `${bundle.lesson.title} 查簿清單`,
+                );
+                showToast('已下載查簿連結清單（PDF）', 'success');
+              }
+            })();
+          }}
+          onExportInspectionDocx={() => {
+            void (async () => {
+              const bundle = await lessonRepo.getLessonWorkspace(archiveSummary.lesson.id);
+              if (bundle) {
+                await exportInspectionListDocx(
+                  [bundle],
+                  window.location.origin,
+                  `${bundle.lesson.title} 查簿清單`,
+                );
+                showToast('已下載查簿連結清單（Word）', 'success');
+              }
+            })();
+          }}
+          onDownloadJsonOnly={() => {
+            const id = archiveSummary.lesson.id;
+            setArchiveSummary(null);
+            void handleExportSingleLessonBackup(id);
+          }}
+        />
+      )}
+
+      {isAdminStorageOpen && (
+        <AdminStorageModal
+          summaries={summaries}
+          onClose={() => setIsAdminStorageOpen(false)}
+        />
+      )}
     </>
   );
 
@@ -762,6 +886,7 @@ export function DashboardPage() {
           onCreateBatch={() => setIsBatchImportOpen(true)}
           onOpenRecent={(summary) => void openLesson(summary.lesson.id, 'grading', 'matrix')}
           onPrefetchLesson={prefetchLesson}
+          onSecretLogoTap={handleSecretLogoTap}
           onSignOut={() => void handleSignOut()}
         />
         {sharedModals}
@@ -785,6 +910,10 @@ export function DashboardPage() {
                 src="/alula-mark.png"
                 alt=""
                 aria-hidden="true"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleSecretLogoTap();
+                }}
                 className="h-10 w-auto shrink-0 object-contain"
               />
               <div className="min-w-0">
@@ -1254,7 +1383,7 @@ export function DashboardPage() {
         <header className="alula-glass sticky top-0 z-15 border-b border-[#EAE4DA] px-5 py-3.5">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
             <div>
-              <h1 className="font-editorial flex flex-wrap items-center gap-2 text-xl font-black tracking-tight text-[#1C1917]">
+              <h1 className="font-editorial flex flex-wrap items-center gap-2 text-xl font-medium tracking-tight text-[#1C1917]">
                 <span>
                   {activeTab === 'assignments'
                     ? '互動課堂功課（Live）'
@@ -1263,7 +1392,7 @@ export function DashboardPage() {
                       : '跨功課全學期成績總表'}
                 </span>
                 {activeRosterObj && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#CE8461]/15 px-2.5 py-0.5 text-xs font-extrabold text-[#9A5B3E]">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#CE8461]/15 px-2.5 py-0.5 text-xs font-medium text-[#9A5B3E]">
                     {formatRosterLabel(activeRosterObj)}
                     {activeRosterObj.archived && '（已封存）'}
                   </span>
@@ -1328,7 +1457,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => setIsBatchImportOpen(true)}
-                  className="hidden items-center gap-1.5 rounded-[8px] border border-[#CFD4D8] bg-[#EEF0F2] px-3.5 py-2 text-xs font-bold tracking-wider text-[#3E4347] shadow-2xs transition hover:border-[#BCC3C8] hover:bg-[#E3E7EA] lg:inline-flex"
+                  className="hidden items-center gap-1.5 rounded-[8px] border border-[#CFD4D8] bg-[#EEF0F2] px-3.5 py-2 text-xs font-medium tracking-wider text-[#3E4347] shadow-2xs transition hover:border-[#BCC3C8] hover:bg-[#E3E7EA] lg:inline-flex"
                 >
                   <FileStack className="h-4 w-4" />
                   批次匯入已做答卷
@@ -1337,7 +1466,7 @@ export function DashboardPage() {
                 <button
                   type="button"
                   onClick={() => setIsCreateOpen(true)}
-                  className="hidden items-center gap-1.5 rounded-[8px] border border-[#C2D4E3] bg-[#EBF2F7] px-3.5 py-2 text-xs font-bold tracking-wider text-[#355570] shadow-2xs transition hover:border-[#A9C2D6] hover:bg-[#DFEAF2] lg:inline-flex"
+                  className="hidden items-center gap-1.5 rounded-[8px] border border-[#C2D4E3] bg-[#EBF2F7] px-3.5 py-2 text-xs font-medium tracking-wider text-[#355570] shadow-2xs transition hover:border-[#A9C2D6] hover:bg-[#DFEAF2] lg:inline-flex"
                 >
                   <Plus className="h-4 w-4" />
                   建立新功課
@@ -1553,7 +1682,7 @@ export function DashboardPage() {
                           <button
                             type="button"
                             onClick={() => void openLesson(summary.lesson.id, 'grading', 'matrix')}
-                            className="flex items-center gap-2 text-left text-sm font-extrabold text-[#1C1917] hover:text-[#CE8461]"
+                            className="flex items-center gap-2 text-left text-sm font-medium text-[#1C1917] hover:text-[#537B9C]"
                           >
                             <BookOpen className="h-4 w-4 shrink-0 text-[#CE8461]" />
                             <span className="truncate">{summary.lesson.title}</span>
@@ -1575,7 +1704,7 @@ export function DashboardPage() {
                                     assignLessonRoster(prev, summary.lesson.id, nextRid),
                                   );
                                 }}
-                                className="rounded-md border border-[#E7DFD1] bg-[#FAF6EE] px-1.5 py-0.5 text-[10px] font-bold text-[#6E6259] outline-none hover:border-[#CE8461]"
+                                className="rounded-md border border-[#E7DFD1] bg-[#FAF6EE] px-1.5 py-0.5 text-[10px] font-normal text-[#6E6259] outline-none hover:border-[#CE8461]"
                               >
                                 <option value="">未分類班別</option>
                                 {rosterRegistry.rosters.map((r) => (
@@ -1594,15 +1723,15 @@ export function DashboardPage() {
                           type="button"
                           onClick={() => void handleCopyLink(summary.lesson.workCode)}
                           title="點擊複製學生入座連結"
-                          className="rounded-lg bg-[#FAF6EE] px-2 py-1 font-mono text-xs font-extrabold text-[#1C1917] ring-1 ring-[#E7DFD1] transition hover:bg-[#EFE7DA]"
+                          className="rounded-lg bg-[#FAF6EE] px-2 py-1 font-mono text-xs font-medium text-[#1C1917] ring-1 ring-[#E7DFD1] transition hover:bg-[#EFE7DA]"
                         >
                           {summary.lesson.workCode}
                         </button>
                       </td>
-                      <td className="px-3 py-3 text-center text-xs font-bold text-[#57534E] tabular-nums">
+                      <td className="px-3 py-3 text-center text-xs font-normal text-[#57534E] tabular-nums">
                         {summary.pageCount} 頁 · {summary.studentCount} 位
                       </td>
-                      <td className="hidden px-3 py-3 text-xs font-medium text-[#8C7A6B] tabular-nums md:table-cell">
+                      <td className="hidden px-3 py-3 text-xs font-normal text-[#8C7A6B] tabular-nums md:table-cell">
                         {formatShortDate(summary.lastUpdatedAt)}
                       </td>
                       <td className="px-4 py-3">
@@ -1614,7 +1743,7 @@ export function DashboardPage() {
                               void openLesson(summary.lesson.id, 'grading', 'matrix')
                             }
                             title="開啟全班總覽矩陣"
-                            className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition active:scale-[0.99] disabled:opacity-60 ${
+                            className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-medium shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition active:scale-[0.99] disabled:opacity-60 ${
                               activeTab === 'batch'
                                 ? 'border-[#CFD4D8] bg-[#EEF0F2] text-[#3E4347] hover:border-[#BCC3C8] hover:bg-[#E3E7EA]'
                                 : 'border-[#C2D4E3] bg-[#EBF2F7] text-[#355570] hover:border-[#A9C2D6] hover:bg-[#DFEAF2]'
@@ -1634,7 +1763,7 @@ export function DashboardPage() {
                             disabled={Boolean(openingKey)}
                             onClick={() => void openLesson(summary.lesson.id, 'prep')}
                             title="備課與框選答題區（EDIT）"
-                            className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1.5 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99] disabled:opacity-60"
+                            className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1.5 text-xs font-medium text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99] disabled:opacity-60"
                           >
                             {isOpeningPrep ? (
                               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1655,14 +1784,6 @@ export function DashboardPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => void handleExportSingleLessonExcel(summary.lesson.id)}
-                            title="匯出此功課多工作表 Excel 成績表（含唯讀查簿連結）"
-                            className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#4A6B57] transition hover:bg-[#EDF3EF]"
-                          >
-                            <FileSpreadsheet className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
                             disabled={Boolean(openingKey)}
                             onClick={() =>
                               void openLesson(summary.lesson.id, 'prep', undefined, true)
@@ -1678,8 +1799,8 @@ export function DashboardPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => void handleExportSingleLessonBackup(summary.lesson.id)}
-                            title="下載此功課完整 JSON 備份檔（含試卷、題框、學生筆跡與批改，隨時可一鍵還原）"
+                            onClick={() => setArchiveSummary(summary)}
+                            title="匯出與離線封存（自選勾選 PDF、每生互動 HTML 查卷頁＋語音、JSON 備份）"
                             className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#537B9C] transition hover:bg-[#EEF3F7]"
                           >
                             <Download className="h-3.5 w-3.5" />

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  buildBackupFileName,
   buildClassInspectPath,
   buildStudentPreviewPath,
   buildStudentWorkPath,
@@ -11,6 +12,7 @@ import {
   formatCleanStudentLabel,
   loadLessonScoringConfig,
   saveLessonScoringConfig,
+  serializeLessonBackup,
   type AnswerZone,
   type CustomCommentSticker,
   type LessonScoringConfig,
@@ -41,11 +43,13 @@ import {
 } from '@/core/storage';
 import { WorksheetBoard } from '@/canvas/WorksheetBoard';
 import { exportClassGradedPdf, exportGradedPdf } from '@/canvas/exportStudentPdf';
+import { exportLessonOfflineArchiveZip, type OfflineArchiveOptions } from '@/canvas/exportOfflineArchive';
 import { prewarmPdfPageImage } from '@/canvas/pdfPageCache';
 import { ClassExportPdfModal } from '@/components/ClassExportPdfModal';
 import { ClassroomControlPopover } from '@/components/ClassroomControlPopover';
 import { ClassViewWorkMatrix } from '@/components/ClassViewWorkMatrix';
 import { FloatingToolDock } from '@/components/FloatingToolDock';
+import { LessonExportArchiveModal } from '@/components/LessonExportArchiveModal';
 import { MarkingSchemeCard } from '@/components/MarkingSchemeCard';
 import { MarkingSchemeFullscreenModal } from '@/components/MarkingSchemeFullscreenModal';
 import { PageGridModal } from '@/components/PageGridModal';
@@ -125,6 +129,8 @@ export function GradingPage() {
   const [batchZoneId, setBatchZoneId] = useState<string | null>(null);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isClassExportModalOpen, setIsClassExportModalOpen] = useState(false);
+  const [isExportHubOpen, setIsExportHubOpen] = useState(false);
+  const [offlineArchiveProgress, setOfflineArchiveProgress] = useState<string | null>(null);
   const [isScoringFormulaOpen, setIsScoringFormulaOpen] = useState(false);
   const [classroomControl, setClassroomControl] = useState<ClassroomControlState>({
     frozen: false,
@@ -1933,7 +1939,34 @@ export function GradingPage() {
             store.setActiveStudentId(stuId);
             setIsExportModalOpen(true);
           }}
+          onOpenExportHub={() => setIsExportHubOpen(true)}
           onOpenClassExportPdf={() => setIsClassExportModalOpen(true)}
+          onExportOfflineArchive={() => {
+            if (offlineArchiveProgress) return;
+            setOfflineArchiveProgress('正在準備離線封存包…');
+            void exportLessonOfflineArchiveZip({
+              lesson,
+              documents,
+              pages,
+              zones,
+              students,
+              studentPageData,
+              scoreRecords,
+              onProgress: (p) => setOfflineArchiveProgress(p.currentLabel),
+            })
+              .then(() => {
+                store.showToast('離線封存包（ZIP）已下載！解壓雙擊 index.html 即可離線翻閱與播放語音', 'success');
+              })
+              .catch((err) => {
+                store.showToast(
+                  err instanceof Error ? err.message : '打包離線封存包時發生錯誤',
+                  'error',
+                );
+              })
+              .finally(() => {
+                setOfflineArchiveProgress(null);
+              });
+          }}
           onExportLessonExcel={() => void handleExportCurrentLessonExcel()}
           onExportInspectionPdf={() => void handleExportCurrentLessonInspection('pdf')}
           onExportInspectionDocx={() => void handleExportCurrentLessonInspection('docx')}
@@ -2331,6 +2364,77 @@ export function GradingPage() {
           }}
           onClose={() => setIsClassExportModalOpen(false)}
         />
+      )}
+
+      {isExportHubOpen && (
+        <LessonExportArchiveModal
+          lessonTitle={lesson.title}
+          workCode={lesson.workCode}
+          busyMessage={offlineArchiveProgress}
+          onClose={() => setIsExportHubOpen(false)}
+          onOpenClassPdfModal={() => setIsClassExportModalOpen(true)}
+          onExportExcel={() => void handleExportCurrentLessonExcel()}
+          onCopyClassInspectLink={() => void handleCopyClassInspectLink()}
+          onExportInspectionPdf={() => void handleExportCurrentLessonInspection('pdf')}
+          onExportInspectionDocx={() => void handleExportCurrentLessonInspection('docx')}
+          onDownloadJsonOnly={() => {
+            const json = serializeLessonBackup({
+              lesson,
+              documents,
+              pages,
+              zones,
+              students,
+              studentPageData,
+              scoreRecords,
+            });
+            const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = buildBackupFileName(lesson.title, lesson.workCode);
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+            store.showToast('已下載完整 JSON 備份檔', 'success');
+            setIsExportHubOpen(false);
+          }}
+          onDownloadZip={(opts: OfflineArchiveOptions) => {
+            if (offlineArchiveProgress) return;
+            setOfflineArchiveProgress('正在準備離線封存包…');
+            void exportLessonOfflineArchiveZip({
+              lesson,
+              documents,
+              pages,
+              zones,
+              students,
+              studentPageData,
+              scoreRecords,
+              options: opts,
+              onProgress: (p) => setOfflineArchiveProgress(p.currentLabel),
+            })
+              .then(() => {
+                store.showToast('離線封存包（ZIP）已下載完成！解壓即可離線查卷與播語音', 'success');
+                setIsExportHubOpen(false);
+              })
+              .catch((err) => {
+                store.showToast(
+                  err instanceof Error ? err.message : '打包離線封存包時發生錯誤',
+                  'error',
+                );
+              })
+              .finally(() => {
+                setOfflineArchiveProgress(null);
+              });
+          }}
+        />
+      )}
+
+      {offlineArchiveProgress && !isExportHubOpen && (
+        <div className="fixed right-5 bottom-5 z-50 flex items-center gap-2.5 rounded-2xl border border-[#C2D6CA] bg-white px-4 py-3 text-xs font-bold text-[#3F5F4B] shadow-xl">
+          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[#6E8F7B]" />
+          <span>{offlineArchiveProgress}</span>
+        </div>
       )}
 
       {isScoringFormulaOpen && (
