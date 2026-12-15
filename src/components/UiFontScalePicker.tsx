@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Type } from 'lucide-react';
 import {
   clampUiFontScale,
@@ -17,12 +17,14 @@ export function applyUiFontScaleToDocument(percent: number): void {
 export interface UiFontScalePickerProps {
   /** compact = 頂欄小按鈕（點擊彈出選擇器）；inline = 側欄內嵌 4 格快選條 */
   variant?: 'compact' | 'inline';
+  /** 選填：於設定彈窗底部追加額外工具項（如匯入還原 .json 備份） */
+  extraMenuNode?: ReactNode;
 }
 
 /**
  * 全站介面字體大小切換器（A- / 標準 / A+ / 特大），跨頁面與重新整理自動同步記憶。
  */
-export function UiFontScalePicker({ variant = 'compact' }: UiFontScalePickerProps) {
+export function UiFontScalePicker({ variant = 'compact', extraMenuNode }: UiFontScalePickerProps) {
   const [scale, setScale] = useState<number>(() => loadSavedUiFontScale());
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -140,6 +142,11 @@ export function UiFontScalePicker({ variant = 'compact' }: UiFontScalePickerProp
               A+ 放大
             </button>
           </div>
+          {extraMenuNode && (
+            <div className="mt-2 border-t border-dashed border-[#E6E5DF] pt-2">
+              {extraMenuNode}
+            </div>
+          )}
         </div>
       )}
     </div>

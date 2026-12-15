@@ -1,7 +1,11 @@
 /**
  * Platform 9¾ 管理員進階儲存路由設定（純邏輯，零 React）：
- * - 支援老師逐份功課決定語音／歸檔存放在 Supabase（校外補習通用）或學校 Google Drive（無限空間）
+ * - 支援老師逐份功課決定語音／歸檔存放在 Supabase 或私人 Google Drive（15GB）
+ * - 自動透過老師 Supabase 帳號 `user_metadata` 跨裝置（Mac ↔ iPad ↔ 學校電腦）私密同步，換機免重貼 `/exec`
+ * - 支援自訂 9¾ 月台開門密碼鎖
  */
+
+import { getSupabaseClient, isSupabaseConfigured } from './storage/supabaseClient';
 
 export type StorageProviderKind = 'supabase' | 'google_drive';
 
@@ -10,6 +14,8 @@ export interface AdminStorageConfig {
   schoolDriveScriptUrl: string;
   /** 逐份功課覆寫儲存目標（lessonId -> 'supabase' | 'google_drive'） */
   lessonOverrides: Record<string, StorageProviderKind>;
+  /** 選填：9¾ 月台開門密碼（設定後需輸入密碼才可檢視或修改設定） */
+  passcode?: string;
 }
 
 const STORAGE_CONFIG_KEY = 'alula_admin_storage_config_v1';
@@ -18,6 +24,7 @@ const DEFAULT_CONFIG: AdminStorageConfig = {
   defaultProvider: 'supabase',
   schoolDriveScriptUrl: '',
   lessonOverrides: {},
+  passcode: '',
 };
 
 export function loadAdminStorageConfig(): AdminStorageConfig {
@@ -33,9 +40,43 @@ export function loadAdminStorageConfig(): AdminStorageConfig {
         parsed.lessonOverrides && typeof parsed.lessonOverrides === 'object'
           ? { ...parsed.lessonOverrides }
           : {},
+      passcode: typeof parsed.passcode === 'string' ? parsed.passcode : '',
     };
   } catch {
     return { ...DEFAULT_CONFIG, lessonOverrides: {} };
+  }
+}
+
+let cloudSyncTimer: number | null = null;
+
+function scheduleAdminStorageCloudSync(cfg: AdminStorageConfig): void {
+  if (!isSupabaseConfigured()) return;
+  const sb = getSupabaseClient();
+  if (!sb) return;
+  if (cloudSyncTimer !== null && typeof window !== 'undefined') {
+    window.clearTimeout(cloudSyncTimer);
+  }
+  const run = () => {
+    cloudSyncTimer = null;
+    void sb.auth
+      .updateUser({
+        data: {
+          alula_admin_storage_v1: {
+            defaultProvider: cfg.defaultProvider,
+            schoolDriveScriptUrl: cfg.schoolDriveScriptUrl,
+            lessonOverrides: cfg.lessonOverrides,
+            passcode: cfg.passcode ?? '',
+          },
+        },
+      })
+      .catch(() => {
+        // 離線或未登入時靜默保留本機設定
+      });
+  };
+  if (typeof window !== 'undefined') {
+    cloudSyncTimer = window.setTimeout(run, 400);
+  } else {
+    run();
   }
 }
 
@@ -44,6 +85,58 @@ export function saveAdminStorageConfig(cfg: AdminStorageConfig): void {
     window.localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(cfg));
   } catch {
     // 忽略本機寫入限制
+  }
+  scheduleAdminStorageCloudSync(cfg);
+}
+
+/**
+ * 從老師已登入之 Supabase 帳號 `user_metadata` 自動拉取 9¾ 月台設定：
+ * 換裝置（Mac ↔ iPad ↔ 學校電腦）登入同一個帳號即可自動帶出 `/exec` 網址與密碼鎖，毋須重貼！
+ */
+export async function pullAdminStorageConfigFromCloud(): Promise<AdminStorageConfig> {
+  const local = loadAdminStorageConfig();
+  if (!isSupabaseConfigured()) return local;
+  const sb = getSupabaseClient();
+  if (!sb) return local;
+  try {
+    const { data } = await sb.auth.getUser();
+    const remote = data.user?.user_metadata?.alula_admin_storage_v1 as
+      | Partial<AdminStorageConfig>
+      | undefined;
+    if (!remote || typeof remote !== 'object') {
+      // 若雲端尚未存過，而本機已有設定，順手推送上雲端
+      if (local.schoolDriveScriptUrl || local.passcode || Object.keys(local.lessonOverrides).length > 0) {
+        scheduleAdminStorageCloudSync(local);
+      }
+      return local;
+    }
+
+    const merged: AdminStorageConfig = {
+      defaultProvider:
+        remote.defaultProvider === 'google_drive' || remote.defaultProvider === 'supabase'
+          ? remote.defaultProvider
+          : local.defaultProvider,
+      schoolDriveScriptUrl:
+        typeof remote.schoolDriveScriptUrl === 'string' && remote.schoolDriveScriptUrl.trim()
+          ? remote.schoolDriveScriptUrl.trim()
+          : local.schoolDriveScriptUrl,
+      lessonOverrides: {
+        ...local.lessonOverrides,
+        ...(remote.lessonOverrides && typeof remote.lessonOverrides === 'object'
+          ? remote.lessonOverrides
+          : {}),
+      },
+      passcode:
+        typeof remote.passcode === 'string' ? remote.passcode : (local.passcode ?? ''),
+    };
+    try {
+      window.localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(merged));
+    } catch {
+      // 忽略
+    }
+    return merged;
+  } catch {
+    return local;
   }
 }
 

@@ -34,6 +34,7 @@ import {
   formatRosterLabel,
   loadRosterRegistry,
   parseLessonBackup,
+  pullAdminStorageConfigFromCloud,
   pullRosterRegistryFromCloud,
   removeRosterFolder,
   renameRosterFolder,
@@ -269,6 +270,7 @@ export function DashboardPage() {
     void pullRosterRegistryFromCloud().then((merged) => {
       setRosterRegistry(merged);
     });
+    void pullAdminStorageConfigFromCloud();
   }, [cloudEnabled]);
 
   const handleSignOut = async () => {
@@ -1330,7 +1332,7 @@ export function DashboardPage() {
           </div>
         </nav>
 
-        {/* 左側底部：一鍵還原備份 ＋ 全頁字體大小 ＋ 老師帳號資訊 */}
+        {/* 左側底部：老師帳號資訊（匯入還原 .json 已收進右上角 ⚙️ 設定） */}
         <div className="hidden space-y-2 border-t border-[#F0ECE4] p-3 lg:block">
           <input
             ref={restoreInputRef}
@@ -1339,25 +1341,6 @@ export function DashboardPage() {
             onChange={(e) => void handleImportLessonBackupFile(e)}
             className="hidden"
           />
-          <button
-            type="button"
-            disabled={Boolean(restoreProgressMsg)}
-            onClick={() => restoreInputRef.current?.click()}
-            title="匯入之前下載的 Alula 功課備份檔（.json），自動還原成一份完整新功課"
-            className="flex w-full items-center justify-center gap-1.5 rounded-[7px] border border-[#DCDCD5] bg-white px-2.5 py-2 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#537B9C] hover:bg-[#F7F7F4] disabled:opacity-55"
-          >
-            {restoreProgressMsg ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-[#537B9C]" />
-                <span className="truncate">{restoreProgressMsg}</span>
-              </>
-            ) : (
-              <>
-                <Upload className="h-3.5 w-3.5 text-[#537B9C]" />
-                <span>匯入還原備份（.json）</span>
-              </>
-            )}
-          </button>
           {cloudEnabled && teacherEmail && (
             <div className="flex items-center justify-between gap-2 rounded-xl border border-[#EAE4DA] bg-[#FAF8F4] px-3 py-2 text-xs">
               <div className="flex min-w-0 items-center gap-1.5 font-bold text-[#44403C]">
@@ -1382,7 +1365,7 @@ export function DashboardPage() {
         {/* 頂部純淨白精簡工具列 */}
         <header className="alula-glass sticky top-0 z-15 border-b border-[#EAE4DA] px-5 py-3.5">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
-            <div>
+            <div className="min-w-0 flex-1">
               <h1 className="font-editorial flex flex-wrap items-center gap-2 text-xl font-medium tracking-tight text-[#1C1917]">
                 <span>
                   {activeTab === 'assignments'
@@ -1398,16 +1381,16 @@ export function DashboardPage() {
                   </span>
                 )}
               </h1>
-              <p className="text-xs text-[#8C7A6B]">
+              <p className="truncate text-xs text-[#8C7A6B]">
                 {activeTab === 'assignments'
                   ? `共 ${rosterFilteredSummaries.length} 份互動功課 · 派發 QR 讓學生即時作答並同步批改`
                   : activeTab === 'batch'
-                    ? `共 ${rosterFilteredSummaries.length} 項批次批改任務 · 一次上載多份已掃描學生 PDF，基準卷套框批改，學生掃碼唯獨查卷`
-                    : `目前顯示 ${rosterFilteredSummaries.length} 份功課 · 選擇左側學年／班別可獨立查看該班跨功課成績`}
+                    ? `共 ${rosterFilteredSummaries.length} 項批次任務 · 掃描卷套框批改，學生掃碼唯讀查卷`
+                    : `目前顯示 ${rosterFilteredSummaries.length} 份功課 · 選擇左側班別查看跨功課成績`}
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="ml-auto flex shrink-0 items-center gap-2">
               {(activeTab === 'assignments' || activeTab === 'batch') && (
                 <>
                   <div className="relative hidden sm:block">
@@ -1472,7 +1455,30 @@ export function DashboardPage() {
                   建立新功課
                 </button>
               )}
-              <UiFontScalePicker variant="compact" />
+              <UiFontScalePicker
+                variant="compact"
+                extraMenuNode={
+                  <button
+                    type="button"
+                    disabled={Boolean(restoreProgressMsg)}
+                    onClick={() => restoreInputRef.current?.click()}
+                    title="匯入之前下載的 Alula 功課備份檔（.json），自動還原成一份完整新功課"
+                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#E6E5DF] bg-[#F8F9F7] px-2.5 py-1.5 text-xs font-medium text-[#2F3330] transition hover:border-[#537B9C] hover:bg-white disabled:opacity-55"
+                  >
+                    {restoreProgressMsg ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-[#537B9C]" />
+                        <span className="truncate">{restoreProgressMsg}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Upload className="h-3.5 w-3.5 text-[#537B9C]" />
+                        <span>匯入還原備份（.json）</span>
+                      </>
+                    )}
+                  </button>
+                }
+              />
             </div>
           </div>
         </header>
