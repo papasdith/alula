@@ -31,6 +31,7 @@ import {
   addRosterFolder,
   assignLessonRoster,
   buildClassInspectPath,
+  buildTemplateFileName,
   formatRosterLabel,
   loadRosterRegistry,
   parseLessonBackup,
@@ -38,6 +39,7 @@ import {
   pullRosterRegistryFromCloud,
   removeRosterFolder,
   renameRosterFolder,
+  serializeLessonTemplateBackup,
   toggleRosterArchived,
   type LessonSummary,
   type RosterRegistry,
@@ -852,6 +854,25 @@ export function DashboardPage() {
             setArchiveSummary(null);
             void handleExportSingleLessonBackup(id);
           }}
+          onDownloadTemplate={() => {
+            const id = archiveSummary.lesson.id;
+            setArchiveSummary(null);
+            void (async () => {
+              const bundle = await lessonRepo.getLessonWorkspace(id);
+              if (!bundle) return;
+              const json = serializeLessonTemplateBackup(bundle);
+              const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = buildTemplateFileName(bundle.lesson.title);
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+              showToast('已匯出空白母版（.json）！日後可於 ⚙️ 匯入重用', 'success');
+            })();
+          }}
         />
       )}
 
@@ -886,7 +907,14 @@ export function DashboardPage() {
           }}
           onCreateLive={() => setIsCreateOpen(true)}
           onCreateBatch={() => setIsBatchImportOpen(true)}
-          onOpenRecent={(summary) => void openLesson(summary.lesson.id, 'grading', 'matrix')}
+          onOpenRecent={(summary) => {
+            if (summary.lesson.mode !== 'batch' && summary.studentCount === 0) {
+              showToast('尚未有學生加入此互動課堂，已先開啟備課頁', 'info');
+              void openLesson(summary.lesson.id, 'prep');
+            } else {
+              void openLesson(summary.lesson.id, 'grading', 'matrix');
+            }
+          }}
           onPrefetchLesson={prefetchLesson}
           onSecretLogoTap={handleSecretLogoTap}
           onSignOut={() => void handleSignOut()}
@@ -1687,7 +1715,14 @@ export function DashboardPage() {
                         <div className="flex flex-col gap-1">
                           <button
                             type="button"
-                            onClick={() => void openLesson(summary.lesson.id, 'grading', 'matrix')}
+                            onClick={() => {
+                              if (summary.lesson.mode !== 'batch' && summary.studentCount === 0) {
+                                showToast('尚未有學生加入此互動課堂，已先開啟備課頁', 'info');
+                                void openLesson(summary.lesson.id, 'prep');
+                              } else {
+                                void openLesson(summary.lesson.id, 'grading', 'matrix');
+                              }
+                            }}
                             className="flex items-center gap-2 text-left text-sm font-medium text-[#1C1917] hover:text-[#537B9C]"
                           >
                             <BookOpen className="h-4 w-4 shrink-0 text-[#CE8461]" />

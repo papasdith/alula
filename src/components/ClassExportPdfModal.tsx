@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   CheckSquare,
   Download,
@@ -137,10 +138,14 @@ export function ClassExportPdfModal({
 
   const isBusy = Boolean(progress);
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#6C7278]/45 p-4 backdrop-blur-xs"
-      onClick={() => {
+      className="fixed inset-0 z-[115] flex items-center justify-center bg-[#6C7278]/45 p-4 backdrop-blur-xs"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
         if (!isBusy) onClose();
       }}
     >
@@ -380,7 +385,10 @@ export function ClassExportPdfModal({
         <div className="flex items-center justify-end gap-2 border-t border-[#EFE8DB] bg-[#FAF6EE]/60 px-5 py-3.5">
           <button
             type="button"
-            onClick={onClose}
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
             disabled={isBusy}
             className="rounded-xl border border-[#E7DFD1] bg-white px-4 py-2 text-xs font-bold text-[#57534E] hover:bg-[#FAF6EE] disabled:opacity-50"
           >
@@ -410,6 +418,7 @@ export function ClassExportPdfModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

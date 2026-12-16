@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Columns2, Eye, EyeOff, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Columns2, Eye, EyeOff, RotateCcw, X, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   formatCleanStudentLabel,
   type AnswerZone,
@@ -48,6 +48,18 @@ export function CompareStudentsModal({
   });
   const [pageMenuOpen, setPageMenuOpen] = useState(false);
   const [zoneMenuOpen, setZoneMenuOpen] = useState(false);
+  const [zoomByStu, setZoomByStu] = useState<Record<string, number>>({});
+  const pinchStateRef = useRef<{
+    stuId: string;
+    startDist: number;
+    startZoom: number;
+  } | null>(null);
+
+  const getStuZoom = (stuId: string) => zoomByStu[stuId] ?? 1;
+  const setStuZoom = (stuId: string, next: number) => {
+    const clamped = Math.max(0.75, Math.min(3, Math.round(next * 100) / 100));
+    setZoomByStu((prev) => ({ ...prev, [stuId]: clamped }));
+  };
 
   const holdTimerRef = useRef<number | null>(null);
   const holdIntervalRef = useRef<number | null>(null);
@@ -273,12 +285,13 @@ export function CompareStudentsModal({
           const hasWork = Boolean(
             pd && (pd.studentStrokes.length > 0 || pd.studentTexts.length > 0),
           );
+          const stuZoom = getStuZoom(stu.id);
           return (
             <section
               key={stu.id}
-              className="flex flex-col overflow-hidden rounded-xl border border-[#E6E5DF] bg-white shadow-sm"
+              className="flex min-h-[420px] flex-col overflow-hidden rounded-xl border border-[#E6E5DF] bg-white shadow-sm"
             >
-              <div className="flex items-center justify-between border-b border-[#ECEBE6] bg-[#F8F9F7] px-4 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#ECEBE6] bg-[#F8F9F7] px-3 py-2">
                 <div className="flex items-center gap-2">
                   <span
                     className={`rounded-[5px] px-2 py-0.5 text-[11px] font-bold ${
@@ -290,14 +303,87 @@ export function CompareStudentsModal({
                     卷 {letter}
                   </span>
                   <span className="text-sm font-bold text-[#272A27]">{title}</span>
+                  <span className={`text-[11px] ${hasWork ? 'font-medium text-[#4A6B57]' : 'text-[#7C7E79]'}`}>
+                    {hasWork ? '已作答' : '本頁尚未動筆'}
+                  </span>
                 </div>
-                <span className={`text-[11px] ${hasWork ? 'font-medium text-[#4A6B57]' : 'text-[#7C7E79]'}`}>
-                  {hasWork ? '已作答' : '本頁尚未動筆'}
-                </span>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    title="縮小此卷"
+                    onClick={() => setStuZoom(stu.id, stuZoom - 0.25)}
+                    className="rounded-md border border-[#DCDCD5] bg-white p-1 text-[#383B38] hover:bg-[#F4F3EF]"
+                  >
+                    <ZoomOut className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    title="還原 100%"
+                    onClick={() => setStuZoom(stu.id, 1)}
+                    className="min-w-10 rounded-md border border-[#E6E5DF] bg-white px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-[#355570] hover:bg-[#EBF2F7]"
+                  >
+                    {Math.round(stuZoom * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    title="放大此卷（亦可雙指捏合放大）"
+                    onClick={() => setStuZoom(stu.id, stuZoom + 0.25)}
+                    className="rounded-md border border-[#DCDCD5] bg-white p-1 text-[#383B38] hover:bg-[#F4F3EF]"
+                  >
+                    <ZoomIn className="h-3 w-3" />
+                  </button>
+                  {stuZoom !== 1 && (
+                    <button
+                      type="button"
+                      title="重設縮放"
+                      onClick={() => setStuZoom(stu.id, 1)}
+                      className="rounded-md p-1 text-[#787872] hover:bg-[#EAE9E3]"
+                    >
+                      <RotateCcw className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="flex flex-1 items-start justify-center overflow-auto bg-[#F4F3EF]/60 p-3">
+              <div
+                onTouchStart={(e) => {
+                  if (e.touches.length === 2) {
+                    const dx = e.touches[0].clientX - e.touches[1].clientX;
+                    const dy = e.touches[0].clientY - e.touches[1].clientY;
+                    pinchStateRef.current = {
+                      stuId: stu.id,
+                      startDist: Math.hypot(dx, dy) || 1,
+                      startZoom: stuZoom,
+                    };
+                  }
+                }}
+                onTouchMove={(e) => {
+                  const p = pinchStateRef.current;
+                  if (e.touches.length === 2 && p && p.stuId === stu.id) {
+                    e.preventDefault();
+                    const dx = e.touches[0].clientX - e.touches[1].clientX;
+                    const dy = e.touches[0].clientY - e.touches[1].clientY;
+                    const dist = Math.hypot(dx, dy);
+                    setStuZoom(stu.id, p.startZoom * (dist / p.startDist));
+                  }
+                }}
+                onTouchEnd={(e) => {
+                  if (e.touches.length < 2) {
+                    pinchStateRef.current = null;
+                  }
+                }}
+                onWheel={(e) => {
+                  if (e.ctrlKey || e.metaKey) {
+                    e.preventDefault();
+                    setStuZoom(stu.id, stuZoom + (e.deltaY < 0 ? 0.15 : -0.15));
+                  }
+                }}
+                className="min-h-0 flex-1 overflow-auto bg-[#F4F3EF]/60 p-3"
+              >
                 {currentEntry ? (
-                  <div className="w-full max-w-2xl overflow-hidden rounded-lg border border-[#E6E5DF] bg-white shadow-sm">
+                  <div
+                    style={{ width: `${stuZoom * 100}%`, minWidth: '100%' }}
+                    className="mx-auto max-w-none overflow-hidden rounded-lg border border-[#E6E5DF] bg-white shadow-sm transition-[width] duration-75"
+                  >
                     <LivePageThumbnail
                       page={currentEntry.page}
                       baseImageUrlOverride={pd?.customBaseImageUrl}
@@ -314,7 +400,7 @@ export function CompareStudentsModal({
                     />
                   </div>
                 ) : (
-                  <p className="py-16 text-sm text-[#4A4D4A]">此功課尚未有頁面。</p>
+                  <p className="py-16 text-center text-sm text-[#4A4D4A]">此功課尚未有頁面。</p>
                 )}
               </div>
             </section>

@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import {
   formatCleanStudentLabel,
-  formatScoreBadge,
   type LessonDocument,
   type StudentDoc,
 } from '@/core';
@@ -96,13 +95,8 @@ export function StudentSwitcherBar({
   classroomControlNode,
   onToggleFullscreen,
 }: StudentSwitcherBarProps) {
-  if (isFullscreen) {
-    // 全螢幕狀態列改由 GradingPage 放進「工作紙欄內」渲染（見 WorksheetFullscreenOverlay），絕不遮擋左右並排評分欄
-    return null;
-  }
-
   return (
-    <header className="safe-top sticky top-0 z-25 border-b border-[#E6E5DF] bg-white/95 shadow-2xs backdrop-blur-md">
+    <header className="safe-top sticky top-0 z-30 border-b border-[#E6E5DF] bg-white shadow-2xs">
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
           {/* 左：返回 + 學生選擇 + 求助 + 直接輸入數字分數 */}
           <div className="flex flex-wrap items-center gap-2">
@@ -144,16 +138,17 @@ export function StudentSwitcherBar({
                   </button>
                 )}
 
-                {/* 直接輸入數字總分（簡潔中性底色，減少頂欄色彩雜訊） */}
-                <div className="flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-[#F8F9F7] px-2 py-1">
-                  <span className="text-[11px] font-bold text-[#4A4D4A]">分數</span>
+                {/* 直接輸入數字總分（無題目框亦可隨時輸入總分或點「分項」用評分準則給分） */}
+                <div className="flex items-center gap-1 rounded-[8px] border border-[#C2D4E3] bg-[#F4F8FB] px-2 py-1">
+                  <span className="text-[11px] font-bold text-[#355570]">總分</span>
                   <input
                     type="number"
                     min={0}
-                    max={200}
+                    max={500}
                     step={0.5}
                     value={earnedScore ?? ''}
                     placeholder="--"
+                    title="直接輸入此學生整份功課總分（無需劃題目框亦可直接給分）"
                     onChange={(e) => {
                       const raw = e.target.value.trim();
                       if (raw === '') onManualTotalScoreChange(null);
@@ -162,21 +157,24 @@ export function StudentSwitcherBar({
                         if (Number.isFinite(n) && n >= 0) onManualTotalScoreChange(n);
                       }
                     }}
-                    className="w-12 rounded-[6px] border border-[#DCDCD5] bg-white py-0.5 text-center text-xs font-bold text-[#1C1917] outline-none focus:border-[#537B9C]"
+                    className="w-12 rounded-[6px] border border-[#C2D4E3] bg-white py-0.5 text-center text-xs font-bold text-[#1C1917] outline-none focus:border-[#537B9C]"
                   />
-                  {maxScore > 0 && <span className="text-[11px] font-bold text-[#4A4D4A]">/ {maxScore}</span>}
+                  <span className="text-[11px] font-bold text-[#4A4D4A]">
+                    {maxScore > 0 ? `/ ${maxScore}` : '分'}
+                  </span>
                   {onOpenScoringFormula && (
                     <button
                       type="button"
                       onClick={onOpenScoringFormula}
-                      title="開啟分項給分器為目前學生計分（全班計分規則請於備課頁設定）"
-                      className={`ml-0.5 rounded-[5px] p-1 transition ${
+                      title="開啟分項給分器為目前學生計分（亦可修改各分項滿分與比重）"
+                      className={`ml-0.5 inline-flex items-center gap-1 rounded-[6px] px-1.5 py-0.5 text-[11px] font-bold transition ${
                         hasCustomScoringFormula
-                          ? 'bg-[#EBF2F7] text-[#355570]'
-                          : 'text-[#4A4D4A] hover:bg-white'
+                          ? 'bg-[#537B9C] text-white hover:bg-[#446785]'
+                          : 'border border-[#DCDCD5] bg-white text-[#355570] hover:border-[#537B9C] hover:bg-[#EBF2F7]'
                       }`}
                     >
                       <Calculator className="h-3 w-3" />
+                      <span>分項</span>
                     </button>
                   )}
                 </div>
@@ -259,11 +257,19 @@ export function StudentSwitcherBar({
                 <button
                   type="button"
                   onClick={onToggleFullscreen}
-                  title="進入全螢幕批改模式"
-                  className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1.5 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
+                  title={isFullscreen ? '退出全螢幕模式' : '進入全螢幕批改模式'}
+                  className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition active:scale-[0.99] ${
+                    isFullscreen
+                      ? 'border-[#B55647] bg-[#B55647] text-white hover:bg-[#9E493B]'
+                      : 'border-[#DCDCD5] bg-white text-[#2F3330] hover:border-[#BDBDB4] hover:bg-[#F7F7F4]'
+                  }`}
                 >
-                  <Maximize2 className="h-3.5 w-3.5 text-[#383B38]" />
-                  <span className="hidden sm:inline">全螢幕</span>
+                  {isFullscreen ? (
+                    <Minimize2 className="h-3.5 w-3.5" />
+                  ) : (
+                    <Maximize2 className="h-3.5 w-3.5 text-[#383B38]" />
+                  )}
+                  <span>{isFullscreen ? '退出全螢幕' : '全螢幕'}</span>
                 </button>
                 <span className="mx-0.5 hidden h-5 w-px bg-[#E6E5DF] sm:inline-block" aria-hidden="true" />
                 <button
@@ -351,11 +357,19 @@ export function StudentSwitcherBar({
             <button
               type="button"
               onClick={onToggleFullscreen}
-              title="進入全螢幕批改模式"
-              className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1.5 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
+              title={isFullscreen ? '退出全螢幕模式' : '進入全螢幕批改模式'}
+              className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition active:scale-[0.99] ${
+                isFullscreen
+                  ? 'border-[#B55647] bg-[#B55647] text-white hover:bg-[#9E493B]'
+                  : 'border-[#DCDCD5] bg-white text-[#2F3330] hover:border-[#BDBDB4] hover:bg-[#F7F7F4]'
+              }`}
             >
-              <Maximize2 className="h-3.5 w-3.5 text-[#383B38]" />
-              <span className="hidden sm:inline">全螢幕</span>
+              {isFullscreen ? (
+                <Minimize2 className="h-3.5 w-3.5" />
+              ) : (
+                <Maximize2 className="h-3.5 w-3.5 text-[#383B38]" />
+              )}
+              <span>{isFullscreen ? '退出全螢幕' : '全螢幕'}</span>
             </button>
           </div>
 
@@ -421,12 +435,7 @@ export interface WorksheetPaneOverlaysProps {
 export function WorksheetPaneOverlays({
   students,
   activeStudent,
-  earnedScore,
-  maxScore,
   anonymousMode,
-  documents = [],
-  activeDocId = null,
-  onSelectDoc,
   activePageIndex,
   pageCount,
   activeQuestionLabel = null,
@@ -436,11 +445,9 @@ export function WorksheetPaneOverlays({
   onSelectQuestion,
   onSelectPageIndex,
   onStepQuestion,
-  isFullscreen,
   onSelectStudent,
   onStepStudent,
   onStepPage,
-  onToggleFullscreen,
 }: WorksheetPaneOverlaysProps) {
   const [pickerSide, setPickerSide] = useState<'left' | 'right' | null>(null);
   const [showJumpMenu, setShowJumpMenu] = useState(false);
@@ -583,7 +590,6 @@ export function WorksheetPaneOverlays({
     runStep(kind, delta);
   };
 
-  const badge = formatScoreBadge(earnedScore, maxScore);
   const currentIdx = Math.max(0, students.findIndex((s) => s.id === activeStudent?.id));
   const prevStu =
     students.length > 1 ? students[(currentIdx - 1 + students.length) % students.length] : null;
@@ -592,69 +598,7 @@ export function WorksheetPaneOverlays({
 
   return (
     <>
-      {isFullscreen && (
-        <div className="safe-top-offset absolute right-3 z-30 flex items-center gap-1.5 rounded-full border border-slate-200/80 bg-white/95 px-3 py-1.5 text-xs font-bold text-[#383B38] shadow-xl backdrop-blur-xl">
-          <span>
-            {anonymousMode
-              ? '匿名學生'
-              : `${activeStudent?.studentNo ?? ''} ${activeStudent?.displayName ?? ''}`}
-          </span>
-          {badge.hasScore && (
-            <span className="rounded-full bg-[#EDF3EF] px-2 py-0.5 text-[11px] text-[#4A6B57]">
-              {badge.text}
-            </span>
-          )}
-          {documents.length > 1 && onSelectDoc && (
-            <>
-              <div className="mx-0.5 h-3.5 w-px bg-slate-200" />
-              <select
-                aria-label="切換文件"
-                value={activeDocId ?? ''}
-                onChange={(e) => onSelectDoc(e.target.value)}
-                className="max-w-36 truncate rounded-full border border-slate-200 bg-[#F2F2F7] px-2 py-0.5 text-[11px] font-bold text-[#383B38] outline-none"
-              >
-                {documents.map((doc) => (
-                  <option key={doc.id} value={doc.id}>
-                    {doc.title}
-                  </option>
-                ))}
-              </select>
-            </>
-          )}
-          {pageCount > 1 && (
-            <>
-              <div className="mx-0.5 h-3.5 w-px bg-slate-200" />
-              <button
-                type="button"
-                disabled={activePageIndex <= 0}
-                onClick={() => onStepPage(-1)}
-                className="rounded-full p-0.5 hover:bg-slate-100 disabled:opacity-30"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-              </button>
-              <span className="tabular-nums">
-                {activePageIndex + 1}/{pageCount}
-              </span>
-              <button
-                type="button"
-                disabled={activePageIndex >= pageCount - 1}
-                onClick={() => onStepPage(1)}
-                className="rounded-full p-0.5 hover:bg-slate-100 disabled:opacity-30"
-              >
-                <ChevronRight className="h-3.5 w-3.5" />
-              </button>
-            </>
-          )}
-          <button
-            type="button"
-            onClick={onToggleFullscreen}
-            className="ml-1 inline-flex items-center gap-1 rounded-full bg-[#6C7278] px-2.5 py-1 text-[11px] text-white hover:bg-[#5B6167]"
-          >
-            <Minimize2 className="h-3 w-3" />
-            退出全螢幕
-          </button>
-        </div>
-      )}
+      {/* 全螢幕模式已完整保留頂欄所有按鈕與明顯「退出全螢幕」掣，不再於畫布頂部覆蓋模糊浮條 */}
 
       {/* 右下角浮動快速導覽膠囊（與左下角 100% 縮放對調，右手拇指順手；長按「上一／下一」可連續快速換頁／換題） */}
       {questionCount > 0 && onStepQuestion ? (

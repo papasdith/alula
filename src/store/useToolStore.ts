@@ -7,6 +7,34 @@ const DOCK_POS_STORAGE_KEY = 'markingboard_dock_position';
 const PENCIL_ONLY_STORAGE_KEY = 'markingboard_apple_pencil_only';
 const DOUBLE_TAP_SWITCH_STORAGE_KEY = 'markingboard_double_tap_switch';
 const STICKER_BG_STORAGE_KEY = 'alula_sticker_bg_style';
+const PEN_WIDTH_STORAGE_KEY = 'alula_pen_width_ratio';
+const HIGHLIGHTER_WIDTH_STORAGE_KEY = 'alula_highlighter_width_ratio';
+const PEN_COLOR_STORAGE_KEY = 'alula_pen_color';
+const HIGHLIGHTER_COLOR_STORAGE_KEY = 'alula_highlighter_color';
+
+function loadSavedNumber(key: string, fallback: number, min: number, max: number): number {
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= min && n <= max) return n;
+  } catch {
+    // 忽略
+  }
+  return fallback;
+}
+
+function loadSavedHexColor(key: string, fallback: string): string {
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw && /^#[0-9a-fA-F]{6}$/.test(raw)) return raw;
+  } catch {
+    // 忽略
+  }
+  return fallback;
+}
 
 function loadSavedStickerBgStyle(): 'solid' | 'transparent' {
   if (typeof window === 'undefined') return 'solid';
@@ -104,10 +132,10 @@ export interface ToolState {
 
 export const useToolStore = create<ToolState>((set) => ({
   activeTool: 'pen',
-  color: INK_COLORS[0].hex, // 預設硃砂批改紅 #D9381E
-  highlighterColor: HIGHLIGHTER_COLORS[0].hex, // 預設螢光黃 #FDE047
-  penWidthRatio: 0.0034,
-  highlighterWidthRatio: 0.02,
+  color: loadSavedHexColor(PEN_COLOR_STORAGE_KEY, INK_COLORS[0].hex), // 預設硃砂批改紅 #D9381E，並記憶上次色調
+  highlighterColor: loadSavedHexColor(HIGHLIGHTER_COLOR_STORAGE_KEY, HIGHLIGHTER_COLORS[0].hex),
+  penWidthRatio: loadSavedNumber(PEN_WIDTH_STORAGE_KEY, 0.0034, 0.001, 0.04),
+  highlighterWidthRatio: loadSavedNumber(HIGHLIGHTER_WIDTH_STORAGE_KEY, 0.02, 0.005, 0.08),
   activeStampId: STICKER_PALETTE[0].id,
   stickerBgStyle: loadSavedStickerBgStyle(),
   applePencilOnly: loadSavedApplePencilOnly(),
@@ -126,10 +154,38 @@ export const useToolStore = create<ToolState>((set) => ({
       openPopover: null,
     })),
   forceTool: (activeTool: ToolType) => set({ activeTool, openPopover: null }),
-  setColor: (color) => set({ color }),
-  setHighlighterColor: (highlighterColor) => set({ highlighterColor }),
-  setPenWidthRatio: (penWidthRatio) => set({ penWidthRatio }),
-  setHighlighterWidthRatio: (highlighterWidthRatio) => set({ highlighterWidthRatio }),
+  setColor: (color) => {
+    try {
+      window.localStorage.setItem(PEN_COLOR_STORAGE_KEY, color);
+    } catch {
+      // 忽略
+    }
+    set({ color });
+  },
+  setHighlighterColor: (highlighterColor) => {
+    try {
+      window.localStorage.setItem(HIGHLIGHTER_COLOR_STORAGE_KEY, highlighterColor);
+    } catch {
+      // 忽略
+    }
+    set({ highlighterColor });
+  },
+  setPenWidthRatio: (penWidthRatio) => {
+    try {
+      window.localStorage.setItem(PEN_WIDTH_STORAGE_KEY, String(penWidthRatio));
+    } catch {
+      // 忽略
+    }
+    set({ penWidthRatio });
+  },
+  setHighlighterWidthRatio: (highlighterWidthRatio) => {
+    try {
+      window.localStorage.setItem(HIGHLIGHTER_WIDTH_STORAGE_KEY, String(highlighterWidthRatio));
+    } catch {
+      // 忽略
+    }
+    set({ highlighterWidthRatio });
+  },
   setStickerBgStyle: (stickerBgStyle) => {
     try {
       window.localStorage.setItem(STICKER_BG_STORAGE_KEY, stickerBgStyle);

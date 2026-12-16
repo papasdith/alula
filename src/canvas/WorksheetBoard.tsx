@@ -3,6 +3,7 @@ import { Maximize2, RotateCcw, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   getStickerDefinition,
   hitTestStroke,
+  INK_COLORS,
   normalizeRectFromDrag,
   pixelToNormalizedPoint,
   TEXTBOX_DEFAULTS,
@@ -202,6 +203,15 @@ export function WorksheetBoard({
   const activePointerTypeRef = useRef<string | null>(null);
   const selectTapOriginRef = useRef<{ x: number; y: number } | null>(null);
   const marqueeStartRef = useRef<NormalizedPoint | null>(null);
+  const [selectionDragDelta, setSelectionDragDelta] = useState<{ dx: number; dy: number } | null>(
+    null,
+  );
+  const selectionDragRef = useRef<{
+    startClientX: number;
+    startClientY: number;
+    dx: number;
+    dy: number;
+  } | null>(null);
   const activeStrokeRef = useRef<Stroke | null>(null);
   const eraserRef = useRef(new StrokeEraser(0.018));
   const zoneDragStartRef = useRef<NormalizedPoint | null>(null);
@@ -454,6 +464,231 @@ export function WorksheetBoard({
     onCommitTexts,
     onCommitStickers,
   ]);
+
+  // 選取模式：拖曳紅虛線選區框內即可集體移位（筆跡、文字框、貼紙一齊移動並支援復原）
+  const commitMoveCurrentSelection = useCallback(
+    (dx: number, dy: number) => {
+      if (Math.abs(dx) < 0.001 && Math.abs(dy) < 0.001) return;
+      const clamp01 = (v: number) => Math.max(0.005, Math.min(0.995, v));
+      const strokeSet = new Set(selectedStrokeIds);
+      const textSet = new Set(
+        multiSelectedTextIds.length > 0
+          ? multiSelectedTextIds
+          : selectedTextId
+            ? [selectedTextId]
+            : [],
+      );
+      const stickerSet = new Set(
+        multiSelectedStickerIds.length > 0
+          ? multiSelectedStickerIds
+          : selectedStickerId
+            ? [selectedStickerId]
+            : [],
+      );
+
+      if (strokeSet.size > 0) {
+        const nextStrokes = activeStrokes.map((s) =>
+          strokeSet.has(s.id)
+            ? {
+                ...s,
+                points: s.points.map((p) => ({
+                  ...p,
+                  x: clamp01(p.x + dx),
+                  y: clamp01(p.y + dy),
+                })),
+              }
+            : s,
+        );
+        onCommitStrokes(activeStrokes, nextStrokes, 'stroke:add', '移動選取筆跡');
+      }
+      if (textSet.size > 0) {
+        const nextTexts = activeTexts.map((t) =>
+          textSet.has(t.id)
+            ? {
+                ...t,
+                x: clamp01(t.x + dx),
+                y: clamp01(t.y + dy),
+                updatedAt: Date.now(),
+              }
+            : t,
+        );
+        onCommitTexts(activeTexts, nextTexts, 'text:update', '移動選取文字');
+      }
+      if (stickerSet.size > 0 && onCommitStickers) {
+        const nextStickers = stickers.map((st) =>
+          stickerSet.has(st.id)
+            ? {
+                ...st,
+                x: clamp01(st.x + dx),
+                y: clamp01(st.y + dy),
+              }
+            : st,
+        );
+        onCommitStickers(stickers, nextStickers, 'sticker:move', '移動選取貼紙');
+      }
+    },
+    [
+      selectedStrokeIds,
+      multiSelectedTextIds,
+      selectedTextId,
+      multiSelectedStickerIds,
+      selectedStickerId,
+      activeStrokes,
+      activeTexts,
+      stickers,
+      onCommitStrokes,
+      onCommitTexts,
+      onCommitStickers,
+    ],
+  );
+
+  // 選取模式：集體放大／縮小已選物件（筆跡、文字框、貼紙皆以選區中心等比縮放，並支援復原）
+  const scaleCurrentSelection = useCallback(
+    (factor: number) => {
+      const clamp01 = (v: number) => Math.max(0.005, Math.min(0.995, v));
+      const strokeSet = new Set(selectedStrokeIds);
+      const textSet = new Set(
+        multiSelectedTextIds.length > 0
+          ? multiSelectedTextIds
+          : selectedTextId
+            ? [selectedTextId]
+            : [],
+      );
+      const stickerSet = new Set(
+        multiSelectedStickerIds.length > 0
+          ? multiSelectedStickerIds
+          : selectedStickerId
+            ? [selectedStickerId]
+            : [],
+      );
+      if (strokeSet.size === 0 && textSet.size === 0 && stickerSet.size === 0) return;
+
+      // 計算選取中心點
+      let minX = 1;
+      let minY = 1;
+      let maxX = 0;
+      let maxY = 0;
+      for (const s of activeStrokes) {
+        if (!strokeSet.has(s.id)) continue;
+        for (const p of s.points) {
+          if (p.x < minX) minX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y > maxY) maxY = p.y;
+        }
+      }
+      for (const t of activeTexts) {
+        if (!textSet.has(t.id)) continue;
+        minX = Math.min(minX, t.x);
+        minY = Math.min(minY, t.y);
+        maxX = Math.max(maxX, t.x + t.w);
+        maxY = Math.max(maxY, t.y + 0.05);
+      }
+      for (const st of stickers) {
+        if (!stickerSet.has(st.id)) continue;
+        minX = Math.min(minX, st.x);
+        minY = Math.min(minY, st.y);
+        maxX = Math.max(maxX, st.x);
+        maxY = Math.max(maxY, st.y);
+      }
+      const cx = (minX + maxX) / 2;
+      const cy = (minY + maxY) / 2;
+
+      if (strokeSet.size > 0) {
+        const nextStrokes = activeStrokes.map((s) => {
+          if (!strokeSet.has(s.id)) return s;
+          return {
+            ...s,
+            widthRatio: Math.max(0.001, Math.min(0.08, s.widthRatio * (1 + (factor - 1) * 0.5))),
+            points: s.points.map((p) => ({
+              ...p,
+              x: clamp01(cx + (p.x - cx) * factor),
+              y: clamp01(cy + (p.y - cy) * factor),
+            })),
+          };
+        });
+        onCommitStrokes(activeStrokes, nextStrokes, 'stroke:add', factor > 1 ? '放大選取筆跡' : '縮小選取筆跡');
+      }
+      if (textSet.size > 0) {
+        const nextTexts = activeTexts.map((t) => {
+          if (!textSet.has(t.id)) return t;
+          const nextW = Math.max(0.08, Math.min(0.92, t.w * factor));
+          const nextFont = Math.max(
+            TEXTBOX_DEFAULTS.minFontSizeRatio,
+            Math.min(TEXTBOX_DEFAULTS.maxFontSizeRatio, t.fontSizeRatio * factor),
+          );
+          return {
+            ...t,
+            x: clamp01(cx + (t.x - cx) * factor),
+            y: clamp01(cy + (t.y - cy) * factor),
+            w: nextW,
+            fontSizeRatio: nextFont,
+            updatedAt: Date.now(),
+          };
+        });
+        onCommitTexts(activeTexts, nextTexts, 'text:update', factor > 1 ? '放大選取文字' : '縮小選取文字');
+      }
+      if (stickerSet.size > 0 && onCommitStickers) {
+        const nextStickers = stickers.map((st) => {
+          if (!stickerSet.has(st.id)) return st;
+          return {
+            ...st,
+            x: clamp01(cx + (st.x - cx) * factor),
+            y: clamp01(cy + (st.y - cy) * factor),
+          };
+        });
+        onCommitStickers(stickers, nextStickers, 'sticker:move', factor > 1 ? '放大選取位置' : '縮小選取位置');
+      }
+    },
+    [
+      selectedStrokeIds,
+      multiSelectedTextIds,
+      selectedTextId,
+      multiSelectedStickerIds,
+      selectedStickerId,
+      activeStrokes,
+      activeTexts,
+      stickers,
+      onCommitStrokes,
+      onCommitTexts,
+      onCommitStickers,
+    ],
+  );
+
+  // 選取模式：集體更改已選筆跡與文字框顏色（支援復原）
+  const recolorCurrentSelection = useCallback(
+    (hex: string) => {
+      const strokeSet = new Set(selectedStrokeIds);
+      const textSet = new Set(
+        multiSelectedTextIds.length > 0
+          ? multiSelectedTextIds
+          : selectedTextId
+            ? [selectedTextId]
+            : [],
+      );
+      if (strokeSet.size > 0) {
+        const nextStrokes = activeStrokes.map((s) =>
+          strokeSet.has(s.id) ? { ...s, color: hex } : s,
+        );
+        onCommitStrokes(activeStrokes, nextStrokes, 'stroke:add', '集體更改筆跡顏色');
+      }
+      if (textSet.size > 0) {
+        const nextTexts = activeTexts.map((t) =>
+          textSet.has(t.id) ? { ...t, color: hex, updatedAt: Date.now() } : t,
+        );
+        onCommitTexts(activeTexts, nextTexts, 'text:update', '集體更改文字顏色');
+      }
+    },
+    [
+      selectedStrokeIds,
+      multiSelectedTextIds,
+      selectedTextId,
+      activeStrokes,
+      activeTexts,
+      onCommitStrokes,
+      onCommitTexts,
+    ],
+  );
 
   // 鍵盤 Delete / Backspace 支援刪除單選或框選的全部物件（筆跡、貼紙、文字框）
   useEffect(() => {
@@ -1515,29 +1750,135 @@ export function WorksheetBoard({
               />
             )}
 
-            {/* 單選筆跡或框選多物件時的聯合選取框 ＋ 明確「🗑️ 刪除選取」按鈕 */}
+            {/* 單選筆跡或框選多物件時的聯合選取框 ＋ 縮放／集體改色／刪除工具條（拖曳框內即可移位） */}
             {selectionSummary && (
               <div
                 style={{
-                  left: `${selectionSummary.box.x * 100}%`,
-                  top: `${selectionSummary.box.y * 100}%`,
+                  left: `${(selectionSummary.box.x + (selectionDragDelta?.dx ?? 0)) * 100}%`,
+                  top: `${(selectionSummary.box.y + (selectionDragDelta?.dy ?? 0)) * 100}%`,
                   width: `${selectionSummary.box.w * 100}%`,
                   height: `${selectionSummary.box.h * 100}%`,
                 }}
-                className="pointer-events-none absolute z-28 rounded-lg border-2 border-dashed border-[#D9381E] bg-[#D9381E]/6"
+                onPointerDown={(e) => {
+                  if (activeTool !== 'select') return;
+                  e.stopPropagation();
+                  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                  selectionDragRef.current = {
+                    startClientX: e.clientX,
+                    startClientY: e.clientY,
+                    dx: 0,
+                    dy: 0,
+                  };
+                  setSelectionDragDelta({ dx: 0, dy: 0 });
+                }}
+                onPointerMove={(e) => {
+                  const drag = selectionDragRef.current;
+                  if (!drag) return;
+                  const rect = getPaperRect();
+                  if (!rect || rect.width <= 0 || rect.height <= 0) return;
+                  e.stopPropagation();
+                  const dx = (e.clientX - drag.startClientX) / rect.width;
+                  const dy = (e.clientY - drag.startClientY) / rect.height;
+                  drag.dx = dx;
+                  drag.dy = dy;
+                  setSelectionDragDelta({ dx, dy });
+                }}
+                onPointerUp={(e) => {
+                  const drag = selectionDragRef.current;
+                  if (!drag) return;
+                  e.stopPropagation();
+                  selectionDragRef.current = null;
+                  setSelectionDragDelta(null);
+                  commitMoveCurrentSelection(drag.dx, drag.dy);
+                }}
+                onPointerCancel={() => {
+                  selectionDragRef.current = null;
+                  setSelectionDragDelta(null);
+                }}
+                title="拖曳此選區框即可集體移位"
+                className="pointer-events-auto absolute z-28 cursor-move touch-none rounded-lg border-2 border-dashed border-[#D9381E] bg-[#D9381E]/8 active:cursor-grabbing"
               >
-                <button
-                  type="button"
+                <div
                   onPointerDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    deleteCurrentSelection();
-                  }}
-                  className="pointer-events-auto absolute bottom-full left-1/2 mb-1.5 inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full bg-[#D9381E] px-3 py-1 text-[11px] font-bold text-white shadow-lg hover:bg-[#B82D16]"
+                  className="pointer-events-auto absolute bottom-full left-1/2 mb-1.5 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#E6E5DF] bg-white/95 px-2.5 py-1 shadow-xl backdrop-blur-md"
                 >
-                  <Trash2 className="h-3 w-3" />
-                  {selectionSummary.count > 1 ? `刪除已選 ${selectionSummary.count} 項` : '刪除筆跡'}
-                </button>
+                  <button
+                    type="button"
+                    title="縮小已選物件"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      scaleCurrentSelection(0.88);
+                    }}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[#383B38] hover:bg-[#F3F2EE]"
+                  >
+                    <ZoomOut className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    title="放大已選物件"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      scaleCurrentSelection(1.14);
+                    }}
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[#383B38] hover:bg-[#F3F2EE]"
+                  >
+                    <ZoomIn className="h-3.5 w-3.5" />
+                  </button>
+
+                  {(selectedStrokeIds.length > 0 ||
+                    multiSelectedTextIds.length > 0 ||
+                    Boolean(selectedTextId)) && (
+                    <>
+                      <span className="h-4 w-px bg-[#E6E5DF]" />
+                      <div className="flex items-center gap-1">
+                        {INK_COLORS.slice(0, 6).map((c) => (
+                          <button
+                            key={c.hex}
+                            type="button"
+                            title={`集體改為${c.name}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              recolorCurrentSelection(c.hex);
+                            }}
+                            className="h-4 w-4 rounded-full border border-white shadow-2xs transition hover:scale-115"
+                            style={{ backgroundColor: c.hex }}
+                          />
+                        ))}
+                        <label
+                          title="集體自由選色"
+                          onClick={(e) => e.stopPropagation()}
+                          className="relative flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-white shadow-2xs transition hover:scale-115"
+                          style={{
+                            background:
+                              'conic-gradient(#EF4444, #F59E0B, #EAB308, #22C55E, #06B6D4, #3B82F6, #A855F7, #EC4899, #EF4444)',
+                          }}
+                        >
+                          <span className="h-1.5 w-1.5 rounded-full bg-white/90" />
+                          <input
+                            type="color"
+                            aria-label="集體自由選色"
+                            defaultValue="#D9381E"
+                            onChange={(e) => recolorCurrentSelection(e.target.value)}
+                            className="sr-only"
+                          />
+                        </label>
+                      </div>
+                    </>
+                  )}
+
+                  <span className="h-4 w-px bg-[#E6E5DF]" />
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteCurrentSelection();
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#B55647] px-2.5 py-0.5 text-[11px] font-bold text-white hover:bg-[#9E493B]"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    {selectionSummary.count > 1 ? `刪除 ${selectionSummary.count} 項` : '刪除'}
+                  </button>
+                </div>
               </div>
             )}
 

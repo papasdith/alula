@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Archive,
+  Copy,
   Download,
   FileJson,
   FileSpreadsheet,
@@ -26,6 +28,7 @@ export interface LessonExportArchiveModalProps {
   onExportInspectionPdf?: () => void;
   onExportInspectionDocx?: () => void;
   onDownloadJsonOnly?: () => void;
+  onDownloadTemplate?: () => void;
 }
 
 /**
@@ -45,6 +48,7 @@ export function LessonExportArchiveModal({
   onExportInspectionPdf,
   onExportInspectionDocx,
   onDownloadJsonOnly,
+  onDownloadTemplate,
 }: LessonExportArchiveModalProps) {
   const [opts, setOpts] = useState<OfflineArchiveOptions>(DEFAULT_OFFLINE_ARCHIVE_OPTIONS);
 
@@ -71,13 +75,18 @@ export function LessonExportArchiveModal({
       onCopyClassInspectLink ||
       onExportInspectionPdf ||
       onExportInspectionDocx ||
-      onDownloadJsonOnly,
+      onDownloadJsonOnly ||
+      onDownloadTemplate,
   );
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/40 p-4 backdrop-blur-xs"
-      onClick={() => {
+      className="fixed inset-0 z-[110] flex items-center justify-center bg-[#1C1917]/40 p-4 backdrop-blur-xs"
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
         if (!busyMessage) onClose();
       }}
     >
@@ -211,7 +220,22 @@ export function LessonExportArchiveModal({
                     <FileJson className="h-4 w-4 shrink-0 text-[#6C7278]" />
                     <div className="min-w-0">
                       <div className="text-xs font-medium text-[#1C1917]">只下載 .json 備份</div>
-                      <div className="text-[10px] text-[#6E6259]">極速還原檔（不含渲染 PDF）</div>
+                      <div className="text-[10px] text-[#6E6259]">含學生作答之完整還原檔</div>
+                    </div>
+                  </button>
+                )}
+
+                {onDownloadTemplate && (
+                  <button
+                    type="button"
+                    disabled={Boolean(busyMessage)}
+                    onClick={onDownloadTemplate}
+                    className="flex items-center gap-2.5 rounded-xl border border-[#C2D6CA] bg-[#F4F8F5] px-3 py-2.5 text-left transition hover:border-[#6E8F7B] hover:bg-[#EAF2EC] disabled:opacity-50"
+                  >
+                    <Copy className="h-4 w-4 shrink-0 text-[#4A6B57]" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-medium text-[#2F4A39]">匯出空白母版（.json）</div>
+                      <div className="text-[10px] text-[#5B7264]">保留工作紙、題框與準則供下班重用</div>
                     </div>
                   </button>
                 )}
@@ -307,6 +331,7 @@ export function LessonExportArchiveModal({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

@@ -75,6 +75,8 @@ export function ScoringFormulaModal({
   );
   const [rubricUseWeights, setRubricUseWeights] = useState(initialConfig.rubricUseWeights);
   const [rubricTargetMax, setRubricTargetMax] = useState(initialConfig.rubricTargetMax || 100);
+  // 批改頁預設專注給分，需改各分項滿分／比重時才展開編輯；備課頁則永遠處於設定每項總分與比重模式
+  const [editingRubricSchema, setEditingRubricSchema] = useState(contextMode === 'prep');
   const [rubricValues, setRubricValues] = useState<Record<string, number>>(() => {
     const init: Record<string, number> = {};
     for (const it of initialConfig.rubricItems) {
@@ -579,10 +581,31 @@ export function ScoringFormulaModal({
                 </div>
               )}
 
-              {/* 動態分項清單（可改名、改滿分、改比重、滑桿/輸入給分、刪除） */}
+              {/* 動態分項清單：備課模式只設「名稱／滿分／比重」；批改模式專注給分並可展開改設定 */}
+              {contextMode === 'prep' ? (
+                <div className="rounded-xl border border-[#D4E0EA] bg-[#EEF3F7]/70 px-3.5 py-2 text-[11px] font-semibold text-[#355570]">
+                  目前為「準則設定模式」：請設定各評分項目的<strong>滿分</strong>與<strong>比重</strong>（唔會影響學生分數）；進入批改頁後即可直接用滑桿為每位學生給分。
+                </div>
+              ) : (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-[#E7DFD1] bg-[#FAF6EE]/60 px-3 py-1.5 text-[11px]">
+                  <span className="font-semibold text-[#44403C]">
+                    為 <strong className="text-[#1C1917]">{studentLabel || '目前學生'}</strong> 逐項給分
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setEditingRubricSchema((v) => !v)}
+                    className="rounded-lg border border-[#DCDCD5] bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#355570] transition hover:border-[#537B9C] hover:bg-[#EBF2F7]"
+                  >
+                    {editingRubricSchema ? '完成設定滿分／比重' : '⚙️ 修改每項滿分／比重'}
+                  </button>
+                </div>
+              )}
+
               <div className="space-y-2.5">
                 {rubricItems.map((item) => {
                   const val = rubricValues[item.id] ?? 0;
+                  const showSchemaFields = contextMode === 'prep' || editingRubricSchema;
+                  const showGradingControls = contextMode === 'grading' && Boolean(onApplyRubricScore);
                   return (
                     <div
                       key={item.id}
@@ -593,43 +616,57 @@ export function ScoringFormulaModal({
                       }`}
                     >
                       <div className="flex flex-wrap items-center gap-2">
-                        <input
-                          type="text"
-                          value={item.name}
-                          onChange={(e) =>
-                            setRubricItems((prev) =>
-                              prev.map((it) =>
-                                it.id === item.id ? { ...it, name: e.target.value } : it,
-                              ),
-                            )
-                          }
-                          className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] bg-white px-2.5 py-1 text-xs font-bold text-[#1C1917] outline-none focus:border-[#6C7278]"
-                        />
-
-                        <div className="flex items-center gap-1 text-[11px] font-bold text-[#57534E]">
-                          <span>{item.isDeduction ? '最高扣' : '滿分'}</span>
+                        {showSchemaFields ? (
                           <input
-                            type="number"
-                            min={1}
-                            max={200}
-                            value={item.maxScore}
-                            onChange={(e) => {
-                              const nextMax = Math.max(1, Number(e.target.value) || 1);
+                            type="text"
+                            value={item.name}
+                            onChange={(e) =>
                               setRubricItems((prev) =>
                                 prev.map((it) =>
-                                  it.id === item.id ? { ...it, maxScore: nextMax } : it,
+                                  it.id === item.id ? { ...it, name: e.target.value } : it,
                                 ),
-                              );
-                              setRubricValues((prev) => ({
-                                ...prev,
-                                [item.id]: Math.min(nextMax, prev[item.id] ?? 0),
-                              }));
-                            }}
-                            className="w-14 rounded-lg border border-[#DDD3C3] bg-white px-1.5 py-1 text-center font-mono text-xs font-extrabold outline-none"
+                              )
+                            }
+                            className="min-w-0 flex-1 rounded-lg border border-[#DDD3C3] bg-white px-2.5 py-1 text-xs font-bold text-[#1C1917] outline-none focus:border-[#6C7278]"
                           />
-                        </div>
+                        ) : (
+                          <div className="flex min-w-0 flex-1 items-center gap-2">
+                            <span className="truncate text-xs font-bold text-[#1C1917]">
+                              {item.name}
+                            </span>
+                            <span className="shrink-0 rounded-md bg-white px-1.5 py-0.5 text-[10px] font-semibold text-[#57534E] ring-1 ring-[#E7DFD1]">
+                              {item.isDeduction ? `最高扣 ${item.maxScore}` : `滿分 ${item.maxScore}`}
+                              {rubricUseWeights && !item.isDeduction ? ` · ${item.weight}%` : ''}
+                            </span>
+                          </div>
+                        )}
 
-                        {rubricUseWeights && !item.isDeduction && (
+                        {showSchemaFields && (
+                          <div className="flex items-center gap-1 text-[11px] font-bold text-[#57534E]">
+                            <span>{item.isDeduction ? '最高扣' : '滿分'}</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={200}
+                              value={item.maxScore}
+                              onChange={(e) => {
+                                const nextMax = Math.max(1, Number(e.target.value) || 1);
+                                setRubricItems((prev) =>
+                                  prev.map((it) =>
+                                    it.id === item.id ? { ...it, maxScore: nextMax } : it,
+                                  ),
+                                );
+                                setRubricValues((prev) => ({
+                                  ...prev,
+                                  [item.id]: Math.min(nextMax, prev[item.id] ?? 0),
+                                }));
+                              }}
+                              className="w-14 rounded-lg border border-[#DDD3C3] bg-white px-1.5 py-1 text-center font-mono text-xs font-extrabold outline-none"
+                            />
+                          </div>
+                        )}
+
+                        {showSchemaFields && rubricUseWeights && !item.isDeduction && (
                           <div className="flex items-center gap-1 text-[11px] font-bold text-[#383B38]">
                             <span>比重</span>
                             <input
@@ -652,96 +689,115 @@ export function ScoringFormulaModal({
                           </div>
                         )}
 
-                        <div className="flex items-center gap-1">
-                          <span className="text-[11px] font-bold text-[#57534E]">
-                            {item.isDeduction ? '扣' : '給分'}
-                          </span>
-                          <input
-                            type="number"
-                            min={0}
-                            max={item.maxScore}
-                            step={0.5}
-                            value={val}
-                            onChange={(e) =>
-                              setRubricValues((prev) => ({
-                                ...prev,
-                                [item.id]: Math.max(
-                                  0,
-                                  Math.min(item.maxScore, Number(e.target.value) || 0),
-                                ),
-                              }))
-                            }
-                            className={`w-14 rounded-lg border bg-white px-1.5 py-1 text-center font-mono text-xs font-black outline-none ${
-                              item.isDeduction
-                                ? 'border-rose-300 text-[#B55647]'
-                                : 'border-[#6E8F7B]/40 text-[#4A6B57]'
-                            }`}
-                          />
-                        </div>
+                        {showGradingControls && (
+                          <div className="flex items-center gap-1">
+                            <span className="text-[11px] font-bold text-[#57534E]">
+                              {item.isDeduction ? '扣' : '給分'}
+                            </span>
+                            <input
+                              type="number"
+                              min={0}
+                              max={item.maxScore}
+                              step={0.5}
+                              value={val}
+                              onChange={(e) =>
+                                setRubricValues((prev) => ({
+                                  ...prev,
+                                  [item.id]: Math.max(
+                                    0,
+                                    Math.min(item.maxScore, Number(e.target.value) || 0),
+                                  ),
+                                }))
+                              }
+                              className={`w-14 rounded-lg border bg-white px-1.5 py-1 text-center font-mono text-xs font-black outline-none ${
+                                item.isDeduction
+                                  ? 'border-rose-300 text-[#B55647]'
+                                  : 'border-[#6E8F7B]/40 text-[#4A6B57]'
+                              }`}
+                            />
+                          </div>
+                        )}
 
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setRubricItems((prev) => prev.filter((it) => it.id !== item.id))
-                          }
-                          title="刪除此分項"
-                          className="rounded-lg p-1 text-[#8C7A6B] hover:bg-rose-100 hover:text-[#B55647]"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {showSchemaFields && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRubricItems((prev) => prev.filter((it) => it.id !== item.id))
+                            }
+                            title="刪除此分項"
+                            className="rounded-lg p-1 text-[#8C7A6B] hover:bg-rose-100 hover:text-[#B55647]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                       </div>
 
-                      <input
-                        type="range"
-                        min={0}
-                        max={item.maxScore}
-                        step={item.maxScore <= 10 ? 0.5 : 1}
-                        value={val}
-                        onChange={(e) =>
-                          setRubricValues((prev) => ({
-                            ...prev,
-                            [item.id]: Number(e.target.value),
-                          }))
-                        }
-                        className={`mt-2 w-full ${item.isDeduction ? 'accent-[#B55647]' : 'accent-[#1C1917]'}`}
-                      />
+                      {showGradingControls && (
+                        <input
+                          type="range"
+                          min={0}
+                          max={item.maxScore}
+                          step={item.maxScore <= 10 ? 0.5 : 1}
+                          value={val}
+                          onChange={(e) =>
+                            setRubricValues((prev) => ({
+                              ...prev,
+                              [item.id]: Number(e.target.value),
+                            }))
+                          }
+                          className={`mt-2 w-full ${item.isDeduction ? 'accent-[#B55647]' : 'accent-[#537B9C]'}`}
+                        />
+                      )}
                     </div>
                   );
                 })}
               </div>
 
-              {/* 新增分項／扣分項按鈕 */}
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleAddRubricItem(false)}
-                  className="inline-flex items-center gap-1 rounded-xl border border-dashed border-[#6C7278]/40 bg-white px-3 py-1.5 text-xs font-bold text-[#1C1917] hover:bg-[#FAF6EE]"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  新增評分分項
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAddRubricItem(true)}
-                  className="inline-flex items-center gap-1 rounded-xl border border-dashed border-rose-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  新增扣分項（如錯別字）
-                </button>
-              </div>
+              {/* 新增分項／扣分項按鈕（備課模式或展開設定時顯示） */}
+              {(contextMode === 'prep' || editingRubricSchema) && (
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => handleAddRubricItem(false)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-dashed border-[#6C7278]/40 bg-white px-3 py-1.5 text-xs font-bold text-[#1C1917] hover:bg-[#FAF6EE]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    新增評分分項
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleAddRubricItem(true)}
+                    className="inline-flex items-center gap-1 rounded-xl border border-dashed border-rose-300 bg-white px-3 py-1.5 text-xs font-bold text-rose-700 hover:bg-rose-50"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    新增扣分項（如錯別字）
+                  </button>
+                </div>
+              )}
 
-              {/* 總分預覽 */}
+              {/* 總分預覽（備課模式顯示全卷滿分合計；批改模式顯示此學生實得總分） */}
               <div className="flex items-center justify-between rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE] px-4 py-3">
                 <div>
-                  <p className="text-xs font-extrabold text-[#1C1917]">分項計算總分</p>
+                  <p className="text-xs font-extrabold text-[#1C1917]">
+                    {contextMode === 'prep' ? '已設定分項滿分總計' : '分項計算總分'}
+                  </p>
                   <p className="text-[10px] text-[#8C7A6B]">
-                    {rubricUseWeights ? '按各項比重折算並扣除扣分項' : '各項分數直接相加並扣除扣分項'}
+                    {rubricUseWeights
+                      ? `按各項比重折算至目標滿分（總比重 ${totalRubricWeight}%）`
+                      : '各項分數直接相加並扣除扣分項'}
                   </p>
                 </div>
-                <span className="font-mono text-2xl font-black text-[#1C1917] tabular-nums">
-                  {rubricEval.total}{' '}
-                  <span className="text-xs font-bold text-[#8C7A6B]">/ {rubricEval.effectiveMax}</span>
-                </span>
+                {contextMode === 'prep' ? (
+                  <span className="font-mono text-2xl font-black text-[#1C1917] tabular-nums">
+                    {rubricEval.effectiveMax}{' '}
+                    <span className="text-xs font-bold text-[#8C7A6B]">分滿分</span>
+                  </span>
+                ) : (
+                  <span className="font-mono text-2xl font-black text-[#1C1917] tabular-nums">
+                    {rubricEval.total}{' '}
+                    <span className="text-xs font-bold text-[#8C7A6B]">/ {rubricEval.effectiveMax}</span>
+                  </span>
+                )}
               </div>
             </div>
           )}

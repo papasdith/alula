@@ -35,6 +35,16 @@ export function buildBackupFileName(lessonTitle: string, workCode: string): stri
   return `Alula備份_${safeTitle}_${workCode}_${stamp}.json`;
 }
 
+export function buildTemplateFileName(lessonTitle: string): string {
+  const safeTitle = lessonTitle
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, '_')
+    .slice(0, 40) || '未命名母版';
+  const now = new Date();
+  const stamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  return `Alula空白母版_${safeTitle}_${stamp}.json`;
+}
+
 export function serializeLessonBackup(bundle: LessonBackupBundle): string {
   const payload: AlulaLessonBackupV1 = {
     app: 'alula',
@@ -43,6 +53,24 @@ export function serializeLessonBackup(bundle: LessonBackupBundle): string {
     bundle,
   };
   return JSON.stringify(payload, null, 2);
+}
+
+/**
+ * 匯出純空白母版（保留全部工作紙底圖、老師母版筆跡／文字、題目框與評分準則，完全清空學生作答與分數），
+ * 日後於首頁 ⚙️「匯入還原備份（.json）」匯入即可重複派發給新班別或下學年使用。
+ */
+export function serializeLessonTemplateBackup(
+  bundle: Pick<LessonBackupBundle, 'lesson' | 'documents' | 'pages' | 'zones'>,
+): string {
+  return serializeLessonBackup({
+    lesson: bundle.lesson,
+    documents: bundle.documents,
+    pages: bundle.pages,
+    zones: bundle.zones,
+    students: [],
+    studentPageData: [],
+    scoreRecords: [],
+  });
 }
 
 export function parseLessonBackup(rawText: string): AlulaLessonBackupV1 {

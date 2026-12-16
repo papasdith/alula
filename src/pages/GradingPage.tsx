@@ -4,6 +4,7 @@ import {
   buildClassInspectPath,
   buildStudentPreviewPath,
   buildStudentWorkPath,
+  buildTemplateFileName,
   calculateStudentLessonScore,
   clamp01,
   createCommand,
@@ -13,6 +14,7 @@ import {
   loadLessonScoringConfig,
   saveLessonScoringConfig,
   serializeLessonBackup,
+  serializeLessonTemplateBackup,
   type AnswerZone,
   type CustomCommentSticker,
   type LessonScoringConfig,
@@ -52,6 +54,7 @@ import { FloatingToolDock } from '@/components/FloatingToolDock';
 import { LessonExportArchiveModal } from '@/components/LessonExportArchiveModal';
 import { QuickJumpQuestionModal } from '@/components/QuickJumpQuestionModal';
 import { QuickJumpStudentModal } from '@/components/QuickJumpStudentModal';
+import { StudentJoinQrModal } from '@/components/StudentJoinQrModal';
 import { MarkingSchemeCard } from '@/components/MarkingSchemeCard';
 import { MarkingSchemeFullscreenModal } from '@/components/MarkingSchemeFullscreenModal';
 import { PageGridModal } from '@/components/PageGridModal';
@@ -97,6 +100,7 @@ export function GradingPage() {
   const [anonymousMode, setAnonymousMode] = useState(false);
   const [isQuickJumpOpen, setIsQuickJumpOpen] = useState(false);
   const [isQuickJumpStudentOpen, setIsQuickJumpStudentOpen] = useState(false);
+  const [isEmptyQrOpen, setIsEmptyQrOpen] = useState(false);
   const gradingViewMode = useWorkspaceStore((s) => s.gradingViewMode);
   const setStoreGradingViewMode = useWorkspaceStore((s) => s.setGradingViewMode);
   const setGradingViewMode = useCallback(
@@ -1065,35 +1069,54 @@ export function GradingPage() {
   if (!activeStudent) {
     return (
       <div className="flex h-dvh flex-col items-center justify-center bg-[#F6F2EA] px-6 text-center">
-        <div className="max-w-md rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
-          <h2 className="text-base font-extrabold text-[#383B38]">尚未有學生入座作答</h2>
-          <p className="mt-2 text-xs leading-relaxed text-slate-500">
-            請先返回備課頁或總覽頁派發功課代碼（<span className="font-mono font-bold text-[#383B38]">{lesson.workCode}</span>）與 QR Code。學生掃碼入座後，此處會即時自動出現學生卷面。
+        <div className="max-w-md rounded-3xl border border-[#E6E5DF] bg-white p-8 shadow-sm">
+          <div className="mx-auto mb-3 inline-flex items-center gap-1.5 rounded-full border border-[#F3D299] bg-[#FEF6E7] px-3 py-1 text-[11px] font-bold text-[#9A5B13]">
+            提示：目前尚未有學生加入此課堂
+          </div>
+          <h2 className="text-base font-extrabold text-[#2F3330]">尚未有學生入座作答</h2>
+          <p className="mt-2 text-xs leading-relaxed text-[#6E6259]">
+            你可以先前往備課頁準備工作紙、題目框與評分準則，或即時向全班派發功課代碼（
+            <span className="font-mono font-bold text-[#355570]">{lesson.workCode}</span>
+            ）與 QR Code。學生掃碼入座後，此處會即時自動出現學生卷面。
           </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
             <button
               type="button"
+              onClick={() => setIsEmptyQrOpen(true)}
+              className="rounded-xl bg-[#537B9C] px-4 py-2 text-xs font-bold text-white shadow-2xs hover:bg-[#446785]"
+            >
+              顯示入座 QR Code／連結
+            </button>
+            <button
+              type="button"
+              onClick={() => store.setView('prep')}
+              className="rounded-xl bg-[#6E8F7B] px-4 py-2 text-xs font-bold text-white shadow-2xs hover:bg-[#5B7A67]"
+            >
+              前往備課頁
+            </button>
+            <button
+              type="button"
               onClick={() => void syncLatestWorkspace()}
-              className="rounded-2xl bg-[#6C7278] px-4 py-2 text-xs font-bold text-white hover:bg-[#5B6167]"
+              className="rounded-xl border border-[#DCDCD5] bg-white px-3.5 py-2 text-xs font-bold text-[#383B38] hover:bg-[#F7F7F4]"
             >
               重新整理名單
             </button>
             <button
               type="button"
-              onClick={() => store.setView('prep')}
-              className="rounded-2xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-[#383B38] hover:bg-slate-50"
-            >
-              返回備課頁派發
-            </button>
-            <button
-              type="button"
               onClick={() => store.backToDashboard()}
-              className="rounded-2xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-50"
+              className="rounded-xl border border-[#DCDCD5] bg-white px-3.5 py-2 text-xs font-bold text-[#6E6259] hover:bg-[#F7F7F4]"
             >
               返回總覽
             </button>
           </div>
         </div>
+        {isEmptyQrOpen && (
+          <StudentJoinQrModal
+            lessonTitle={lesson.title}
+            workCode={lesson.workCode}
+            onClose={() => setIsEmptyQrOpen(false)}
+          />
+        )}
       </div>
     );
   }
@@ -2213,7 +2236,7 @@ export function GradingPage() {
         />
       ) : (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {(gradingViewMode === 'by_question' || gradingViewMode === 'by_page') && !isFullscreen && (
+        {(gradingViewMode === 'by_question' || gradingViewMode === 'by_page') && (
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E6E5DF] bg-[#F8F9F7] px-4 py-1 text-[11px] font-bold text-[#383B38]">
             <span>
               {gradingViewMode === 'by_question'
@@ -2222,7 +2245,7 @@ export function GradingPage() {
             </span>
           </div>
         )}
-        {lesson.mode === 'batch' && activePage && !isFullscreen && (
+        {lesson.mode === 'batch' && activePage && (
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E6E5DF] bg-[#F8F9F7] px-4 py-1 text-[11px] font-bold text-[#383B38]">
             <span>
               📑 批次掃描卷模式 · 本頁對齊微調（X: {Math.round((currentPageData?.pageOffsetX ?? 0) * 100)}%, Y: {Math.round((currentPageData?.pageOffsetY ?? 0) * 100)}%）
@@ -2642,6 +2665,25 @@ export function GradingPage() {
             document.body.removeChild(a);
             window.setTimeout(() => URL.revokeObjectURL(url), 4000);
             store.showToast('已下載完整 JSON 備份檔', 'success');
+            setIsExportHubOpen(false);
+          }}
+          onDownloadTemplate={() => {
+            const json = serializeLessonTemplateBackup({
+              lesson,
+              documents,
+              pages,
+              zones,
+            });
+            const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = buildTemplateFileName(lesson.title);
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+            store.showToast('已匯出空白母版（.json）！日後可於首頁 ⚙️ 匯入重用', 'success');
             setIsExportHubOpen(false);
           }}
           onDownloadZip={(opts: OfflineArchiveOptions) => {
