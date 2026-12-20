@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import {
+  getOrFetchCachedBlob,
+  getOrFetchCachedObjectUrl,
+  isCacheableRemoteAssetUrl,
+  peekCachedAssetObjectUrl,
+} from '@/core/storage/assetBlobCache';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -64,6 +70,14 @@ function getCachedPdfDoc(pdfUrl: string): Promise<pdfjsLib.PDFDocumentProxy> {
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       return pdfjsLib.getDocument({ data: bytes }).promise;
     }
+    // 優先從本機 IndexedDB 永久快取讀取整份 PDF（命中即 0 KB Supabase Egress；新上傳 PDF 因網址含唯一版本號必取最新版）
+    if (/^https?:\/\//i.test(pdfUrl)) {
+      const cachedBlob = await getOrFetchCachedBlob(pdfUrl);
+      if (cachedBlob) {
+        const bytes = new Uint8Array(await cachedBlob.arrayBuffer());
+        return pdfjsLib.getDocument({ data: bytes }).promise;
+      }
+    }
     return pdfjsLib.getDocument({ url: pdfUrl, withCredentials: false }).promise;
   })();
 
@@ -95,7 +109,12 @@ export function peekCachedPdfPageUrl(
 ): string | null {
   if (!url) return null;
   const parsed = parsePdfPageRef(url);
-  if (!parsed) return url;
+  if (!parsed) {
+    if (isCacheableRemoteAssetUrl(url)) {
+      return peekCachedAssetObjectUrl(url);
+    }
+    return url;
+  }
   const key = buildCacheKey(parsed, getBucketWidth(targetWidthPx));
   return renderedPageCache.get(key) ?? null;
 }
@@ -156,7 +175,12 @@ export async function resolveRenderablePageImageUrl(
   priority: PdfRenderPriority = 'high',
 ): Promise<string> {
   const parsed = parsePdfPageRef(url);
-  if (!parsed) return url;
+  if (!parsed) {
+    if (isCacheableRemoteAssetUrl(url)) {
+      return getOrFetchCachedObjectUrl(url);
+    }
+    return url;
+  }
 
   const bucketW = getBucketWidth(targetWidthPx);
   const cacheKey = buildCacheKey(parsed, bucketW);

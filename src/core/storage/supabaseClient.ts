@@ -128,6 +128,7 @@ export async function uploadPageDataUrlToStorage(
   const path = `${lessonId}/${pageKey}.${ext}`;
   const { error } = await sb.storage.from('lesson-pages').upload(path, bytes, {
     contentType: mime,
+    cacheControl: '31536000',
     upsert: true,
   });
   if (error) {
@@ -135,7 +136,7 @@ export async function uploadPageDataUrlToStorage(
   }
 
   const { data: pub } = sb.storage.from('lesson-pages').getPublicUrl(path);
-  return pub.publicUrl;
+  return `${pub.publicUrl}?v=${Date.now()}`;
 }
 
 /**
@@ -152,13 +153,14 @@ export async function uploadRawFileToStorage(
   const path = `${lessonId}/${fileKey}.${ext}`;
   const { error } = await sb.storage.from('lesson-pages').upload(path, file, {
     contentType: file.type || 'application/pdf',
+    cacheControl: '31536000',
     upsert: true,
   });
   if (error) {
     throw new Error(`直傳檔案至雲端失敗：${error.message}`);
   }
   const { data: pub } = sb.storage.from('lesson-pages').getPublicUrl(path);
-  return pub.publicUrl;
+  return `${pub.publicUrl}?v=${Date.now()}`;
 }
 
 function blobToDataUrl(blob: Blob): Promise<string> {
@@ -216,6 +218,7 @@ export async function uploadVoiceNoteToStorage(
   const path = `${lessonId}/voice-${noteKey}.${safeExt}`;
   const { error } = await sb.storage.from('lesson-pages').upload(path, blob, {
     contentType,
+    cacheControl: '31536000',
     upsert: true,
   });
   if (error) {

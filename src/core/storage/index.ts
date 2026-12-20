@@ -13,3 +13,4 @@ export * from './realtimeSync';
 export * from './supabaseRepos';
 export * from './lessonBackupRestore';
 export * from './studentLocalDraft';
+export * from './assetBlobCache';
