@@ -1224,9 +1224,10 @@ export const cloudStudentRepo = {
     pageId: string;
     studentStrokes: Stroke[];
     studentTexts: TextBox[];
-  }): Promise<StudentPageData> {
+  }): Promise<void> {
     const sb = requireSupabase();
-    const { data, error } = await sb
+    // 不回傳整行 JSONB（省去 .select('*') 讀取與下行流量，大幅減低 Supabase Disk IO）
+    const { error } = await sb
       .from('student_page_data')
       .upsert(
         {
@@ -1236,14 +1237,11 @@ export const cloudStudentRepo = {
           student_texts: params.studentTexts,
         },
         { onConflict: 'student_doc_id,page_id' },
-      )
-      .select('*')
-      .single();
+      );
 
-    if (error || !data) {
-      throw new Error(`儲存學生作答失敗：${error?.message ?? '未知錯誤'}`);
+    if (error) {
+      throw new Error(`儲存學生作答失敗：${error.message}`);
     }
-    return mapStudentPageData(data as StudentPageDataRow);
   },
 
   async saveFeedbackLayer(params: {
@@ -1252,9 +1250,10 @@ export const cloudStudentRepo = {
     feedbackStrokes: Stroke[];
     feedbackTexts: TextBox[];
     stickers: StickerItem[];
-  }): Promise<StudentPageData> {
+  }): Promise<void> {
     const sb = requireSupabase();
-    const { data, error } = await sb
+    // 不回傳整行 JSONB（省去 .select('*') 讀取與下行流量，大幅減低 Supabase Disk IO）
+    const { error } = await sb
       .from('student_page_data')
       .upsert(
         {
@@ -1265,14 +1264,11 @@ export const cloudStudentRepo = {
           stickers: params.stickers,
         },
         { onConflict: 'student_doc_id,page_id' },
-      )
-      .select('*')
-      .single();
+      );
 
-    if (error || !data) {
-      throw new Error(`儲存批改層失敗：${error?.message ?? '未知錯誤'}`);
+    if (error) {
+      throw new Error(`儲存批改層失敗：${error.message}`);
     }
-    return mapStudentPageData(data as StudentPageDataRow);
   },
 
   async saveStudentPageBaseAndOffset(params: {

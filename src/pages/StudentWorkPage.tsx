@@ -270,7 +270,7 @@ export function StudentWorkPage({
     };
   }, [bundle?.lesson.id, student?.id, syncLatestStudentWorkspace]);
 
-  // 僅於 Realtime 斷線重連期間啟動 5 秒保底補拉（連線穩定時交由雙軌 Realtime，避免無謂閃爍）
+  // 僅於 Realtime 斷線重連期間啟動 15 秒保底補拉（降低 Supabase Disk IO；連線穩定時完全交由雙軌 Realtime）
   useEffect(() => {
     if (!bundle?.lesson.id || !student?.id) return;
     if (realtimeState === 'connected') return;
@@ -278,7 +278,7 @@ export function StudentWorkPage({
       if (document.visibilityState === 'visible') {
         void syncLatestStudentWorkspace();
       }
-    }, 5000);
+    }, 15000);
     return () => window.clearInterval(timer);
   }, [bundle?.lesson.id, student?.id, realtimeState, syncLatestStudentWorkspace]);
 
@@ -611,17 +611,21 @@ export function StudentWorkPage({
         studentTexts: nextTexts,
       });
 
-      // 2. 經由 Latest-Wins 序列化佇列寫入資料庫，杜絕快速連筆覆蓋
+      // 2. 經由防抖（1.8 秒）Latest-Wins 佇列合併寫入資料庫（連筆只觸發 1 次 Postgres UPDATE，大減 Disk IO 與 WAL；切頁／鎖屏自動立即沖刷）
       setSaveState('saving');
       const writeKey = `student-layer:${student.id}:${pageId}`;
-      void enqueueLatestWrite(writeKey, async () => {
-        await studentRepo.saveStudentLayer({
-          studentDocId: student.id,
-          pageId,
-          studentStrokes: nextStrokes,
-          studentTexts: nextTexts,
-        });
-      })
+      void enqueueLatestWrite(
+        writeKey,
+        async () => {
+          await studentRepo.saveStudentLayer({
+            studentDocId: student.id,
+            pageId,
+            studentStrokes: nextStrokes,
+            studentTexts: nextTexts,
+          });
+        },
+        { debounceMs: 1800 },
+      )
         .then(() => {
           setSaveState('saved');
         })

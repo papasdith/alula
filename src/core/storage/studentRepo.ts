@@ -116,8 +116,11 @@ export const studentRepo = {
     pageId: string;
     studentStrokes: Stroke[];
     studentTexts: TextBox[];
-  }): Promise<StudentPageData> {
-    if (isSupabaseConfigured()) return cloudStudentRepo.saveStudentLayer(params);
+  }): Promise<void> {
+    if (isSupabaseConfigured()) {
+      await cloudStudentRepo.saveStudentLayer(params);
+      return;
+    }
     const data = await loadLocalWorkspaceData();
     const now = new Date().toISOString();
     let existing = data.studentPageData.find(
@@ -150,7 +153,6 @@ export const studentRepo = {
     }
 
     await saveLocalWorkspaceData(data);
-    return { ...existing };
   },
 
   async saveFeedbackLayer(params: {
@@ -159,8 +161,11 @@ export const studentRepo = {
     feedbackStrokes: Stroke[];
     feedbackTexts: TextBox[];
     stickers: StickerItem[];
-  }): Promise<StudentPageData> {
-    if (isSupabaseConfigured()) return cloudStudentRepo.saveFeedbackLayer(params);
+  }): Promise<void> {
+    if (isSupabaseConfigured()) {
+      await cloudStudentRepo.saveFeedbackLayer(params);
+      return;
+    }
     const data = await loadLocalWorkspaceData();
     const now = new Date().toISOString();
     let existing = data.studentPageData.find(
@@ -189,7 +194,6 @@ export const studentRepo = {
     }
 
     await saveLocalWorkspaceData(data);
-    return { ...existing };
   },
 
   async saveZoneNumericScore(params: {

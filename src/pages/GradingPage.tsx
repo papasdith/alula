@@ -851,7 +851,7 @@ export function GradingPage() {
     };
   }, [syncLatestWorkspace]);
 
-  // 僅於尚未有學生或 Realtime 斷線重連時啟動 5 秒保底輪詢（連線穩定時完全交由雙軌 Realtime，避免無謂整頁刷新閃爍）
+  // 僅於尚未有學生或 Realtime 斷線重連時啟動 15 秒保底輪詢（大幅降低 Supabase Disk IO；連線穩定時完全交由雙軌 Realtime）
   useEffect(() => {
     if (!lesson?.id) return;
     if (students.length > 0 && realtimeState === 'connected') return;
@@ -859,7 +859,7 @@ export function GradingPage() {
       if (document.visibilityState === 'visible') {
         void syncLatestWorkspace();
       }
-    }, 5000);
+    }, 15000);
     return () => window.clearInterval(timer);
   }, [lesson?.id, students.length, realtimeState, syncLatestWorkspace]);
 
@@ -1184,16 +1184,20 @@ export function GradingPage() {
       stickers: nextStickers,
     });
 
-    // 2. 經由 Latest-Wins 序列化佇列寫入雲端資料庫
-    void enqueueLatestWrite(`feedback-layer:${studentDocId}:${pageId}`, async () => {
-      await studentRepo.saveFeedbackLayer({
-        studentDocId,
-        pageId,
-        feedbackStrokes: nextStrokes,
-        feedbackTexts: nextTexts,
-        stickers: nextStickers,
-      });
-    }).catch((err) => {
+    // 2. 經由防抖（1.8 秒）Latest-Wins 序列化佇列寫入雲端資料庫（連筆合併寫入，大減 Supabase Disk IO 與 WAL；切頁／鎖屏自動立即沖刷）
+    void enqueueLatestWrite(
+      `feedback-layer:${studentDocId}:${pageId}`,
+      async () => {
+        await studentRepo.saveFeedbackLayer({
+          studentDocId,
+          pageId,
+          feedbackStrokes: nextStrokes,
+          feedbackTexts: nextTexts,
+          stickers: nextStickers,
+        });
+      },
+      { debounceMs: 1800 },
+    ).catch((err) => {
       console.error('[Alula] saveFeedbackLayer failed:', err);
       store.showToast('儲存批改層時發生錯誤，請檢查網路連線', 'error');
     });
