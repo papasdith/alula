@@ -25,11 +25,15 @@ import {
 } from '@/core';
 import {
   broadcastLessonEvent,
+  clearStudentLocalDraftIfUnchanged,
   enqueueLatestWrite,
+  flushAllPendingWrites,
   getSyncClientId,
   isLocalWriteFresh,
   isRemoteBroadcastFresh,
+  loadPendingStudentLocalDrafts,
   markRemoteBroadcastReceived,
+  saveStudentLocalDraft,
   studentRepo,
   subscribeLessonRealtime,
   type ClassroomControlState,
@@ -260,6 +264,7 @@ export function StudentWorkPage({
     };
     const onOnline = () => {
       lastSyncAt = Date.now();
+      flushAllPendingWrites();
       void syncLatestStudentWorkspace();
     };
     window.addEventListener('online', onOnline);
@@ -269,6 +274,84 @@ export function StudentWorkPage({
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [bundle?.lesson.id, student?.id, syncLatestStudentWorkspace]);
+
+  // 切換頁面或切換文件時立即沖刷前頁尚未落盤的防抖快照，確保跨頁零漏存
+  useEffect(() => {
+    return () => {
+      flushAllPendingWrites();
+    };
+  }, [activePageId, activeDocId]);
+
+  // 學生開啟頁面或斷線重開時，自動檢查 iPad 本機 localStorage 是否有尚未成功寫入雲端的草稿並自動補傳
+  useEffect(() => {
+    if (!bundle?.lesson.id || !student?.id) return;
+    const drafts = loadPendingStudentLocalDrafts(student.id);
+    if (drafts.length === 0) return;
+
+    const toRecover = drafts.filter((draft) => {
+      const serverPd = bundle.studentPageData.find(
+        (pd) => pd.studentDocId === student.id && pd.pageId === draft.pageId,
+      );
+      const serverMs = serverPd?.updatedAt ? Date.parse(serverPd.updatedAt) || 0 : 0;
+      return draft.updatedAt > serverMs + 1000;
+    });
+    if (toRecover.length === 0) return;
+
+    setBundle((prev) => {
+      if (!prev) return prev;
+      const nextList = [...prev.studentPageData];
+      for (const draft of toRecover) {
+        const idx = nextList.findIndex(
+          (pd) => pd.studentDocId === student.id && pd.pageId === draft.pageId,
+        );
+        if (idx >= 0) {
+          nextList[idx] = {
+            ...nextList[idx],
+            studentStrokes: draft.studentStrokes,
+            studentTexts: draft.studentTexts,
+            updatedAt: new Date(draft.updatedAt).toISOString(),
+          };
+        } else {
+          nextList.push({
+            id: `spd_${student.id}_${draft.pageId}`,
+            studentDocId: student.id,
+            pageId: draft.pageId,
+            studentStrokes: draft.studentStrokes,
+            studentTexts: draft.studentTexts,
+            feedbackStrokes: [],
+            feedbackTexts: [],
+            stickers: [],
+            pageThumbUrl: null,
+            updatedAt: new Date(draft.updatedAt).toISOString(),
+          });
+        }
+      }
+      return { ...prev, studentPageData: nextList };
+    });
+
+    for (const draft of toRecover) {
+      broadcastLessonEvent(bundle.lesson.id, {
+        type: 'student_layer',
+        senderId: getSyncClientId(),
+        sentAt: Date.now(),
+        studentDocId: student.id,
+        pageId: draft.pageId,
+        studentStrokes: draft.studentStrokes,
+        studentTexts: draft.studentTexts,
+      });
+      void enqueueLatestWrite(`student-layer:${student.id}:${draft.pageId}`, async () => {
+        await studentRepo.saveStudentLayer({
+          studentDocId: student.id,
+          pageId: draft.pageId,
+          studentStrokes: draft.studentStrokes,
+          studentTexts: draft.studentTexts,
+        });
+      }).then(() => {
+        clearStudentLocalDraftIfUnchanged(student.id, draft.pageId, draft.updatedAt);
+      });
+    }
+    showToast(`已從本機自動恢復並補傳 ${toRecover.length} 頁未同步筆跡`, 'info');
+  }, [bundle?.lesson.id, student?.id]);
 
   // 僅於 Realtime 斷線重連期間啟動 15 秒保底補拉（降低 Supabase Disk IO；連線穩定時完全交由雙軌 Realtime）
   useEffect(() => {
@@ -600,7 +683,15 @@ export function StudentWorkPage({
         return { ...prev, studentPageData: nextList };
       });
 
-      // 1. 立即透過 Realtime Broadcast 毫秒級直送老師端（無需等 DB WAL）
+      // 0. 立即寫入本機 localStorage 雙重暫存（防 iPad Safari 背景休眠或斷線遺失筆跡）
+      const draftTs = saveStudentLocalDraft({
+        studentDocId: student.id,
+        pageId,
+        studentStrokes: nextStrokes,
+        studentTexts: nextTexts,
+      });
+
+      // 1. 立即透過 Realtime Broadcast 毫秒級直送老師端（0 DB 寫入、無需等 WAL）
       broadcastLessonEvent(bundle?.lesson.id, {
         type: 'student_layer',
         senderId: getSyncClientId(),
@@ -611,7 +702,8 @@ export function StudentWorkPage({
         studentTexts: nextTexts,
       });
 
-      // 2. 經由防抖（1.8 秒）Latest-Wins 佇列合併寫入資料庫（連筆只觸發 1 次 Postgres UPDATE，大減 Disk IO 與 WAL；切頁／鎖屏自動立即沖刷）
+      // 2. 經由 15 秒 ± 4 秒隨機錯峰防抖（最長 45 秒必存一次）合併寫入 Postgres，
+      //    確保 35 人同時書寫時不撞秒、不爆 Disk IO／WAL；換頁／鎖屏／離頁時會自動立即沖刷
       setSaveState('saving');
       const writeKey = `student-layer:${student.id}:${pageId}`;
       void enqueueLatestWrite(
@@ -624,13 +716,14 @@ export function StudentWorkPage({
             studentTexts: nextTexts,
           });
         },
-        { debounceMs: 1800 },
+        { debounceMs: 15000, jitterMs: 4000, maxWaitMs: 45000 },
       )
         .then(() => {
+          clearStudentLocalDraftIfUnchanged(student.id, pageId, draftTs);
           setSaveState('saved');
         })
         .catch(() => {
-          showToast('儲存作答時發生問題，請稍後重試。', 'error');
+          showToast('雲端暫存稍後將自動重試，本機已安全保留你的作答。', 'info');
         });
     },
     [student, bundle?.lesson.id, showToast],

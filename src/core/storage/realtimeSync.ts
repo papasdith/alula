@@ -30,21 +30,22 @@ interface QueueSlot {
   pendingResolvers: Array<{ resolve: () => void; reject: (err: unknown) => void }>;
   lastWriteAt: number;
   debounceTimer: ReturnType<typeof setTimeout> | null;
+  firstPendingAt: number | null;
 }
 
 const writeQueues = new Map<string, QueueSlot>();
 
 /**
  * 針對同一 key（例如 `student-layer:${studentDocId}:${pageId}`）保證最多只有 1 個進行中的雲端寫入：
- * - 支援選填 `debounceMs`（例如筆跡類寫入設 1800ms）：Broadcast 維持毫秒級同步，但將連筆合併成單次 Postgres UPDATE，
- *   大幅降低 Supabase Disk IO 與 WAL 膨脹（約節省 80%–90% 寫入負載）
+ * - 支援選填 `debounceMs`、`jitterMs`（隨機錯峰防 35 人同時撞秒）與 `maxWaitMs`（連寫不斷時仍保證定期落盤）：
+ *   Broadcast 維持毫秒級同步，但將連筆合併成單次 Postgres UPDATE，大幅降低 Supabase Disk IO 與 WAL 膨脹
  * - 若寫入進行中又有新筆跡，只保留最新一份快照，待當前請求完成後立刻送出
  * - 徹底解決慢速 Wi-Fi 下「先發後至」導致舊快照覆蓋新筆跡的問題
  */
 export function enqueueLatestWrite(
   key: string,
   task: () => Promise<void>,
-  options?: { debounceMs?: number },
+  options?: { debounceMs?: number; jitterMs?: number; maxWaitMs?: number },
 ): Promise<void> {
   let slot = writeQueues.get(key);
   if (!slot) {
@@ -54,15 +55,22 @@ export function enqueueLatestWrite(
       pendingResolvers: [],
       lastWriteAt: 0,
       debounceTimer: null,
+      firstPendingAt: null,
     };
     writeQueues.set(key, slot);
   }
-  slot.lastWriteAt = Date.now();
+  const now = Date.now();
+  slot.lastWriteAt = now;
   const debounceMs = Math.max(0, options?.debounceMs ?? 0);
+  const jitterMs = Math.max(0, options?.jitterMs ?? 0);
+  const maxWaitMs = Math.max(0, options?.maxWaitMs ?? 0);
 
   return new Promise<void>((resolve, reject) => {
     slot!.pendingTask = task;
     slot!.pendingResolvers.push({ resolve, reject });
+    if (slot!.firstPendingAt === null) {
+      slot!.firstPendingAt = now;
+    }
     if (slot!.inFlight) return;
 
     if (slot!.debounceTimer !== null) {
@@ -70,20 +78,33 @@ export function enqueueLatestWrite(
       slot!.debounceTimer = null;
     }
 
+    // 若已達最大等待上限（例如學生連寫 45 秒未停筆），立即落盤一次確保安全
+    if (maxWaitMs > 0 && now - slot!.firstPendingAt >= maxWaitMs) {
+      void drainQueueSlot(key, slot!);
+      return;
+    }
+
     if (debounceMs > 0) {
+      const jitterOffset =
+        jitterMs > 0 ? Math.round((Math.random() * 2 - 1) * jitterMs) : 0;
+      let delay = Math.max(250, debounceMs + jitterOffset);
+      if (maxWaitMs > 0) {
+        const remaining = maxWaitMs - (now - slot!.firstPendingAt);
+        delay = Math.max(250, Math.min(delay, remaining));
+      }
       slot!.debounceTimer = setTimeout(() => {
         slot!.debounceTimer = null;
         if (!slot!.inFlight && slot!.pendingTask) {
           void drainQueueSlot(key, slot!);
         }
-      }, debounceMs);
+      }, delay);
     } else {
       void drainQueueSlot(key, slot!);
     }
   });
 }
 
-/** 立即沖刷所有排隊防抖中的雲端寫入（切分頁／鎖屏／離開頁面前呼叫，確保絕不漏存最後一筆） */
+/** 立即沖刷所有排隊防抖中的雲端寫入（切頁／切分頁／鎖屏／離開頁面前呼叫，確保絕不漏存最後一筆） */
 export function flushAllPendingWrites(): void {
   for (const [key, slot] of writeQueues.entries()) {
     if (slot.debounceTimer !== null) {
@@ -113,6 +134,7 @@ async function drainQueueSlot(key: string, slot: QueueSlot): Promise<void> {
     const resolvers = slot.pendingResolvers;
     slot.pendingTask = null;
     slot.pendingResolvers = [];
+    slot.firstPendingAt = null;
     slot.lastWriteAt = Date.now();
     try {
       await currentTask();
