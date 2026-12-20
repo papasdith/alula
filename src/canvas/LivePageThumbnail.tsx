@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isRubricMetaSticker, type AnswerZone, type Page, type StickerItem, type Stroke } from '@/core';
 import { renderStroke } from './LayerRenderer';
-import { useResolvedPageImageUrl } from './pdfPageCache';
+import { isPdfPageRef, useResolvedPageImageUrl } from './pdfPageCache';
 
 export interface LivePageThumbnailProps {
   page: Page;
@@ -59,11 +59,51 @@ export function LivePageThumbnail({
     return () => observer.disconnect();
   }, []);
 
+  const rawSourceUrl = baseImageUrlOverride || page.baseImageUrl;
   const { resolvedUrl: resolvedThumbUrl } = useResolvedPageImageUrl(
-    baseImageUrlOverride || page.baseImageUrl,
+    rawSourceUrl,
     highRes ? 1400 : 380,
     { enabled: isVisible, priority: highRes ? 'high' : 'low' },
   );
+  const [imgRetryCount, setImgRetryCount] = useState(0);
+  const [forceRawUrl, setForceRawUrl] = useState(false);
+
+  useEffect(() => {
+    setImgRetryCount(0);
+    setForceRawUrl(false);
+  }, [rawSourceUrl]);
+
+  const rawIsPdf = isPdfPageRef(rawSourceUrl);
+  const baseImgSrc = (() => {
+    if (rawIsPdf) {
+      // 絕不把 .pdf#page=N 直接塞進 <img src>，避免 iPad Safari 顯示破圖問號
+      return resolvedThumbUrl || null;
+    }
+    if (forceRawUrl) return rawSourceUrl;
+    return resolvedThumbUrl || rawSourceUrl || null;
+  })();
+
+  const finalImgSrc = (() => {
+    if (!baseImgSrc) return null;
+    if (imgRetryCount === 0 || baseImgSrc.startsWith('data:') || baseImgSrc.startsWith('blob:')) {
+      return baseImgSrc;
+    }
+    const sep = baseImgSrc.includes('?') ? '&' : '?';
+    return `${baseImgSrc}${sep}_r=${imgRetryCount}`;
+  })();
+
+  const handleImgError = () => {
+    // 若快取 blob URL 異常，先立刻切回原網址重試；一般網路瞬斷則自動退避重試 2 次
+    if (!rawIsPdf && !forceRawUrl && resolvedThumbUrl && resolvedThumbUrl !== rawSourceUrl) {
+      setForceRawUrl(true);
+      return;
+    }
+    if (imgRetryCount >= 2) return;
+    const nextRetry = imgRetryCount + 1;
+    window.setTimeout(() => {
+      setImgRetryCount(nextRetry);
+    }, nextRetry === 1 ? 600 : 1600);
+  };
   const [naturalSize, setNaturalSize] = useState<{ w: number; h: number }>({
     w: Math.max(1, page.width),
     h: Math.max(1, page.height),
@@ -138,15 +178,26 @@ export function LivePageThumbnail({
   return (
     <div
       ref={containerRef}
-      style={cropZone ? { aspectRatio: `${thumbW} / ${thumbH}` } : undefined}
+      style={
+        cropZone
+          ? { aspectRatio: `${thumbW} / ${thumbH}` }
+          : !finalImgSrc
+            ? { aspectRatio: `${naturalSize.w} / ${naturalSize.h}` }
+            : undefined
+      }
       className={`relative w-full overflow-hidden rounded-lg bg-white ring-1 ring-[#E7DFD1] ${className}`}
     >
-      {cropImgStyle ? (
+      {!finalImgSrc ? (
+        <div className="flex h-full min-h-[140px] w-full items-center justify-center bg-[#FAF9F6] text-[11px] font-medium text-[#8A8983]">
+          載入頁圖中…
+        </div>
+      ) : cropImgStyle ? (
         <img
-          src={resolvedThumbUrl || page.baseImageUrl}
+          src={finalImgSrc}
           alt="題目作答縮圖"
           loading="lazy"
           draggable={false}
+          onError={handleImgError}
           onLoad={(e) => {
             const img = e.currentTarget;
             if (img.naturalWidth > 0 && img.naturalHeight > 0) {
@@ -158,10 +209,11 @@ export function LivePageThumbnail({
         />
       ) : (
         <img
-          src={resolvedThumbUrl || page.baseImageUrl}
+          src={finalImgSrc}
           alt="頁面縮圖"
           loading="lazy"
           draggable={false}
+          onError={handleImgError}
           onLoad={(e) => {
             const img = e.currentTarget;
             if (img.naturalWidth > 0 && img.naturalHeight > 0) {
