@@ -20,8 +20,8 @@ export interface StudentRubricBreakdown {
 }
 
 /** 判斷是否為系統內部隱藏的分項分數同步紀錄（不應渲染於紙張畫布或 PDF 貼紙圖層） */
-export function isRubricMetaSticker(st: Pick<StickerItem, 'id' | 'stampId'>): boolean {
-  return st.id === RUBRIC_META_STICKER_ID || st.stampId === '__rubric_meta__';
+export function isRubricMetaSticker(st: Pick<StickerItem, 'id'>): boolean {
+  return st.id === RUBRIC_META_STICKER_ID;
 }
 
 /** 從學生頁面資料中擷取該生最新的分項給分明細 */
@@ -63,14 +63,11 @@ export function upsertStudentRubricBreakdownInStickers(
   const filtered = stickers.filter((st) => !isRubricMetaSticker(st));
   const metaSticker: StickerItem = {
     id: RUBRIC_META_STICKER_ID,
-    stampId: '__rubric_meta__',
-    category: 'score',
+    presetId: '__rubric_meta__',
+    category: 'comment',
     label: JSON.stringify(breakdown),
     x: -1,
     y: -1,
-    color: 'transparent',
-    bgColor: 'transparent',
-    scale: 0,
     createdAt: breakdown.updatedAt,
   };
   return [...filtered, metaSticker];

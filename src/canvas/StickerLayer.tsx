@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Loader2, MessageSquareText, Mic, Square, Trash2, Volume2, X } from 'lucide-react';
-import { clamp01, getStickerDefinition, type StickerItem } from '@/core';
+import { clamp01, getStickerDefinition, isRubricMetaSticker, type StickerItem } from '@/core';
 import { VoiceAudioPlayer } from '@/components/VoiceAudioPlayer';
 
 const MAX_VOICE_NOTE_SECONDS = 300; // 最長 5 分鐘（零 AI 成本原生壓縮錄音）
@@ -384,6 +384,7 @@ export function StickerLayer({
   return (
     <div className="pointer-events-none absolute inset-0 z-25">
       {stickers.map((raw) => {
+        if (isRubricMetaSticker(raw)) return null;
         const item = draggingItem && draggingItem.id === raw.id ? draggingItem : raw;
         const isSingleSelected = editable && selectedStickerId === item.id;
         const isMultiSelected = editable && selectedStickerIds.includes(item.id);

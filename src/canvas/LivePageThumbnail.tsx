@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { AnswerZone, Page, StickerItem, Stroke } from '@/core';
+import { isRubricMetaSticker, type AnswerZone, type Page, type StickerItem, type Stroke } from '@/core';
 import { renderStroke } from './LayerRenderer';
 import { useResolvedPageImageUrl } from './pdfPageCache';
 
@@ -191,7 +191,7 @@ export function LivePageThumbnail({
             )
           : stickers;
         const quickLabels = visibleStickers
-          .filter((s) => s.id.startsWith('stk_q_') || s.category === 'comment')
+          .filter((s) => !isRubricMetaSticker(s) && (s.id.startsWith('stk_q_') || s.category === 'comment'))
           .slice(-2);
         return (
           <>

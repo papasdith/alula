@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import {
   calculateStudentLessonScore,
+  extractStudentRubricBreakdown,
   type Page,
   type StudentDoc,
 } from '@/core';
@@ -130,6 +131,14 @@ export function StudentReadOnlyPreviewPage({
       ) ?? null
     );
   }, [bundle, student, activePage]);
+
+  const rubricBreakdown = useMemo(
+    () =>
+      bundle && student
+        ? extractStudentRubricBreakdown(bundle.studentPageData, student.id)
+        : null,
+    [bundle, student],
+  );
 
   const pageZones = useMemo(() => {
     if (!bundle || !activePage) return [];
@@ -303,7 +312,10 @@ export function StudentReadOnlyPreviewPage({
               )}
             </div>
 
-            {studentScoreSummary && (studentScoreSummary.totalScore !== null || allStudentZoneScores.some((z) => z.score !== null)) && (
+            {studentScoreSummary &&
+              (rubricBreakdown ||
+                studentScoreSummary.totalScore !== null ||
+                allStudentZoneScores.some((z) => z.score !== null)) && (
               <div className="relative">
                 <button
                   type="button"
@@ -312,19 +324,45 @@ export function StudentReadOnlyPreviewPage({
                 >
                   <Award className="h-3.5 w-3.5 text-[#587865]" />
                   <span>
-                    {studentScoreSummary.totalScore ?? 0}
-                    {studentScoreSummary.maxScore > 0 ? ` / ${studentScoreSummary.maxScore}` : ' 分'}
+                    {rubricBreakdown
+                      ? `${rubricBreakdown.total} / ${rubricBreakdown.maxScore}`
+                      : `${studentScoreSummary.totalScore ?? 0}${
+                          studentScoreSummary.maxScore > 0
+                            ? ` / ${studentScoreSummary.maxScore}`
+                            : ' 分'
+                        }`}
                   </span>
                 </button>
                 {showScoreBreakdown && (
-                  <div className="absolute top-full right-0 z-40 mt-2 w-60 rounded-2xl border border-[#E7DFD1] bg-white p-3 shadow-xl">
+                  <div className="absolute top-full right-0 z-40 mt-2 w-64 rounded-2xl border border-[#E7DFD1] bg-white p-3 shadow-xl">
                     <div className="mb-2 flex items-center justify-between border-b border-[#F2EBE0] pb-1.5">
-                      <span className="text-xs font-extrabold text-[#1C1917]">各題得分明細</span>
+                      <span className="text-xs font-extrabold text-[#1C1917]">分項與總分明細</span>
                       <span className="text-xs font-black text-[#4A6B57]">
-                        {studentScoreSummary.totalScore ?? 0} / {studentScoreSummary.maxScore}
+                        {rubricBreakdown
+                          ? `${rubricBreakdown.total} / ${rubricBreakdown.maxScore}`
+                          : `${studentScoreSummary.totalScore ?? 0}${
+                              studentScoreSummary.maxScore > 0
+                                ? ` / ${studentScoreSummary.maxScore}`
+                                : ' 分'
+                            }`}
                       </span>
                     </div>
-                    <div className="max-h-60 space-y-1.5 overflow-y-auto">
+                    <div className="max-h-64 space-y-1.5 overflow-y-auto">
+                      {rubricBreakdown &&
+                        rubricBreakdown.items.map((it) => (
+                          <div key={it.id} className="flex items-center justify-between text-xs">
+                            <span className="font-bold text-[#44403C]">{it.name}</span>
+                            <span
+                              className={`rounded-md px-2 py-0.5 font-extrabold ${
+                                it.isDeduction
+                                  ? 'bg-rose-50 text-rose-700'
+                                  : 'bg-[#E2ECE6] text-[#365141]'
+                              }`}
+                            >
+                              {it.isDeduction ? `−${it.score}` : `${it.score} / ${it.maxScore}`}
+                            </span>
+                          </div>
+                        ))}
                       {allStudentZoneScores.map((zs) => (
                         <div key={zs.zone.id} className="flex items-center justify-between text-xs">
                           <span className="font-bold text-[#44403C]">{zs.zone.label}</span>
@@ -391,6 +429,30 @@ export function StudentReadOnlyPreviewPage({
             </button>
           </div>
         </div>
+
+        {/* 永遠可見的分項與總分條 */}
+        {rubricBreakdown && (
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-[#E6E5DF] bg-[#F4F8F5] px-3 py-1.5 text-[11px] sm:px-5">
+            <span className="inline-flex items-center gap-1 rounded-md bg-[#6E8F7B] px-2 py-0.5 font-bold text-white">
+              總分 {rubricBreakdown.total} / {rubricBreakdown.maxScore}
+            </span>
+            {rubricBreakdown.items.map((it) => (
+              <span
+                key={it.id}
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-semibold tabular-nums ${
+                  it.isDeduction
+                    ? 'border-[#E8C5BE] bg-[#FCF6F5] text-[#B55647]'
+                    : 'border-[#D4E2D9] bg-white text-[#2F4A39]'
+                }`}
+              >
+                <span>{it.name}</span>
+                <span className="font-bold">
+                  {it.isDeduction ? `−${it.score}` : `${it.score}/${it.maxScore}`}
+                </span>
+              </span>
+            ))}
+          </div>
+        )}
 
         {/* 多份文件切換列 */}
         {bundle.documents.length > 1 && (

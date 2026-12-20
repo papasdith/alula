@@ -1,6 +1,7 @@
 import {
   EXPORT_MIN_WIDTH_PX,
   getStickerDefinition,
+  isRubricMetaSticker,
   type AnswerZone,
   type LessonDocument,
   type Page,
@@ -101,6 +102,7 @@ function drawStickersOnCanvas(
 ): void {
   let pinCounter = 0;
   for (const st of stickers) {
+    if (isRubricMetaSticker(st)) continue;
     ctx.save();
     if (st.category === 'pin') {
       if (st.label.trim() === '' && !st.audioUrl) {

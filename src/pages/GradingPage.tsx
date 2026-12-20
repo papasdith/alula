@@ -10,17 +10,20 @@ import {
   createCommand,
   evaluateScoringFormula,
   evaluateSectionWeightedScore,
+  extractStudentRubricBreakdown,
   formatCleanStudentLabel,
   loadLessonScoringConfig,
   saveLessonScoringConfig,
   serializeLessonBackup,
   serializeLessonTemplateBackup,
+  upsertStudentRubricBreakdownInStickers,
   type AnswerZone,
   type CustomCommentSticker,
   type LessonScoringConfig,
   type StickerItem,
   type Stroke,
   type StudentDoc,
+  type StudentRubricBreakdown,
   type TextBox,
   type ZoneScoreResult,
 } from '@/core';
@@ -54,6 +57,7 @@ import { FloatingToolDock } from '@/components/FloatingToolDock';
 import { LessonExportArchiveModal } from '@/components/LessonExportArchiveModal';
 import { QuickJumpQuestionModal } from '@/components/QuickJumpQuestionModal';
 import { QuickJumpStudentModal } from '@/components/QuickJumpStudentModal';
+import { RubricGradingPanel } from '@/components/RubricGradingPanel';
 import { StudentJoinQrModal } from '@/components/StudentJoinQrModal';
 import { MarkingSchemeCard } from '@/components/MarkingSchemeCard';
 import { MarkingSchemeFullscreenModal } from '@/components/MarkingSchemeFullscreenModal';
@@ -140,6 +144,8 @@ export function GradingPage() {
   const [isExportHubOpen, setIsExportHubOpen] = useState(false);
   const [offlineArchiveProgress, setOfflineArchiveProgress] = useState<string | null>(null);
   const [isScoringFormulaOpen, setIsScoringFormulaOpen] = useState(false);
+  const [isRubricPanelOpen, setIsRubricPanelOpen] = useState(false);
+  const [rubricPanelLayout, setRubricPanelLayout] = useState<'floating' | 'docked'>('docked');
   const [classroomControl, setClassroomControl] = useState<ClassroomControlState>({
     frozen: false,
     freezeMessage: '老師暫停作答中，請抬頭聆聽講解。',
@@ -2148,7 +2154,13 @@ export function GradingPage() {
         onSelectDoc={store.setActiveDocId}
         onStepPage={stepPage}
         onOpenPageGrid={() => store.setPageGridOpen(true)}
-        onOpenScoringFormula={() => setIsScoringFormulaOpen(true)}
+        onOpenScoringFormula={() => {
+          if (gradingViewMode === 'matrix') {
+            setIsScoringFormulaOpen(true);
+          } else {
+            setIsRubricPanelOpen((v) => !v);
+          }
+        }}
         hasCustomScoringFormula={scoringConfig.enabled}
         classroomControlNode={
           lesson.mode !== 'batch' ? (
@@ -2498,11 +2510,112 @@ export function GradingPage() {
             {schemePanelNode}
           </>
         )}
+
+        {isRubricPanelOpen && rubricPanelLayout === 'docked' && activeStudent && (
+          <RubricGradingPanel
+            layoutMode="docked"
+            studentId={activeStudent.id}
+            studentLabel={
+              anonymousMode ? '匿名學生' : formatCleanStudentLabel(activeStudent)
+            }
+            scoringConfig={scoringConfig}
+            existingBreakdown={extractStudentRubricBreakdown(studentPageData, activeStudent.id)}
+            manualTotalScore={activeStudent.manualTotalScore ?? null}
+            onToggleLayoutMode={() => setRubricPanelLayout('floating')}
+            onOpenSchemaSettings={() => setIsScoringFormulaOpen(true)}
+            onManualTotalChange={(score) => handleManualTotalScoreChange(score)}
+            onApplyBreakdown={(breakdown: StudentRubricBreakdown) => {
+              handleManualTotalScoreChange(breakdown.total);
+              const firstPage = pages[0];
+              if (firstPage) {
+                const firstPd = studentPageData.find(
+                  (pd) => pd.studentDocId === activeStudent.id && pd.pageId === firstPage.id,
+                );
+                const nextStickers = upsertStudentRubricBreakdownInStickers(
+                  firstPd?.stickers ?? [],
+                  breakdown,
+                );
+                applyFeedbackLocally(
+                  activeStudent.id,
+                  firstPage.id,
+                  firstPd?.feedbackStrokes ?? [],
+                  firstPd?.feedbackTexts ?? [],
+                  nextStickers,
+                );
+              }
+              if (scoringConfig.customMaxScore !== breakdown.maxScore) {
+                setScoringConfig(
+                  saveLessonScoringConfig(lesson.id, {
+                    ...scoringConfig,
+                    customMaxScore: breakdown.maxScore,
+                  }),
+                );
+              }
+              store.showToast(
+                `已儲存分項與總分（${breakdown.total} / ${breakdown.maxScore}）`,
+                'success',
+              );
+            }}
+            onClose={() => setIsRubricPanelOpen(false)}
+          />
+        )}
       </div>
       </div>
       )}
 
       {gradingViewMode !== 'matrix' && !isSplitDocked && schemePanelNode}
+
+      {gradingViewMode !== 'matrix' &&
+        isRubricPanelOpen &&
+        rubricPanelLayout === 'floating' &&
+        activeStudent && (
+          <RubricGradingPanel
+            layoutMode="floating"
+            studentId={activeStudent.id}
+            studentLabel={
+              anonymousMode ? '匿名學生' : formatCleanStudentLabel(activeStudent)
+            }
+            scoringConfig={scoringConfig}
+            existingBreakdown={extractStudentRubricBreakdown(studentPageData, activeStudent.id)}
+            manualTotalScore={activeStudent.manualTotalScore ?? null}
+            onToggleLayoutMode={() => setRubricPanelLayout('docked')}
+            onOpenSchemaSettings={() => setIsScoringFormulaOpen(true)}
+            onManualTotalChange={(score) => handleManualTotalScoreChange(score)}
+            onApplyBreakdown={(breakdown: StudentRubricBreakdown) => {
+              handleManualTotalScoreChange(breakdown.total);
+              const firstPage = pages[0];
+              if (firstPage) {
+                const firstPd = studentPageData.find(
+                  (pd) => pd.studentDocId === activeStudent.id && pd.pageId === firstPage.id,
+                );
+                const nextStickers = upsertStudentRubricBreakdownInStickers(
+                  firstPd?.stickers ?? [],
+                  breakdown,
+                );
+                applyFeedbackLocally(
+                  activeStudent.id,
+                  firstPage.id,
+                  firstPd?.feedbackStrokes ?? [],
+                  firstPd?.feedbackTexts ?? [],
+                  nextStickers,
+                );
+              }
+              if (scoringConfig.customMaxScore !== breakdown.maxScore) {
+                setScoringConfig(
+                  saveLessonScoringConfig(lesson.id, {
+                    ...scoringConfig,
+                    customMaxScore: breakdown.maxScore,
+                  }),
+                );
+              }
+              store.showToast(
+                `已儲存分項與總分（${breakdown.total} / ${breakdown.maxScore}）`,
+                'success',
+              );
+            }}
+            onClose={() => setIsRubricPanelOpen(false)}
+          />
+        )}
 
       {airplaySchemeZoneId && (
         <MarkingSchemeFullscreenModal
@@ -2783,8 +2896,8 @@ export function GradingPage() {
 
       {isScoringFormulaOpen && (
         <ScoringFormulaModal
-          contextMode={gradingViewMode === 'matrix' || !activeStudent ? 'prep' : 'grading'}
-          defaultTab={gradingViewMode === 'matrix' || !activeStudent ? 'paper' : 'rubric'}
+          contextMode="prep"
+          defaultTab="rubric"
           lessonTitle={lesson.title}
           studentLabel={
             activeStudent
