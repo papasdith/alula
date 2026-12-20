@@ -5,6 +5,7 @@ import {
   resolveLessonStorageProvider,
   uploadFileToGoogleDriveScript,
 } from '../storageRouting';
+import { tryUploadAssetToR2 } from './r2Upload';
 
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim() ?? '';
 const SUPABASE_ANON_KEY =
@@ -126,6 +127,17 @@ export async function uploadPageDataUrlToStorage(
   }
 
   const path = `${lessonId}/${pageKey}.${ext}`;
+
+  // 若 Vercel 已設定 Cloudflare R2，優先直傳至 R2（10 GB 免費 ＋ 無限免費下載流量），否則無縫沿用 Supabase Storage
+  const { data: sessData } = await sb.auth.getSession();
+  const r2Url = await tryUploadAssetToR2({
+    key: `lesson-pages/${path}`,
+    body: bytes,
+    contentType: mime,
+    accessToken: sessData.session?.access_token,
+  });
+  if (r2Url) return r2Url;
+
   const { error } = await sb.storage.from('lesson-pages').upload(path, bytes, {
     contentType: mime,
     cacheControl: '31536000',
@@ -151,8 +163,20 @@ export async function uploadRawFileToStorage(
   const sb = requireSupabase();
   const ext = file.name.split('.').pop()?.toLowerCase() || 'pdf';
   const path = `${lessonId}/${fileKey}.${ext}`;
+  const contentType = file.type || 'application/pdf';
+
+  // 若 Vercel 已設定 Cloudflare R2，優先直傳整份 PDF／掃描大圖至 R2（零 Supabase Egress）
+  const { data: sessData } = await sb.auth.getSession();
+  const r2Url = await tryUploadAssetToR2({
+    key: `lesson-pages/${path}`,
+    body: file,
+    contentType,
+    accessToken: sessData.session?.access_token,
+  });
+  if (r2Url) return r2Url;
+
   const { error } = await sb.storage.from('lesson-pages').upload(path, file, {
-    contentType: file.type || 'application/pdf',
+    contentType,
     cacheControl: '31536000',
     upsert: true,
   });
@@ -216,6 +240,17 @@ export async function uploadVoiceNoteToStorage(
   }
   const sb = requireSupabase();
   const path = `${lessonId}/voice-${noteKey}.${safeExt}`;
+
+  // 若未啟用 9¾ 月台 Google Drive 路由，且 Vercel 已設定 Cloudflare R2，優先直傳語音至 R2
+  const { data: sessData } = await sb.auth.getSession();
+  const r2Url = await tryUploadAssetToR2({
+    key: `lesson-pages/${path}`,
+    body: blob,
+    contentType,
+    accessToken: sessData.session?.access_token,
+  });
+  if (r2Url) return r2Url;
+
   const { error } = await sb.storage.from('lesson-pages').upload(path, blob, {
     contentType,
     cacheControl: '31536000',

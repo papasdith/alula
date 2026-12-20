@@ -107,10 +107,12 @@ async function writeBlobToIdb(url: string, blob: Blob): Promise<void> {
   });
 }
 
-/** 判斷是否為值得永久快取的雲端不可變資產網址（例如 Supabase Storage 公開檔） */
+/** 判斷是否為值得永久快取的雲端不可變資產網址（涵蓋 Supabase Storage 與 Cloudflare R2 公開檔案） */
 export function isCacheableRemoteAssetUrl(url: string | null | undefined): boolean {
-  if (!url) return false;
-  return /^https?:\/\//i.test(url) && url.includes('/storage/v1/object/');
+  if (!url || !/^https?:\/\//i.test(url)) return false;
+  if (url.includes('/storage/v1/object/')) return true;
+  if (url.includes('.r2.dev/')) return true;
+  return /\.(?:png|jpe?g|webp|pdf)(?:[?#]|$)/i.test(url);
 }
 
 /**

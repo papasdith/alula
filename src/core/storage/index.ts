@@ -14,3 +14,4 @@ export * from './supabaseRepos';
 export * from './lessonBackupRestore';
 export * from './studentLocalDraft';
 export * from './assetBlobCache';
+export * from './r2Upload';
