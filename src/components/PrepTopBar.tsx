@@ -87,7 +87,7 @@ export function PrepTopBar({
           <>
             <button
               type="button"
-              disabled={activePageIndex <= 0}
+              disabled={pageCount <= 1}
               onClick={() => onStepPage(-1)}
               className="rounded-full p-1 hover:bg-slate-100 disabled:opacity-30"
             >
@@ -98,7 +98,7 @@ export function PrepTopBar({
             </span>
             <button
               type="button"
-              disabled={activePageIndex >= pageCount - 1}
+              disabled={pageCount <= 1}
               onClick={() => onStepPage(1)}
               className="rounded-full p-1 hover:bg-slate-100 disabled:opacity-30"
             >
@@ -273,7 +273,7 @@ export function PrepTopBar({
             <>
               <button
                 type="button"
-                disabled={activePageIndex <= 0}
+                disabled={pageCount <= 1}
                 onClick={() => onStepPage(-1)}
                 className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F2F2F7] text-slate-700 hover:bg-slate-200 disabled:opacity-30"
               >
@@ -284,7 +284,7 @@ export function PrepTopBar({
               </span>
               <button
                 type="button"
-                disabled={activePageIndex >= pageCount - 1}
+                disabled={pageCount <= 1}
                 onClick={() => onStepPage(1)}
                 className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#F2F2F7] text-slate-700 hover:bg-slate-200 disabled:opacity-30"
               >

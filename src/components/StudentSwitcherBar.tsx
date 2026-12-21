@@ -210,7 +210,7 @@ export function StudentSwitcherBar({
               <div className="ml-1 flex items-center gap-1">
                 <button
                   type="button"
-                  disabled={activePageIndex <= 0}
+                  disabled={pageCount <= 1}
                   onClick={() => onStepPage(-1)}
                   className="flex h-7 w-7 items-center justify-center rounded-[7px] border border-[#E4E3DD] bg-white text-[#383B38] hover:bg-[#F4F3EF] disabled:opacity-30"
                 >
@@ -221,7 +221,7 @@ export function StudentSwitcherBar({
                 </span>
                 <button
                   type="button"
-                  disabled={activePageIndex >= pageCount - 1}
+                  disabled={pageCount <= 1}
                   onClick={() => onStepPage(1)}
                   className="flex h-7 w-7 items-center justify-center rounded-[7px] border border-[#E4E3DD] bg-white text-[#383B38] hover:bg-[#F4F3EF] disabled:opacity-30"
                 >
@@ -672,7 +672,7 @@ export function WorksheetPaneOverlays({
           <div className="no-touch-select absolute right-2.5 bottom-2.5 z-35 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/88 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md">
             <button
               type="button"
-              disabled={activePageIndex <= 0}
+              disabled={pageCount <= 1}
               onClick={() => handleStepClick('page', -1)}
               onPointerDown={() => startHoldRepeat('page', -1)}
               onContextMenu={(e) => e.preventDefault()}
@@ -698,7 +698,7 @@ export function WorksheetPaneOverlays({
             </button>
             <button
               type="button"
-              disabled={activePageIndex >= pageCount - 1}
+              disabled={pageCount <= 1}
               onClick={() => handleStepClick('page', 1)}
               onPointerDown={() => startHoldRepeat('page', 1)}
               onContextMenu={(e) => e.preventDefault()}

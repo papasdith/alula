@@ -679,8 +679,7 @@ export function GradingPage() {
 
       const doStepPage = (delta: -1 | 1) => {
         if (docPages.length <= 1) return false;
-        const nextIdx = Math.max(0, Math.min(docPages.length - 1, activePageIndex + delta));
-        if (nextIdx === activePageIndex) return false;
+        const nextIdx = (activePageIndex + delta + docPages.length) % docPages.length;
         setFocusZoneState(null);
         store.setActivePageId(docPages[nextIdx].id);
         return true;
@@ -1953,8 +1952,8 @@ export function GradingPage() {
   };
 
   const stepPage = (delta: -1 | 1) => {
-    if (docPages.length === 0) return;
-    const nextIdx = Math.max(0, Math.min(docPages.length - 1, activePageIndex + delta));
+    if (docPages.length <= 1) return;
+    const nextIdx = (activePageIndex + delta + docPages.length) % docPages.length;
     setFocusZoneState(null);
     store.setActivePageId(docPages[nextIdx].id);
   };
@@ -2788,21 +2787,28 @@ export function GradingPage() {
                   uploadVoiceNoteToStorage(lesson.id, `${activeStudent.id}_${Date.now()}`, blob, ext)
                 }
                 onSwipeHorizontal={(delta) => {
-                  const target = secondaryDocPages[secondaryPageIndex + delta];
+                  if (secondaryDocPages.length <= 1) return;
+                  const nextIdx =
+                    (secondaryPageIndex + delta + secondaryDocPages.length) %
+                    secondaryDocPages.length;
+                  const target = secondaryDocPages[nextIdx];
                   if (target) setSecondaryPageId(target.id);
                 }}
               />
-              {/* 右側副文件專屬獨立貼底翻頁膠囊（與左側完全同款，左右獨立互不連動） */}
+              {/* 右側副文件專屬獨立貼底翻頁膠囊（與左側完全同款，左右獨立互不連動，循環翻頁） */}
               {secondaryDocPages.length > 1 && (
                 <div className="no-touch-select absolute right-2.5 bottom-2.5 z-35 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/88 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md">
                   <button
                     type="button"
-                    disabled={secondaryPageIndex <= 0}
+                    disabled={secondaryDocPages.length <= 1}
                     onClick={() => {
-                      const prevP = secondaryDocPages[secondaryPageIndex - 1];
+                      const prevIdx =
+                        (secondaryPageIndex - 1 + secondaryDocPages.length) %
+                        secondaryDocPages.length;
+                      const prevP = secondaryDocPages[prevIdx];
                       if (prevP) setSecondaryPageId(prevP.id);
                     }}
-                    title="副文件上一頁（不影響左邊文件）"
+                    title="副文件上一頁（循環，不影響左邊文件）"
                     aria-label="副文件上一頁"
                     className="inline-flex h-6 w-6 items-center justify-center rounded-full transition hover:bg-[#EFE8DB] active:scale-95 disabled:opacity-30"
                   >
@@ -2813,12 +2819,13 @@ export function GradingPage() {
                   </span>
                   <button
                     type="button"
-                    disabled={secondaryPageIndex >= secondaryDocPages.length - 1}
+                    disabled={secondaryDocPages.length <= 1}
                     onClick={() => {
-                      const nextP = secondaryDocPages[secondaryPageIndex + 1];
+                      const nextIdx = (secondaryPageIndex + 1) % secondaryDocPages.length;
+                      const nextP = secondaryDocPages[nextIdx];
                       if (nextP) setSecondaryPageId(nextP.id);
                     }}
-                    title="副文件下一頁（不影響左邊文件）"
+                    title="副文件下一頁（循環，不影響左邊文件）"
                     aria-label="副文件下一頁"
                     className="inline-flex h-6 w-6 items-center justify-center rounded-full transition hover:bg-[#EFE8DB] active:scale-95 disabled:opacity-30"
                   >

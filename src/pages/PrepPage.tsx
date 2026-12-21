@@ -891,8 +891,8 @@ export function PrepPage() {
         onOpenScoringModal={() => setIsScoringModalOpen(true)}
         scoringBadgeText={scoringBadgeText}
         onStepPage={(delta) => {
-          if (docPages.length === 0) return;
-          const next = Math.max(0, Math.min(docPages.length - 1, activePageIndex + delta));
+          if (docPages.length <= 1) return;
+          const next = (activePageIndex + delta + docPages.length) % docPages.length;
           store.setActivePageId(docPages[next].id);
         }}
         onOpenPageGrid={() => store.setPageGridOpen(true)}
