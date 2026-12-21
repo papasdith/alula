@@ -23,7 +23,7 @@ import {
 import { AnswerZoneOverlay } from './AnswerZoneOverlay';
 import { renderLayerStrokes, renderLiveStrokeOnly } from './LayerRenderer';
 import { LiveStrokeSmoother } from './strokeSmoothing';
-import { useResolvedPageImageUrl } from './pdfPageCache';
+import { isPdfPageRef, useResolvedPageImageUrl } from './pdfPageCache';
 import { StickerLayer } from './StickerLayer';
 import { StrokeEraser } from './StrokeEraser';
 import { TextBoxLayer } from './TextBoxLayer';
@@ -175,10 +175,49 @@ export function WorksheetBoard({
   const scrollerRef = useRef<HTMLDivElement>(null);
   const touchSwipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const paperRef = useRef<HTMLDivElement>(null);
+  const rawBaseImageUrl = baseImageUrlOverride || page.baseImageUrl;
   const { resolvedUrl: resolvedBaseImageUrl, isRenderingPdf } = useResolvedPageImageUrl(
-    baseImageUrlOverride || page.baseImageUrl,
+    rawBaseImageUrl,
     1450,
   );
+  const [baseImgRetryCount, setBaseImgRetryCount] = useState(0);
+  const [forceRawBaseImg, setForceRawBaseImg] = useState(false);
+
+  useEffect(() => {
+    setBaseImgRetryCount(0);
+    setForceRawBaseImg(false);
+  }, [rawBaseImageUrl]);
+
+  const baseRawIsPdf = isPdfPageRef(rawBaseImageUrl);
+  const effectiveBaseImgSrc = (() => {
+    const candidate = baseRawIsPdf
+      ? resolvedBaseImageUrl || null
+      : forceRawBaseImg
+        ? rawBaseImageUrl
+        : resolvedBaseImageUrl || rawBaseImageUrl || null;
+    if (!candidate) return null;
+    if (
+      baseImgRetryCount === 0 ||
+      candidate.startsWith('data:') ||
+      candidate.startsWith('blob:')
+    ) {
+      return candidate;
+    }
+    const sep = candidate.includes('?') ? '&' : '?';
+    return `${candidate}${sep}_r=${baseImgRetryCount}`;
+  })();
+
+  const handleBaseImgError = () => {
+    if (!baseRawIsPdf && !forceRawBaseImg && resolvedBaseImageUrl && resolvedBaseImageUrl !== rawBaseImageUrl) {
+      setForceRawBaseImg(true);
+      return;
+    }
+    if (baseImgRetryCount >= 2) return;
+    const nextRetry = baseImgRetryCount + 1;
+    window.setTimeout(() => {
+      setBaseImgRetryCount(nextRetry);
+    }, nextRetry === 1 ? 600 : 1600);
+  };
   const masterCanvasRef = useRef<HTMLCanvasElement>(null);
   const studentCanvasRef = useRef<HTMLCanvasElement>(null);
   const feedbackCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -203,14 +242,23 @@ export function WorksheetBoard({
   const activePointerTypeRef = useRef<string | null>(null);
   const selectTapOriginRef = useRef<{ x: number; y: number } | null>(null);
   const marqueeStartRef = useRef<NormalizedPoint | null>(null);
-  const [selectionDragDelta, setSelectionDragDelta] = useState<{ dx: number; dy: number } | null>(
-    null,
-  );
-  const selectionDragRef = useRef<{
-    startClientX: number;
-    startClientY: number;
+  const [selectionTransform, setSelectionTransform] = useState<{
     dx: number;
     dy: number;
+    scale: number;
+    cx: number;
+    cy: number;
+  } | null>(null);
+  const selectionTransformRef = useRef<{
+    mode: 'move' | 'resize';
+    startClientX: number;
+    startClientY: number;
+    cx: number;
+    cy: number;
+    startDistPx: number;
+    dx: number;
+    dy: number;
+    scale: number;
   } | null>(null);
   const activeStrokeRef = useRef<Stroke | null>(null);
   const eraserRef = useRef(new StrokeEraser(0.018));
@@ -753,17 +801,57 @@ export function WorksheetBoard({
     };
   }, []);
 
-  useEffect(() => {
-    renderLayerStrokes(masterCanvasRef.current, page.masterStrokes);
-  }, [page.id, page.masterStrokes, canvasBackingWidth, canvasBackingHeight]);
+  const transformSelectedStrokesForLayer = useCallback(
+    (layer: EditableLayer, list: Stroke[]): Stroke[] => {
+      if (!selectionTransform || editableLayer !== layer || selectedStrokeIds.length === 0) {
+        return list;
+      }
+      const { dx, dy, scale, cx, cy } = selectionTransform;
+      const clamp01 = (v: number) => Math.max(0.005, Math.min(0.995, v));
+      const strokeSet = new Set(selectedStrokeIds);
+      return list.map((s) => {
+        if (!strokeSet.has(s.id)) return s;
+        return {
+          ...s,
+          widthRatio:
+            scale !== 1
+              ? Math.max(0.001, Math.min(0.08, s.widthRatio * (1 + (scale - 1) * 0.5)))
+              : s.widthRatio,
+          points: s.points.map((p) => ({
+            ...p,
+            x: clamp01(cx + (p.x - cx) * scale + dx),
+            y: clamp01(cy + (p.y - cy) * scale + dy),
+          })),
+        };
+      });
+    },
+    [selectionTransform, editableLayer, selectedStrokeIds],
+  );
+
+  const renderedMasterStrokes = useMemo(
+    () => transformSelectedStrokesForLayer('master', page.masterStrokes),
+    [transformSelectedStrokesForLayer, page.masterStrokes],
+  );
+  const renderedStudentStrokes = useMemo(
+    () => transformSelectedStrokesForLayer('student', studentStrokes),
+    [transformSelectedStrokesForLayer, studentStrokes],
+  );
+  const renderedFeedbackStrokes = useMemo(
+    () => transformSelectedStrokesForLayer('feedback', feedbackStrokes),
+    [transformSelectedStrokesForLayer, feedbackStrokes],
+  );
 
   useEffect(() => {
-    renderLayerStrokes(studentCanvasRef.current, studentStrokes);
-  }, [page.id, studentStrokes, canvasBackingWidth, canvasBackingHeight]);
+    renderLayerStrokes(masterCanvasRef.current, renderedMasterStrokes);
+  }, [page.id, renderedMasterStrokes, canvasBackingWidth, canvasBackingHeight]);
 
   useEffect(() => {
-    renderLayerStrokes(feedbackCanvasRef.current, feedbackStrokes);
-  }, [page.id, feedbackStrokes, canvasBackingWidth, canvasBackingHeight]);
+    renderLayerStrokes(studentCanvasRef.current, renderedStudentStrokes);
+  }, [page.id, renderedStudentStrokes, canvasBackingWidth, canvasBackingHeight]);
+
+  useEffect(() => {
+    renderLayerStrokes(feedbackCanvasRef.current, renderedFeedbackStrokes);
+  }, [page.id, renderedFeedbackStrokes, canvasBackingWidth, canvasBackingHeight]);
 
   const selectionSummary = useMemo(() => {
     const rects: NormalizedRect[] = [];
@@ -1423,23 +1511,82 @@ export function WorksheetBoard({
     }
   };
 
-  const masterDisplayTexts =
+  const transformSelectedTextsForLayer = (layer: EditableLayer, list: TextBox[]): TextBox[] => {
+    if (!selectionTransform || editableLayer !== layer) return list;
+    const textIds =
+      multiSelectedTextIds.length > 0
+        ? multiSelectedTextIds
+        : selectedTextId
+          ? [selectedTextId]
+          : [];
+    if (textIds.length === 0) return list;
+    const { dx, dy, scale, cx, cy } = selectionTransform;
+    const clamp01 = (v: number) => Math.max(0.005, Math.min(0.995, v));
+    const textSet = new Set(textIds);
+    return list.map((t) => {
+      if (!textSet.has(t.id)) return t;
+      return {
+        ...t,
+        x: clamp01(cx + (t.x - cx) * scale + dx),
+        y: clamp01(cy + (t.y - cy) * scale + dy),
+        w: scale !== 1 ? Math.max(0.08, Math.min(0.92, t.w * scale)) : t.w,
+        fontSizeRatio:
+          scale !== 1
+            ? Math.max(
+                TEXTBOX_DEFAULTS.minFontSizeRatio,
+                Math.min(TEXTBOX_DEFAULTS.maxFontSizeRatio, t.fontSizeRatio * scale),
+              )
+            : t.fontSizeRatio,
+      };
+    });
+  };
+
+  const masterDisplayTexts = transformSelectedTextsForLayer(
+    'master',
     editableLayer === 'master' && pendingTextBox
       ? [...page.masterTexts, pendingTextBox]
-      : page.masterTexts;
-  const studentDisplayTexts =
+      : page.masterTexts,
+  );
+  const studentDisplayTexts = transformSelectedTextsForLayer(
+    'student',
     editableLayer === 'student' && pendingTextBox
       ? [...studentTexts, pendingTextBox]
-      : studentTexts;
-  const feedbackDisplayTexts =
+      : studentTexts,
+  );
+  const feedbackDisplayTexts = transformSelectedTextsForLayer(
+    'feedback',
     editableLayer === 'feedback' && pendingTextBox
       ? [...feedbackTexts, pendingTextBox]
-      : feedbackTexts;
+      : feedbackTexts,
+  );
 
-  const displayStickers =
+  const rawDisplayStickers =
     editableLayer === 'feedback' && pendingPinSticker
       ? [...stickers, pendingPinSticker]
       : stickers;
+
+  const displayStickers = (() => {
+    if (!selectionTransform || editableLayer !== 'feedback') return rawDisplayStickers;
+    const stickerIds =
+      multiSelectedStickerIds.length > 0
+        ? multiSelectedStickerIds
+        : selectedStickerId
+          ? [selectedStickerId]
+          : [];
+    if (stickerIds.length === 0) return rawDisplayStickers;
+    const { dx, dy, scale, cx, cy } = selectionTransform;
+    const clamp01 = (v: number) => Math.max(0.005, Math.min(0.995, v));
+    const stSet = new Set(stickerIds);
+    return rawDisplayStickers.map((st) =>
+      stSet.has(st.id)
+        ? {
+            ...st,
+            x: clamp01(cx + (st.x - cx) * scale + dx),
+            y: clamp01(cy + (st.y - cy) * scale + dy),
+          }
+        : st,
+    );
+  })();
 
   const handleUpdatePinComment = (
     stickerId: string,
@@ -1514,17 +1661,30 @@ export function WorksheetBoard({
             touchSwipeRef.current = null;
             return;
           }
-          // 僅於瀏覽模式（捲動／無工具）或開啟 Apple Pencil 防誤觸時啟用手指左右撥動，絕不干擾畫筆書寫
-          if (activeTool !== 'hand' && activeTool !== null && !applePencilOnly) {
+          const t = e.touches[0] as Touch & { touchType?: string };
+          // 絕對禁止 Apple Pencil（stylus）觸發左右撥頁，避免書寫或拖曳物件時誤跳頁
+          if (t.touchType === 'stylus') {
+            touchSwipeRef.current = null;
+            return;
+          }
+          // 選取／拖曳中或未開瀏覽模式時，不觸發手指左右撥頁
+          if (
+            selectionTransformRef.current ||
+            activeTool === 'select' ||
+            (activeTool !== 'hand' && activeTool !== null && !applePencilOnly)
+          ) {
             touchSwipeRef.current = null;
             return;
           }
           const target = e.target as HTMLElement | null;
-          if (target?.closest('button, input, textarea, select, audio, [data-sticker-id]')) {
+          if (
+            target?.closest(
+              'button, input, textarea, select, audio, [data-sticker-id], [data-selection-box]',
+            )
+          ) {
             touchSwipeRef.current = null;
             return;
           }
-          const t = e.touches[0];
           touchSwipeRef.current = { x: t.clientX, y: t.clientY, t: Date.now() };
         }}
         onTouchMove={(e) => {
@@ -1556,19 +1716,29 @@ export function WorksheetBoard({
             className="paper-no-select relative shrink-0 overflow-visible rounded-xl bg-white shadow-[0_8px_30px_rgba(30,58,95,0.10)] ring-1 ring-slate-300/70"
           >
             <div className="relative overflow-hidden rounded-xl">
-              <img
-                src={resolvedBaseImageUrl || page.baseImageUrl}
-                alt="工作紙底圖"
-                draggable={false}
-                style={
-                  pageOffsetX !== 0 || pageOffsetY !== 0
-                    ? {
-                        transform: `translate(${(pageOffsetX * 100).toFixed(2)}%, ${(pageOffsetY * 100).toFixed(2)}%)`,
-                      }
-                    : undefined
-                }
-                className="pointer-events-none block h-auto w-full select-none rounded-xl transition-transform duration-100"
-              />
+              {effectiveBaseImgSrc ? (
+                <img
+                  src={effectiveBaseImgSrc}
+                  alt="工作紙底圖"
+                  draggable={false}
+                  onError={handleBaseImgError}
+                  style={
+                    pageOffsetX !== 0 || pageOffsetY !== 0
+                      ? {
+                          transform: `translate(${(pageOffsetX * 100).toFixed(2)}%, ${(pageOffsetY * 100).toFixed(2)}%)`,
+                        }
+                      : undefined
+                  }
+                  className="pointer-events-none block h-auto w-full select-none rounded-xl transition-transform duration-100"
+                />
+              ) : (
+                <div
+                  style={{ aspectRatio: `${Math.max(1, page.width)} / ${Math.max(1, page.height)}` }}
+                  className="flex w-full items-center justify-center bg-[#FAF9F6] text-xs font-semibold text-[#8A8983]"
+                >
+                  正在載入工作紙底圖…
+                </div>
+              )}
               {isRenderingPdf && (
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#FAF6EE]/75 text-xs font-bold text-[#6E6259]">
                   正在高清渲染此頁 PDF…
@@ -1750,137 +1920,202 @@ export function WorksheetBoard({
               />
             )}
 
-            {/* 單選筆跡或框選多物件時的聯合選取框 ＋ 縮放／集體改色／刪除工具條（拖曳框內即可移位） */}
-            {selectionSummary && (
-              <div
-                style={{
-                  left: `${(selectionSummary.box.x + (selectionDragDelta?.dx ?? 0)) * 100}%`,
-                  top: `${(selectionSummary.box.y + (selectionDragDelta?.dy ?? 0)) * 100}%`,
-                  width: `${selectionSummary.box.w * 100}%`,
-                  height: `${selectionSummary.box.h * 100}%`,
-                }}
-                onPointerDown={(e) => {
-                  if (activeTool !== 'select') return;
-                  e.stopPropagation();
-                  (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-                  selectionDragRef.current = {
-                    startClientX: e.clientX,
-                    startClientY: e.clientY,
-                    dx: 0,
-                    dy: 0,
-                  };
-                  setSelectionDragDelta({ dx: 0, dy: 0 });
-                }}
-                onPointerMove={(e) => {
-                  const drag = selectionDragRef.current;
-                  if (!drag) return;
-                  const rect = getPaperRect();
-                  if (!rect || rect.width <= 0 || rect.height <= 0) return;
-                  e.stopPropagation();
+            {/* 單選筆跡或框選多物件時的聯合選取框：拖曳框內即時同步移位、拉四角圓點即時同步縮放 ＋ 集體改色／刪除 */}
+            {selectionSummary && (() => {
+              const rawBox = selectionSummary.box;
+              const t = selectionTransform;
+              const liveBox = t
+                ? {
+                    x: t.cx + (rawBox.x - t.cx) * t.scale + t.dx,
+                    y: t.cy + (rawBox.y - t.cy) * t.scale + t.dy,
+                    w: rawBox.w * t.scale,
+                    h: rawBox.h * t.scale,
+                  }
+                : rawBox;
+
+              const startCornerResize = (e: React.PointerEvent) => {
+                if (activeTool !== 'select') return;
+                e.stopPropagation();
+                const rect = getPaperRect();
+                if (!rect || rect.width <= 0 || rect.height <= 0) return;
+                (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                const cx = rawBox.x + rawBox.w / 2;
+                const cy = rawBox.y + rawBox.h / 2;
+                const centerPxX = rect.left + cx * rect.width;
+                const centerPxY = rect.top + cy * rect.height;
+                const startDistPx = Math.max(
+                  12,
+                  Math.hypot(e.clientX - centerPxX, e.clientY - centerPxY),
+                );
+                selectionTransformRef.current = {
+                  mode: 'resize',
+                  startClientX: e.clientX,
+                  startClientY: e.clientY,
+                  cx,
+                  cy,
+                  startDistPx,
+                  dx: 0,
+                  dy: 0,
+                  scale: 1,
+                };
+                setSelectionTransform({ dx: 0, dy: 0, scale: 1, cx, cy });
+              };
+
+              const handleSelectionPointerMove = (e: React.PointerEvent) => {
+                const drag = selectionTransformRef.current;
+                if (!drag) return;
+                const rect = getPaperRect();
+                if (!rect || rect.width <= 0 || rect.height <= 0) return;
+                e.stopPropagation();
+                if (drag.mode === 'move') {
                   const dx = (e.clientX - drag.startClientX) / rect.width;
                   const dy = (e.clientY - drag.startClientY) / rect.height;
                   drag.dx = dx;
                   drag.dy = dy;
-                  setSelectionDragDelta({ dx, dy });
-                }}
-                onPointerUp={(e) => {
-                  const drag = selectionDragRef.current;
-                  if (!drag) return;
-                  e.stopPropagation();
-                  selectionDragRef.current = null;
-                  setSelectionDragDelta(null);
+                  setSelectionTransform({ dx, dy, scale: 1, cx: drag.cx, cy: drag.cy });
+                } else {
+                  const centerPxX = rect.left + drag.cx * rect.width;
+                  const centerPxY = rect.top + drag.cy * rect.height;
+                  const curDistPx = Math.hypot(e.clientX - centerPxX, e.clientY - centerPxY);
+                  const nextScale = Math.max(0.35, Math.min(3, curDistPx / drag.startDistPx));
+                  drag.scale = nextScale;
+                  setSelectionTransform({ dx: 0, dy: 0, scale: nextScale, cx: drag.cx, cy: drag.cy });
+                }
+              };
+
+              const handleSelectionPointerUp = (e: React.PointerEvent) => {
+                const drag = selectionTransformRef.current;
+                if (!drag) return;
+                e.stopPropagation();
+                selectionTransformRef.current = null;
+                setSelectionTransform(null);
+                if (drag.mode === 'move') {
                   commitMoveCurrentSelection(drag.dx, drag.dy);
-                }}
-                onPointerCancel={() => {
-                  selectionDragRef.current = null;
-                  setSelectionDragDelta(null);
-                }}
-                title="拖曳此選區框即可集體移位"
-                className="pointer-events-auto absolute z-28 cursor-move touch-none rounded-lg border-2 border-dashed border-[#D9381E] bg-[#D9381E]/8 active:cursor-grabbing"
-              >
+                } else if (Math.abs(drag.scale - 1) >= 0.02) {
+                  scaleCurrentSelection(drag.scale);
+                }
+              };
+
+              const handleSelectionPointerCancel = () => {
+                selectionTransformRef.current = null;
+                setSelectionTransform(null);
+              };
+
+              return (
                 <div
-                  onPointerDown={(e) => e.stopPropagation()}
-                  className="pointer-events-auto absolute bottom-full left-1/2 mb-1.5 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#E6E5DF] bg-white/95 px-2.5 py-1 shadow-xl backdrop-blur-md"
+                  data-selection-box="true"
+                  style={{
+                    left: `${liveBox.x * 100}%`,
+                    top: `${liveBox.y * 100}%`,
+                    width: `${liveBox.w * 100}%`,
+                    height: `${liveBox.h * 100}%`,
+                  }}
+                  onPointerDown={(e) => {
+                    if (activeTool !== 'select') return;
+                    e.stopPropagation();
+                    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                    const cx = rawBox.x + rawBox.w / 2;
+                    const cy = rawBox.y + rawBox.h / 2;
+                    selectionTransformRef.current = {
+                      mode: 'move',
+                      startClientX: e.clientX,
+                      startClientY: e.clientY,
+                      cx,
+                      cy,
+                      startDistPx: 1,
+                      dx: 0,
+                      dy: 0,
+                      scale: 1,
+                    };
+                    setSelectionTransform({ dx: 0, dy: 0, scale: 1, cx, cy });
+                  }}
+                  onPointerMove={handleSelectionPointerMove}
+                  onPointerUp={handleSelectionPointerUp}
+                  onPointerCancel={handleSelectionPointerCancel}
+                  title="拖曳框內可即時移位，拉動四角圓點可自由縮放"
+                  className="pointer-events-auto absolute z-28 cursor-move touch-none rounded-lg border-2 border-dashed border-[#D9381E] bg-[#D9381E]/8 active:cursor-grabbing"
                 >
-                  <button
-                    type="button"
-                    title="縮小已選物件"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      scaleCurrentSelection(0.88);
-                    }}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[#383B38] hover:bg-[#F3F2EE]"
-                  >
-                    <ZoomOut className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    title="放大已選物件"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      scaleCurrentSelection(1.14);
-                    }}
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[#383B38] hover:bg-[#F3F2EE]"
-                  >
-                    <ZoomIn className="h-3.5 w-3.5" />
-                  </button>
+                  {/* 四角自由拖拉縮放圓點（支援滑鼠、手指與 Apple Pencil） */}
+                  {(
+                    [
+                      { pos: '-top-2 -left-2 cursor-nwse-resize', key: 'nw' },
+                      { pos: '-top-2 -right-2 cursor-nesw-resize', key: 'ne' },
+                      { pos: '-bottom-2 -left-2 cursor-nesw-resize', key: 'sw' },
+                      { pos: '-bottom-2 -right-2 cursor-nwse-resize', key: 'se' },
+                    ] as const
+                  ).map((corner) => (
+                    <div
+                      key={corner.key}
+                      data-selection-box="true"
+                      onPointerDown={startCornerResize}
+                      onPointerMove={handleSelectionPointerMove}
+                      onPointerUp={handleSelectionPointerUp}
+                      onPointerCancel={handleSelectionPointerCancel}
+                      title="按住拖拉即可等比放大或縮小"
+                      className={`pointer-events-auto absolute ${corner.pos} h-4 w-4 touch-none rounded-full border-2 border-[#D9381E] bg-white shadow-md transition hover:scale-125`}
+                    />
+                  ))}
 
-                  {(selectedStrokeIds.length > 0 ||
-                    multiSelectedTextIds.length > 0 ||
-                    Boolean(selectedTextId)) && (
-                    <>
-                      <span className="h-4 w-px bg-[#E6E5DF]" />
-                      <div className="flex items-center gap-1">
-                        {INK_COLORS.slice(0, 6).map((c) => (
-                          <button
-                            key={c.hex}
-                            type="button"
-                            title={`集體改為${c.name}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              recolorCurrentSelection(c.hex);
+                  <div
+                    onPointerDown={(e) => e.stopPropagation()}
+                    className="pointer-events-auto absolute bottom-full left-1/2 mb-2 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#E6E5DF] bg-white/95 px-2.5 py-1 shadow-xl backdrop-blur-md"
+                  >
+                    {(selectedStrokeIds.length > 0 ||
+                      multiSelectedTextIds.length > 0 ||
+                      Boolean(selectedTextId)) && (
+                      <>
+                        <div className="flex items-center gap-1">
+                          {INK_COLORS.slice(0, 6).map((c) => (
+                            <button
+                              key={c.hex}
+                              type="button"
+                              title={`集體改為${c.name}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                recolorCurrentSelection(c.hex);
+                              }}
+                              className="h-4 w-4 rounded-full border border-white shadow-2xs transition hover:scale-115"
+                              style={{ backgroundColor: c.hex }}
+                            />
+                          ))}
+                          <label
+                            title="集體自由選色"
+                            onClick={(e) => e.stopPropagation()}
+                            className="relative flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-white shadow-2xs transition hover:scale-115"
+                            style={{
+                              background:
+                                'conic-gradient(#EF4444, #F59E0B, #EAB308, #22C55E, #06B6D4, #3B82F6, #A855F7, #EC4899, #EF4444)',
                             }}
-                            className="h-4 w-4 rounded-full border border-white shadow-2xs transition hover:scale-115"
-                            style={{ backgroundColor: c.hex }}
-                          />
-                        ))}
-                        <label
-                          title="集體自由選色"
-                          onClick={(e) => e.stopPropagation()}
-                          className="relative flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-white shadow-2xs transition hover:scale-115"
-                          style={{
-                            background:
-                              'conic-gradient(#EF4444, #F59E0B, #EAB308, #22C55E, #06B6D4, #3B82F6, #A855F7, #EC4899, #EF4444)',
-                          }}
-                        >
-                          <span className="h-1.5 w-1.5 rounded-full bg-white/90" />
-                          <input
-                            type="color"
-                            aria-label="集體自由選色"
-                            defaultValue="#D9381E"
-                            onChange={(e) => recolorCurrentSelection(e.target.value)}
-                            className="sr-only"
-                          />
-                        </label>
-                      </div>
-                    </>
-                  )}
+                          >
+                            <span className="h-1.5 w-1.5 rounded-full bg-white/90" />
+                            <input
+                              type="color"
+                              aria-label="集體自由選色"
+                              defaultValue="#D9381E"
+                              onChange={(e) => recolorCurrentSelection(e.target.value)}
+                              className="sr-only"
+                            />
+                          </label>
+                        </div>
+                        <span className="h-4 w-px bg-[#E6E5DF]" />
+                      </>
+                    )}
 
-                  <span className="h-4 w-px bg-[#E6E5DF]" />
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      deleteCurrentSelection();
-                    }}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#B55647] px-2.5 py-0.5 text-[11px] font-bold text-white hover:bg-[#9E493B]"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                    {selectionSummary.count > 1 ? `刪除 ${selectionSummary.count} 項` : '刪除'}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        deleteCurrentSelection();
+                      }}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#B55647] px-2.5 py-0.5 text-[11px] font-bold text-white hover:bg-[#9E493B]"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                      {selectionSummary.count > 1 ? `刪除 ${selectionSummary.count} 項` : '刪除'}
+                    </button>
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             <AnswerZoneOverlay
               zones={zones}
