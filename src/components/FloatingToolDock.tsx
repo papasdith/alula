@@ -162,17 +162,33 @@ export function FloatingToolDock({
     }
     return null;
   });
+  const [isRadialOpen, setIsRadialOpen] = useState(false);
+  const [radialHoverIdx, setRadialHoverIdx] = useState<number | null>(null);
+  const orbLongPressTimerRef = useRef<number | null>(null);
   const orbDragRef = useRef<{
     startClientX: number;
     startClientY: number;
     originX: number;
     originY: number;
     moved: boolean;
+    radialOpened: boolean;
   } | null>(null);
   const stampLongPressRef = useRef<number | null>(null);
   const stampLongPressedRef = useRef(false);
 
+  const clearOrbLongPress = () => {
+    if (orbLongPressTimerRef.current !== null) {
+      window.clearTimeout(orbLongPressTimerRef.current);
+      orbLongPressTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearOrbLongPress(), []);
+
   const toggleDockMinimized = (next: boolean) => {
+    clearOrbLongPress();
+    setIsRadialOpen(false);
+    setRadialHoverIdx(null);
     setIsDockMinimized(next);
     if (next) {
       onTogglePopover(null);
@@ -366,73 +382,242 @@ export function FloatingToolDock({
 
     const pos = orbOffset ? clampOrb(orbOffset.x, orbOffset.y) : defaultOrbPos();
 
+    // Apple Pencil Pro Squeeze 風格圓環快切清單（6 個最高頻工具）
+    const radialItems: Array<{
+      id: ToolType | 'undo';
+      label: string;
+      icon: typeof PenLine;
+      accent?: string;
+    }> =
+      mode === 'grading'
+        ? [
+            { id: 'pen', label: '紅筆', icon: PenLine, accent: color },
+            { id: 'highlighter', label: '螢光筆', icon: Highlighter, accent: highlighterColor },
+            { id: 'eraser', label: '擦膠', icon: Eraser, accent: '#6C7278' },
+            { id: 'select', label: '選取', icon: MousePointer2, accent: '#355570' },
+            { id: 'text', label: '文字', icon: Type, accent: color },
+            { id: 'pin', label: '氣泡評語', icon: MessageSquarePlus, accent: '#B55647' },
+          ]
+        : [
+            { id: 'pen', label: '批註筆', icon: PenLine, accent: color },
+            { id: 'highlighter', label: '螢光筆', icon: Highlighter, accent: highlighterColor },
+            { id: 'eraser', label: '擦膠', icon: Eraser, accent: '#6C7278' },
+            { id: 'select', label: '選取', icon: MousePointer2, accent: '#355570' },
+            { id: 'text', label: '文字', icon: Type, accent: color },
+            { id: 'zone', label: '答題框', icon: SquareDashed, accent: '#537B9C' },
+          ];
+
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
+    const wheelRadius = 66;
+    const wheelCx = Math.max(wheelRadius + 30, Math.min(vw - wheelRadius - 30, pos.x + 22));
+    const wheelCy = Math.max(wheelRadius + 64, Math.min(vh - wheelRadius - 36, pos.y + 22));
+
+    const getRadialItemPos = (index: number) => {
+      // 由正上方 (-90°) 順時針均勻排列 6 粒按鈕
+      const angle = -Math.PI / 2 + (index / radialItems.length) * Math.PI * 2;
+      return {
+        x: wheelCx + Math.cos(angle) * wheelRadius,
+        y: wheelCy + Math.sin(angle) * wheelRadius,
+      };
+    };
+
+    const hitTestRadialIndex = (clientX: number, clientY: number): number | null => {
+      const distFromCenter = Math.hypot(clientX - wheelCx, clientY - wheelCy);
+      if (distFromCenter < 24 || distFromCenter > wheelRadius + 44) return null;
+      let bestIdx: number | null = null;
+      let bestDist = Infinity;
+      for (let i = 0; i < radialItems.length; i++) {
+        const pt = getRadialItemPos(i);
+        const d = Math.hypot(clientX - pt.x, clientY - pt.y);
+        if (d < bestDist && d <= 40) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      return bestIdx;
+    };
+
+    const activateRadialItem = (item: (typeof radialItems)[number]) => {
+      if (item.id === 'undo') {
+        onUndo();
+      } else {
+        onSelectTool(item.id);
+      }
+      setIsRadialOpen(false);
+      setRadialHoverIdx(null);
+    };
+
     return (
-      <button
-        type="button"
-        style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
-        onPointerDown={(e) => {
-          e.stopPropagation();
-          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-          orbDragRef.current = {
-            startClientX: e.clientX,
-            startClientY: e.clientY,
-            originX: pos.x,
-            originY: pos.y,
-            moved: false,
-          };
-        }}
-        onPointerMove={(e) => {
-          const drag = orbDragRef.current;
-          if (!drag) return;
-          e.stopPropagation();
-          const dx = e.clientX - drag.startClientX;
-          const dy = e.clientY - drag.startClientY;
-          if (Math.hypot(dx, dy) > 6) {
-            drag.moved = true;
-          }
-          if (drag.moved) {
-            setOrbOffset(clampOrb(drag.originX + dx, drag.originY + dy));
-          }
-        }}
-        onPointerUp={(e) => {
-          const drag = orbDragRef.current;
-          orbDragRef.current = null;
-          if (!drag) return;
-          e.stopPropagation();
-          if (drag.moved) {
-            const finalPos = clampOrb(
-              drag.originX + (e.clientX - drag.startClientX),
-              drag.originY + (e.clientY - drag.startClientY),
-            );
-            setOrbOffset(finalPos);
-            try {
-              window.localStorage.setItem('alula_dock_orb_pos', JSON.stringify(finalPos));
-            } catch {
-              // 忽略
+      <>
+        {isRadialOpen && (
+          <div
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              setIsRadialOpen(false);
+              setRadialHoverIdx(null);
+            }}
+            className="fixed inset-0 z-39 bg-black/5"
+          />
+        )}
+
+        {/* Apple Pencil Pro Squeeze 風格圓環快切盤 */}
+        {isRadialOpen && (
+          <div
+            style={{ left: `${wheelCx}px`, top: `${wheelCy}px` }}
+            className="pointer-events-none fixed z-45 -translate-x-1/2 -translate-y-1/2"
+          >
+            {/* 柔和半透明底環 */}
+            <div
+              style={{
+                width: `${wheelRadius * 2 + 52}px`,
+                height: `${wheelRadius * 2 + 52}px`,
+              }}
+              className="rounded-full border border-[#DCDCD5]/80 bg-white/80 shadow-[0_14px_40px_rgba(30,58,95,0.22)] backdrop-blur-xl"
+            />
+            {/* 中心即時工具提示字 */}
+            <div className="absolute top-1/2 left-1/2 flex h-12 w-12 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-[#E6E5DF] bg-[#FAF9F6] px-1 text-center text-[10px] font-extrabold text-[#355570] shadow-inner">
+              {radialHoverIdx !== null ? radialItems[radialHoverIdx]?.label : '滑選'}
+            </div>
+
+            {radialItems.map((item, idx) => {
+              const Icon = item.icon;
+              const angle = -Math.PI / 2 + (idx / radialItems.length) * Math.PI * 2;
+              const ox = Math.cos(angle) * wheelRadius;
+              const oy = Math.sin(angle) * wheelRadius;
+              const isSelected = activeTool === item.id;
+              const isHovered = radialHoverIdx === idx;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  style={{
+                    left: `calc(50% + ${ox.toFixed(1)}px)`,
+                    top: `calc(50% + ${oy.toFixed(1)}px)`,
+                  }}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    activateRadialItem(item);
+                  }}
+                  title={item.label}
+                  className={`pointer-events-auto absolute flex h-10 w-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border shadow-md transition ${
+                    isHovered
+                      ? 'scale-120 border-[#537B9C] bg-[#537B9C] text-white shadow-lg'
+                      : isSelected
+                        ? 'scale-105 border-[#355570] bg-[#EBF2F7] text-[#355570]'
+                        : 'border-[#E6E5DF] bg-white text-[#2F3330] hover:scale-110 hover:bg-[#F7F7F4]'
+                  }`}
+                >
+                  <Icon
+                    className="h-4.5 w-4.5"
+                    style={!isHovered && item.accent ? { color: item.accent } : undefined}
+                  />
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <button
+          type="button"
+          style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
+          onContextMenu={(e) => e.preventDefault()}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+            clearOrbLongPress();
+            orbDragRef.current = {
+              startClientX: e.clientX,
+              startClientY: e.clientY,
+              originX: pos.x,
+              originY: pos.y,
+              moved: false,
+              radialOpened: false,
+            };
+            // 長按 260ms 唔郁 → 彈出 Apple Pencil Squeeze 風格圓環快切盤
+            orbLongPressTimerRef.current = window.setTimeout(() => {
+              const drag = orbDragRef.current;
+              if (drag && !drag.moved) {
+                drag.radialOpened = true;
+                setIsRadialOpen(true);
+                setRadialHoverIdx(null);
+              }
+            }, 260);
+          }}
+          onPointerMove={(e) => {
+            const drag = orbDragRef.current;
+            if (!drag) return;
+            e.stopPropagation();
+            const dx = e.clientX - drag.startClientX;
+            const dy = e.clientY - drag.startClientY;
+
+            // 若已長按彈出圓環：手指／筆直接滑去目標工具即高亮預選（唔使放手再點）
+            if (drag.radialOpened) {
+              setRadialHoverIdx(hitTestRadialIndex(e.clientX, e.clientY));
+              return;
             }
-            if (onChangeDockPosition && typeof window !== 'undefined') {
-              const ratio = (finalPos.x + 22) / (window.innerWidth || 1024);
-              const nextDock: DockPosition =
-                ratio < 0.34 ? 'left' : ratio > 0.66 ? 'right' : 'center';
-              onChangeDockPosition(nextDock);
+
+            if (Math.hypot(dx, dy) > 7) {
+              drag.moved = true;
+              clearOrbLongPress();
             }
-          } else {
-            toggleDockMinimized(false);
-          }
-        }}
-        onPointerCancel={() => {
-          orbDragRef.current = null;
-        }}
-        aria-label="展開工具列（可自由拖曳至畫面任何位置）"
-        title="輕點展開工具列｜按住可自由拖曳去畫面任何角落"
-        className="fixed z-40 flex h-11 w-11 cursor-grab touch-none items-center justify-center rounded-full border border-[#DCDCD5] bg-white/95 text-[#2F3330] shadow-[0_8px_24px_rgba(30,58,95,0.20)] backdrop-blur-xl transition-transform hover:scale-105 active:scale-95 active:cursor-grabbing"
-      >
-        <ActiveIcon className="h-5 w-5" style={{ color: activeAccentColor }} />
-        <span
-          className="absolute right-1.5 bottom-1.5 h-2.5 w-2.5 rounded-full border border-white shadow-2xs"
-          style={{ backgroundColor: activeAccentColor }}
-        />
-      </button>
+            if (drag.moved) {
+              setOrbOffset(clampOrb(drag.originX + dx, drag.originY + dy));
+            }
+          }}
+          onPointerUp={(e) => {
+            clearOrbLongPress();
+            const drag = orbDragRef.current;
+            orbDragRef.current = null;
+            if (!drag) return;
+            e.stopPropagation();
+
+            if (drag.radialOpened) {
+              const chosenIdx = hitTestRadialIndex(e.clientX, e.clientY);
+              if (chosenIdx !== null && radialItems[chosenIdx]) {
+                activateRadialItem(radialItems[chosenIdx]);
+              }
+              // 若原地放手（未滑去任何工具），保留圓環讓老師直接點選
+              return;
+            }
+
+            if (drag.moved) {
+              const finalPos = clampOrb(
+                drag.originX + (e.clientX - drag.startClientX),
+                drag.originY + (e.clientY - drag.startClientY),
+              );
+              setOrbOffset(finalPos);
+              try {
+                window.localStorage.setItem('alula_dock_orb_pos', JSON.stringify(finalPos));
+              } catch {
+                // 忽略
+              }
+              if (onChangeDockPosition && typeof window !== 'undefined') {
+                const ratio = (finalPos.x + 22) / (window.innerWidth || 1024);
+                const nextDock: DockPosition =
+                  ratio < 0.34 ? 'left' : ratio > 0.66 ? 'right' : 'center';
+                onChangeDockPosition(nextDock);
+              }
+            } else {
+              toggleDockMinimized(false);
+            }
+          }}
+          onPointerCancel={() => {
+            clearOrbLongPress();
+            orbDragRef.current = null;
+          }}
+          aria-label="輕點展開工具列｜長按彈出圓環快切工具｜拖曳自由移位"
+          title="輕點：展開工具列｜長按：Apple Pencil 風格圓環快切工具｜拖曳：移去畫面任何角落"
+          className="no-touch-select fixed z-40 flex h-11 w-11 cursor-grab touch-none items-center justify-center rounded-full border border-[#DCDCD5] bg-white/95 text-[#2F3330] shadow-[0_8px_24px_rgba(30,58,95,0.20)] backdrop-blur-xl transition-transform hover:scale-105 active:scale-95 active:cursor-grabbing"
+        >
+          <ActiveIcon className="h-5 w-5" style={{ color: activeAccentColor }} />
+          <span
+            className="absolute right-1.5 bottom-1.5 h-2.5 w-2.5 rounded-full border border-white shadow-2xs"
+            style={{ backgroundColor: activeAccentColor }}
+          />
+        </button>
+      </>
     );
   }
 
