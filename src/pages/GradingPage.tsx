@@ -2034,17 +2034,28 @@ export function GradingPage() {
     }
   };
 
+  // 題目導覽只顯示「目前作用中文件」嘅題目框（若本文件無任何框題，例如閱讀材料，則自動以頁數 1/N 導覽，唔會誤顯示另一份文件嘅題數）
+  const navZones =
+    gradingViewMode === 'by_question'
+      ? activeDocZones.length > 0
+        ? activeDocZones
+        : orderedZones
+      : activeDocZones;
   const activeQuestionId =
-    viewingSchemeZoneId ??
-    focusZoneState?.zoneId ??
+    (viewingSchemeZoneId && navZones.some((z) => z.id === viewingSchemeZoneId)
+      ? viewingSchemeZoneId
+      : null) ??
+    (focusZoneState?.zoneId && navZones.some((z) => z.id === focusZoneState.zoneId)
+      ? focusZoneState.zoneId
+      : null) ??
     pageZones[0]?.id ??
-    orderedZones[0]?.id ??
+    navZones[0]?.id ??
     null;
   const activeQuestionIndex = Math.max(
     0,
-    orderedZones.findIndex((z) => z.id === activeQuestionId),
+    navZones.findIndex((z) => z.id === activeQuestionId),
   );
-  const activeQuestionZone = orderedZones[activeQuestionIndex] ?? null;
+  const activeQuestionZone = navZones[activeQuestionIndex] ?? null;
 
   const handleQuickSwitchPenEraser = () => {
     const nextTool = tool.quickSwitchPenEraser();
@@ -2482,8 +2493,8 @@ export function GradingPage() {
             pageCount={docPages.length}
             activeQuestionLabel={gradingViewMode === 'by_page' ? null : (activeQuestionZone?.label ?? null)}
             activeQuestionIndex={activeQuestionIndex}
-            questionCount={gradingViewMode === 'by_page' ? 0 : orderedZones.length}
-            allQuestions={orderedZones.map((z) => ({
+            questionCount={gradingViewMode === 'by_page' ? 0 : navZones.length}
+            allQuestions={navZones.map((z) => ({
               id: z.id,
               label: z.label,
               maxScore: z.maxScore,
@@ -2512,7 +2523,9 @@ export function GradingPage() {
               }
             }}
             onStepQuestion={
-              gradingViewMode === 'by_page' ? undefined : (delta) => stepQuestion(delta, false)
+              gradingViewMode === 'by_page' || navZones.length === 0
+                ? undefined
+                : (delta) => stepQuestion(delta, false)
             }
             isFullscreen={isFullscreen}
             onSelectStudent={store.setActiveStudentId}
