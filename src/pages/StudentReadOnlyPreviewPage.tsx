@@ -208,8 +208,8 @@ export function StudentReadOnlyPreviewPage({
         pages: bundle.pages,
         zones: bundle.zones,
         zoneScoreMap: fullScoreMap,
-        totalEarned: studentScoreSummary?.totalScore ?? null,
-        totalMax: studentScoreSummary?.maxScore ?? 0,
+        totalEarned: rubricBreakdown ? rubricBreakdown.total : (studentScoreSummary?.totalScore ?? null),
+        totalMax: rubricBreakdown ? rubricBreakdown.maxScore : (studentScoreSummary?.maxScore ?? 0),
         studentPageData: myPageData,
         onProgress: (done, total) => setExportProgress({ done, total }),
       });

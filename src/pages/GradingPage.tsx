@@ -3029,8 +3029,8 @@ export function GradingPage() {
                 pages,
                 zones,
                 zoneScoreMap,
-                totalEarned: studentScoreSummary?.totalScore ?? null,
-                totalMax: studentScoreSummary?.maxScore ?? 0,
+                totalEarned: effectiveScoreDisplay.earned,
+                totalMax: effectiveScoreDisplay.max,
                 studentPageData: studentPageData.filter(
                   (pd) => pd.studentDocId === activeStudent.id,
                 ),
@@ -3094,13 +3094,40 @@ export function GradingPage() {
                     stuZoneMap.set(zs.zone.id, zs.score);
                   }
                 }
+                let effectiveEarned: number | null = sum.totalScore;
+                let effectiveMax =
+                  scoringConfig.customMaxScore !== null && scoringConfig.customMaxScore > 0
+                    ? scoringConfig.customMaxScore
+                    : sum.maxScore;
+                if (scoringConfig.mode !== 'standard') {
+                  effectiveMax =
+                    scoringConfig.customMaxScore ?? (sum.maxScore > 0 ? sum.maxScore : 100);
+                  if (stu.manualTotalScore !== null && stu.manualTotalScore !== undefined) {
+                    effectiveEarned = stu.manualTotalScore;
+                  } else if (scoringConfig.mode === 'sections') {
+                    effectiveEarned = evaluateSectionWeightedScore({
+                      sections: scoringConfig.sections,
+                      zones,
+                      zoneScoreMap: stuZoneMap,
+                      targetMaxScore: effectiveMax,
+                      rounding: scoringConfig.rounding,
+                    }).total;
+                  } else if (sum.totalScore !== null) {
+                    const ev = evaluateScoringFormula(
+                      scoringConfig.formula,
+                      { raw: sum.totalScore, max: sum.maxScore },
+                      scoringConfig.rounding,
+                    );
+                    effectiveEarned = ev.ok ? ev.value : sum.totalScore;
+                  }
+                }
                 return {
                   studentKey: stu.studentKey,
                   displayName: stu.displayName || stu.studentKey,
                   studentPageData: studentPageData.filter((pd) => pd.studentDocId === stu.id),
                   zoneScoreMap: stuZoneMap,
-                  totalEarned: sum.totalScore,
-                  totalMax: sum.maxScore,
+                  totalEarned: effectiveEarned,
+                  totalMax: effectiveMax,
                 };
               });
 
