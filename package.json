@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "stress:35": "node scripts/stress-test-35.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",
