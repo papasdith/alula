@@ -368,7 +368,11 @@ export function GradingPage() {
     const rawEarned = studentScoreSummary?.totalScore ?? null;
     const rawMax = studentScoreSummary?.maxScore ?? 0;
     if (scoringConfig.mode === 'standard') {
-      return { earned: rawEarned, max: rawMax };
+      const appliedMax =
+        scoringConfig.customMaxScore !== null && scoringConfig.customMaxScore > 0
+          ? scoringConfig.customMaxScore
+          : rawMax;
+      return { earned: rawEarned, max: appliedMax };
     }
     const displayMax = scoringConfig.customMaxScore ?? (rawMax > 0 ? rawMax : 100);
     // 若老師手動輸入總分（例如靈活分項給分器套用），直接沿用手動總分
@@ -2483,8 +2487,8 @@ export function GradingPage() {
           <WorksheetPaneOverlays
             students={students}
             activeStudent={activeStudent}
-            earnedScore={studentScoreSummary?.totalScore ?? null}
-            maxScore={studentScoreSummary?.maxScore ?? 0}
+            earnedScore={effectiveScoreDisplay.earned}
+            maxScore={effectiveScoreDisplay.max}
             anonymousMode={anonymousMode}
             documents={lesson.mode === 'batch' ? documents.slice(0, 1) : documents}
             activeDocId={activeDoc?.id ?? null}
