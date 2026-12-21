@@ -320,13 +320,6 @@ export function FloatingToolDock({
   const showTier2 =
     openPopover !== 'stamp' && !subBarCollapsed && (hasColorSubBar || hasActionSubBar || hasStampSubBar);
 
-  const alignClass =
-    dockPosition === 'left'
-      ? 'items-start pl-3 sm:pl-5 pr-3'
-      : dockPosition === 'right'
-        ? 'items-end pr-3 sm:pr-5 pl-3'
-        : 'items-center px-3';
-
   // Apple Notes 風格「自由懸浮小圓掣」：可拖去畫面任何位置（上下左右四角皆可），輕點展開、鬆手自動記住座標
   if (isDockMinimized) {
     const ActiveIcon =
@@ -443,12 +436,18 @@ export function FloatingToolDock({
     );
   }
 
+  const isSideDock = dockPosition === 'left' || dockPosition === 'right';
+  const outerDockClass =
+    dockPosition === 'left'
+      ? `${contained ? 'absolute' : 'fixed'} top-1/2 left-3 z-30 flex max-h-[82vh] -translate-y-1/2 flex-row-reverse items-center gap-2`
+      : dockPosition === 'right'
+        ? `${contained ? 'absolute' : 'fixed'} top-1/2 right-3 z-30 flex max-h-[82vh] -translate-y-1/2 flex-row items-center gap-2`
+        : `${contained ? 'absolute inset-x-0 bottom-3' : 'fixed inset-x-0 bottom-3.5'} z-30 flex flex-col items-center gap-2 px-3`;
+
+  const dividerClass = isSideDock ? 'my-0.5 h-px w-5 bg-slate-200' : 'mx-0.5 h-5 w-px bg-slate-200';
+
   return (
-    <div
-      className={`pointer-events-none ${
-        contained ? 'absolute inset-x-0 bottom-3' : 'fixed inset-x-0 bottom-3.5'
-      } z-30 flex flex-col gap-2 ${alignClass}`}
-    >
+    <div className={`pointer-events-none ${outerDockClass}`}>
       {/* 第二層（A）：貼紙庫抽屜 */}
       {openPopover === 'stamp' && mode === 'grading' && (
         <StickerPalettePopover
@@ -680,8 +679,14 @@ export function FloatingToolDock({
         </div>
       )}
 
-      {/* 第一層：精簡無文字圖示主工具列（釋放更多空間給浮動換學生／換頁掣） */}
-      <div className="pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-[#EAE4DA] bg-white/95 px-2 py-1.5 shadow-[0_12px_32px_rgba(28,25,23,0.12)] backdrop-blur-xl">
+      {/* 第一層：精簡無文字圖示主工具列（置中＝底部橫排；靠左／靠右＝Apple Notes 風格側邊直排，不遮底層題目） */}
+      <div
+        className={`pointer-events-auto flex items-center gap-1 border border-[#EAE4DA] bg-white/95 shadow-[0_12px_32px_rgba(28,25,23,0.12)] backdrop-blur-xl ${
+          isSideDock
+            ? 'max-h-[78vh] flex-col overflow-y-auto rounded-3xl px-1.5 py-2'
+            : 'max-w-full flex-row overflow-x-auto rounded-full px-2 py-1.5'
+        }`}
+      >
         {tools.map((item) => {
           const Icon = item.icon;
           const isActive = activeTool === item.id;
@@ -784,7 +789,7 @@ export function FloatingToolDock({
           </button>
         )}
 
-        <div className="mx-0.5 h-5 w-px bg-slate-200" />
+        <div className={dividerClass} />
 
         <button
           type="button"
@@ -824,7 +829,7 @@ export function FloatingToolDock({
           </button>
         )}
 
-        <div className="mx-0.5 h-5 w-px bg-slate-200" />
+        <div className={dividerClass} />
 
         <button
           type="button"
@@ -849,13 +854,15 @@ export function FloatingToolDock({
           <Redo2 className="h-4 w-4" />
         </button>
 
-        {/* 左／中／右停靠切換（左撇子老師一按移到左邊並自動記住） */}
+        {/* 左／中／右停靠切換（靠左／靠右自動變成側邊直排工具列，置中為底部橫排） */}
         {onChangeDockPosition && (
           <>
-            <div className="mx-0.5 h-5 w-px bg-slate-200" />
+            <div className={dividerClass} />
             <div
-              className="flex items-center rounded-full bg-slate-100 p-0.5"
-              title="工具列停靠位置（左／中／右）"
+              className={`flex items-center rounded-full bg-slate-100 p-0.5 ${
+                isSideDock ? 'flex-col' : 'flex-row'
+              }`}
+              title="工具列停靠位置（靠左直排／底部橫排／靠右直排）"
             >
               {(
                 [
@@ -887,7 +894,7 @@ export function FloatingToolDock({
         )}
 
         {/* Apple Notes 風格「收埋縮細」掣：一鍵縮成小圓點不遮題目 */}
-        <div className="mx-0.5 h-5 w-px bg-slate-200" />
+        <div className={dividerClass} />
         <button
           type="button"
           onClick={() => toggleDockMinimized(true)}
