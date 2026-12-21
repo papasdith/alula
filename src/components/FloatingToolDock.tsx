@@ -624,12 +624,12 @@ export function FloatingToolDock({
   const isSideDock = dockPosition === 'left' || dockPosition === 'right';
   const outerDockClass =
     dockPosition === 'left'
-      ? `${contained ? 'absolute' : 'fixed'} top-1/2 left-3 z-30 flex max-h-[82vh] -translate-y-1/2 flex-row-reverse items-center gap-2`
+      ? `${contained ? 'absolute' : 'fixed'} top-2 bottom-16 left-2 z-30 flex flex-row-reverse items-center gap-1.5`
       : dockPosition === 'right'
-        ? `${contained ? 'absolute' : 'fixed'} top-1/2 right-3 z-30 flex max-h-[82vh] -translate-y-1/2 flex-row items-center gap-2`
+        ? `${contained ? 'absolute' : 'fixed'} top-2 bottom-16 right-2 z-30 flex flex-row items-center gap-1.5`
         : `${contained ? 'absolute inset-x-0 bottom-3' : 'fixed inset-x-0 bottom-3.5'} z-30 flex flex-col items-center gap-2 px-3`;
 
-  const dividerClass = isSideDock ? 'my-0.5 h-px w-5 bg-slate-200' : 'mx-0.5 h-5 w-px bg-slate-200';
+  const dividerClass = isSideDock ? 'my-0.5 h-px w-4 bg-slate-200' : 'mx-0.5 h-5 w-px bg-slate-200';
 
   return (
     <div className={`pointer-events-none ${outerDockClass}`}>
@@ -653,10 +653,16 @@ export function FloatingToolDock({
         />
       )}
 
-      {/* 第二層（B）：筆／螢光筆／文字的直覺選色與粗幼條，直接浮喺工具列正上方 */}
+      {/* 第二層（B）：筆／螢光筆／文字的直覺選色與粗幼條（側邊直排時自動轉為貼邊直排，絕不橫跨遮住文章） */}
       {showTier2 && hasColorSubBar && (
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/90 bg-white/94 px-3 py-1.5 shadow-[0_8px_24px_rgba(30,58,95,0.14)] backdrop-blur-xl">
-          <div className="flex items-center gap-1.5">
+        <div
+          className={`pointer-events-auto flex items-center rounded-2xl border border-slate-200/90 bg-white/95 shadow-[0_8px_24px_rgba(30,58,95,0.14)] backdrop-blur-xl ${
+            isSideDock
+              ? 'max-h-full flex-col gap-1.5 overflow-y-auto px-1.5 py-2'
+              : 'flex-wrap gap-2 px-3 py-1.5'
+          }`}
+        >
+          <div className={`flex items-center ${isSideDock ? 'flex-col gap-1' : 'gap-1.5'}`}>
             {(activeTool === 'highlighter' ? HIGHLIGHTER_COLORS : INK_COLORS).map((c) => {
               const currentColor = activeTool === 'highlighter' ? highlighterColor : color;
               const selected = currentColor.toLowerCase() === c.hex.toLowerCase();
@@ -705,8 +711,8 @@ export function FloatingToolDock({
 
           {activeTool === 'pen' && (
             <>
-              <div className="h-4 w-px bg-slate-200" />
-              <div className="flex items-center gap-1">
+              <div className={isSideDock ? 'h-px w-4 bg-slate-200' : 'h-4 w-px bg-slate-200'} />
+              <div className={`flex items-center gap-1 ${isSideDock ? 'flex-col' : ''}`}>
                 {STROKE_WIDTH_PRESETS.map((preset) => {
                   const active = Math.abs(penWidthRatio - preset.ratio) < 0.0006;
                   return (
@@ -732,8 +738,8 @@ export function FloatingToolDock({
 
           {activeTool === 'highlighter' && onSelectHighlighterWidth && (
             <>
-              <div className="h-4 w-px bg-slate-200" />
-              <div className="flex items-center gap-1">
+              <div className={isSideDock ? 'h-px w-4 bg-slate-200' : 'h-4 w-px bg-slate-200'} />
+              <div className={`flex items-center gap-1 ${isSideDock ? 'flex-col' : ''}`}>
                 {HIGHLIGHTER_WIDTH_PRESETS.map((preset) => {
                   const active = Math.abs(highlighterWidthRatio - preset.ratio) < 0.002;
                   return (
@@ -864,12 +870,12 @@ export function FloatingToolDock({
         </div>
       )}
 
-      {/* 第一層：精簡無文字圖示主工具列（置中＝底部橫排；靠左／靠右＝Apple Notes 風格側邊直排，不遮底層題目） */}
+      {/* 第一層：精簡無文字圖示主工具列（置中＝底部橫排；靠左／靠右＝Apple Notes 風格緊湊側邊直排，上下留空絕不遮擋頂欄與翻頁掣） */}
       <div
-        className={`pointer-events-auto flex items-center gap-1 border border-[#EAE4DA] bg-white/95 shadow-[0_12px_32px_rgba(28,25,23,0.12)] backdrop-blur-xl ${
+        className={`pointer-events-auto flex items-center border border-[#EAE4DA] bg-white/95 shadow-[0_12px_32px_rgba(28,25,23,0.12)] backdrop-blur-xl ${
           isSideDock
-            ? 'max-h-[78vh] flex-col overflow-y-auto rounded-3xl px-1.5 py-2'
-            : 'max-w-full flex-row overflow-x-auto rounded-full px-2 py-1.5'
+            ? 'max-h-full flex-col gap-0.5 overflow-y-auto rounded-2xl px-1 py-1.5'
+            : 'max-w-full flex-row gap-1 overflow-x-auto rounded-full px-2 py-1.5'
         }`}
       >
         {tools.map((item) => {
@@ -994,7 +1000,7 @@ export function FloatingToolDock({
           <Hand className="h-4 w-4" />
         </button>
 
-        {applePencilOnly && onToggleDoubleTapSwitch && (
+        {applePencilOnly && onToggleDoubleTapSwitch && !isSideDock && (
           <button
             type="button"
             onClick={onToggleDoubleTapSwitch}
