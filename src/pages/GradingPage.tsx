@@ -151,6 +151,8 @@ export function GradingPage() {
   const [secondaryDocId, setSecondaryDocId] = useState<string | null>(null);
   const [secondaryPageId, setSecondaryPageId] = useState<string | null>(null);
   const [secondaryZoom, setSecondaryZoom] = useState(1);
+  const [splitDocWideLeft, setSplitDocWideLeft] = useState(false);
+  const [activeUndoScopeKey, setActiveUndoScopeKey] = useState<string | null>(null);
   const [classroomControl, setClassroomControl] = useState<ClassroomControlState>({
     frozen: false,
     freezeMessage: '老師暫停作答中，請抬頭聆聽講解。',
@@ -403,7 +405,11 @@ export function GradingPage() {
   );
 
   const scopeKey = `${lesson?.id ?? 'none'}:${activeStudent?.id ?? 'none'}:${activePage?.id ?? 'none'}:grading`;
-  useCanvasKeyboardShortcuts(scopeKey);
+  useCanvasKeyboardShortcuts(activeUndoScopeKey ?? scopeKey);
+
+  useEffect(() => {
+    setActiveUndoScopeKey(null);
+  }, [scopeKey, isSplitDocOpen]);
 
   // 批改頁低優先級背景預載（同時支援互動模式圖片與批次模式 PDF）：預先解碼「上下頁」與「前後 2 位學生」，換頁換人 0ms 秒出
   useEffect(() => {
@@ -1278,6 +1284,7 @@ export function GradingPage() {
         undo: () => applyFeedbackLocally(stuId, pageId, prev, textsSnap, stickersSnap),
       }),
     );
+    setActiveUndoScopeKey(null);
     syncHistoryUi(scopeKey);
   };
 
@@ -1301,6 +1308,7 @@ export function GradingPage() {
         undo: () => applyFeedbackLocally(stuId, pageId, strokesSnap, prev, stickersSnap),
       }),
     );
+    setActiveUndoScopeKey(null);
     syncHistoryUi(scopeKey);
   };
 
@@ -1344,6 +1352,7 @@ export function GradingPage() {
         undo: () => applyFeedbackLocally(stuId, pageId, strokesSnap, textsSnap, prev),
       }),
     );
+    setActiveUndoScopeKey(null);
     syncHistoryUi(scopeKey);
   };
 
@@ -1381,6 +1390,7 @@ export function GradingPage() {
         undo: () => applyFeedbackLocally(stuId, pageId, prevStrokes, prevTexts, prevStickers),
       }),
     );
+    setActiveUndoScopeKey(null);
     syncHistoryUi(scopeKey);
     store.showToast(`已刪除 ${total} 個選取物件（可按復原還原）`, 'info');
   };
@@ -1407,6 +1417,7 @@ export function GradingPage() {
         undo: () => applyFeedbackLocally(stuId, pageId, prevStrokes, prevTexts, prevStickers),
       }),
     );
+    setActiveUndoScopeKey(null);
     syncHistoryUi(scopeKey);
     store.showToast('已清空本頁所有批改（可按復原還原）', 'info');
   };
@@ -2401,7 +2412,7 @@ export function GradingPage() {
             </div>
           </div>
         )}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
+      <div className="relative flex min-h-0 flex-1 overflow-hidden">
         {isSplitDocked && schemeDockSide === 'left' && (
           <>
             {schemePanelNode}
@@ -2409,8 +2420,55 @@ export function GradingPage() {
           </>
         )}
 
-        {/* 工作紙主欄（relative）：浮動視窗模式下絕不改變紙張寬度與視角；工具箱／全螢幕膠囊／換人換頁皆鎖定於此欄內 */}
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* 工作紙主欄（relative）：並排模式下與右側副文件對稱呈現 */}
+        <div
+          className={`relative flex min-h-0 min-w-0 flex-col ${
+            isSplitDocOpen && secondaryDoc && secondaryPage
+              ? splitDocWideLeft
+                ? 'flex-1 md:flex-none md:w-[62%]'
+                : 'flex-1 md:flex-none md:w-[50%]'
+              : 'flex-1'
+          }`}
+        >
+          {isSplitDocOpen && activeDoc && secondaryDoc && (
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E6E5DF] bg-white px-3 py-1.5 text-xs">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="shrink-0 rounded bg-[#EEF0F2] px-1.5 py-0.5 text-[10px] font-bold text-[#3E4347]">
+                  左
+                </span>
+                <select
+                  aria-label="選擇左側主文件"
+                  value={activeDoc.id}
+                  onChange={(e) => store.setActiveDocId(e.target.value)}
+                  className="max-w-48 truncate rounded-lg border border-[#DCDCD5] bg-[#FAF9F6] px-2 py-0.5 text-xs font-bold text-[#2F3330] outline-none focus:border-[#537B9C]"
+                >
+                  {documents.map((doc) => (
+                    <option key={doc.id} value={doc.id}>
+                      {doc.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <button
+                type="button"
+                title="左右文件互換"
+                onClick={() => {
+                  const prevLeftDocId = activeDoc.id;
+                  const prevLeftPageId = activePage?.id ?? null;
+                  const prevRightDocId = secondaryDoc.id;
+                  const prevRightPageId = secondaryPage?.id ?? null;
+                  store.setActiveDocId(prevRightDocId);
+                  if (prevRightPageId) store.setActivePageId(prevRightPageId);
+                  setSecondaryDocId(prevLeftDocId);
+                  setSecondaryPageId(prevLeftPageId);
+                }}
+                className="shrink-0 rounded-lg border border-[#DCDCD5] bg-white px-2 py-0.5 text-[11px] font-bold text-[#355570] transition hover:border-[#537B9C] hover:bg-[#EBF2F7]"
+              >
+                ⇄ 互換
+              </button>
+            </div>
+          )}
+          <div className="relative flex min-h-0 flex-1 flex-col">
           <WorksheetPaneOverlays
             students={students}
             activeStudent={activeStudent}
@@ -2527,62 +2585,88 @@ export function GradingPage() {
               此功課尚未上載任何工作紙頁面，請先切換至「備課頁」上載 PDF／圖片。
             </div>
           )}
-
-          {activePage && (
-            <FloatingToolDock
-              mode="grading"
-              contained
-              activeTool={tool.activeTool === 'zone' ? 'pen' : tool.activeTool}
-              color={tool.color}
-              highlighterColor={tool.highlighterColor}
-              penWidthRatio={tool.penWidthRatio}
-              highlighterWidthRatio={tool.highlighterWidthRatio}
-              activeStampId={tool.activeStampId}
-              stickerBgStyle={tool.stickerBgStyle}
-              onChangeStickerBgStyle={tool.setStickerBgStyle}
-              customComments={customComments}
-              customScoreStamps={customScoreStamps}
-              customBookmarkTags={customBookmarkTags}
-              applePencilOnly={tool.applePencilOnly}
-              doubleTapSwitchEnabled={tool.doubleTapSwitchEnabled}
-              dockPosition={tool.dockPosition}
-              openPopover={tool.openPopover}
-              canUndo={tool.canUndo}
-              canRedo={tool.canRedo}
-              nextUndoLabel={tool.nextUndoLabel}
-              nextRedoLabel={tool.nextRedoLabel}
-              canClearPage={
-                feedbackStrokes.length > 0 || feedbackTexts.length > 0 || stickers.length > 0
-              }
-              onSelectTool={tool.setTool}
-              onSelectColor={tool.setColor}
-              onSelectHighlighterColor={tool.setHighlighterColor}
-              onSelectPenWidth={tool.setPenWidthRatio}
-              onSelectHighlighterWidth={tool.setHighlighterWidthRatio}
-              onSelectStamp={tool.selectStamp}
-              onAddCustomComment={handleAddCustomComment}
-              onRemoveCustomComment={handleRemoveCustomComment}
-              onAddCustomScoreStamp={handleAddCustomScoreStamp}
-              onRemoveCustomScoreStamp={handleRemoveCustomScoreStamp}
-              onAddCustomBookmarkTag={handleAddCustomBookmarkTag}
-              onRemoveCustomBookmarkTag={handleRemoveCustomBookmarkTag}
-              onToggleApplePencilOnly={tool.toggleApplePencilOnly}
-              onToggleDoubleTapSwitch={tool.toggleDoubleTapSwitch}
-              onChangeDockPosition={tool.setDockPosition}
-              onTogglePopover={tool.setOpenPopover}
-              onClearPage={handleClearPage}
-              onUndo={() => runScopedUndo(scopeKey)}
-              onRedo={() => runScopedRedo(scopeKey)}
-            />
-          )}
+          </div>
         </div>
 
-        {isSplitDocOpen && secondaryDoc && secondaryPage && activeStudent && (
-          <div className="flex h-full w-full flex-1 flex-col border-l border-[#DCDCD5] bg-[#F4F3EF] md:w-[46%] md:max-w-[52%]">
-            <div className="flex items-center justify-between gap-2 border-b border-[#E6E5DF] bg-white px-3 py-1.5 text-xs">
+        {isSplitDocOpen && secondaryDoc && secondaryPage && activeStudent && (() => {
+          const secondaryScopeKey = `${lesson.id}:${activeStudent.id}:${secondaryPage.id}:grading`;
+          const commitSecondaryStrokes = (
+            prev: Stroke[],
+            next: Stroke[],
+            kind: 'stroke:add' | 'stroke:erase',
+            label: string,
+          ) => {
+            const stuId = activeStudent.id;
+            const pid = secondaryPage.id;
+            const curTexts = secondaryPageData?.feedbackTexts ?? [];
+            const curStickers = secondaryPageData?.stickers ?? [];
+            workspaceHistory.getStack(secondaryScopeKey).push(
+              createCommand({
+                kind,
+                label,
+                scopeKey: secondaryScopeKey,
+                execute: () => applyFeedbackLocally(stuId, pid, next, curTexts, curStickers),
+                undo: () => applyFeedbackLocally(stuId, pid, prev, curTexts, curStickers),
+              }),
+            );
+            setActiveUndoScopeKey(secondaryScopeKey);
+            syncHistoryUi(secondaryScopeKey);
+          };
+          const commitSecondaryTexts = (
+            prev: TextBox[],
+            next: TextBox[],
+            kind: 'text:add' | 'text:move' | 'text:resize' | 'text:update' | 'text:delete',
+            label: string,
+          ) => {
+            const stuId = activeStudent.id;
+            const pid = secondaryPage.id;
+            const curStrokes = secondaryPageData?.feedbackStrokes ?? [];
+            const curStickers = secondaryPageData?.stickers ?? [];
+            workspaceHistory.getStack(secondaryScopeKey).push(
+              createCommand({
+                kind,
+                label,
+                scopeKey: secondaryScopeKey,
+                execute: () => applyFeedbackLocally(stuId, pid, curStrokes, next, curStickers),
+                undo: () => applyFeedbackLocally(stuId, pid, curStrokes, prev, curStickers),
+              }),
+            );
+            setActiveUndoScopeKey(secondaryScopeKey);
+            syncHistoryUi(secondaryScopeKey);
+          };
+          const commitSecondaryStickers = (
+            prev: StickerItem[],
+            next: StickerItem[],
+            kind: 'sticker:add' | 'sticker:move' | 'sticker:delete',
+            label: string,
+          ) => {
+            const stuId = activeStudent.id;
+            const pid = secondaryPage.id;
+            const curStrokes = secondaryPageData?.feedbackStrokes ?? [];
+            const curTexts = secondaryPageData?.feedbackTexts ?? [];
+            workspaceHistory.getStack(secondaryScopeKey).push(
+              createCommand({
+                kind,
+                label,
+                scopeKey: secondaryScopeKey,
+                execute: () => applyFeedbackLocally(stuId, pid, curStrokes, curTexts, next),
+                undo: () => applyFeedbackLocally(stuId, pid, curStrokes, curTexts, prev),
+              }),
+            );
+            setActiveUndoScopeKey(secondaryScopeKey);
+            syncHistoryUi(secondaryScopeKey);
+          };
+
+          return (
+          <div
+            className={`flex h-full min-w-0 flex-col border-l border-[#DCDCD5] bg-[#F4F3EF] ${
+              splitDocWideLeft ? 'w-full md:w-[38%]' : 'w-full md:w-[50%]'
+            }`}
+          >
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E6E5DF] bg-white px-3 py-1.5 text-xs">
               <div className="flex min-w-0 items-center gap-1.5">
                 <span className="shrink-0 rounded bg-[#EBF2F7] px-1.5 py-0.5 text-[10px] font-bold text-[#355570]">
-                  副文件
+                  右
                 </span>
                 <select
                   aria-label="選擇右側並排文件"
@@ -2604,13 +2688,23 @@ export function GradingPage() {
                   ))}
                 </select>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsSplitDocOpen(false)}
-                className="rounded-lg px-2 py-0.5 text-[11px] font-semibold text-[#6B7278] hover:bg-[#F3F2EE] hover:text-[#2F3330]"
-              >
-                關閉並排
-              </button>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setSplitDocWideLeft((v) => !v)}
+                  title="切換左右寬度比例（50:50 或 左寬右窄 62:38）"
+                  className="rounded-lg border border-[#DCDCD5] bg-white px-2 py-0.5 text-[10px] font-bold text-[#4A4D4A] hover:bg-[#F3F2EE]"
+                >
+                  {splitDocWideLeft ? '62:38' : '50:50'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsSplitDocOpen(false)}
+                  className="rounded-lg px-2 py-0.5 text-[11px] font-semibold text-[#6B7278] hover:bg-[#F3F2EE] hover:text-[#2F3330]"
+                >
+                  關閉
+                </button>
+              </div>
             </div>
             <div className="relative flex min-h-0 flex-1 flex-col">
               <WorksheetBoard
@@ -2643,33 +2737,36 @@ export function GradingPage() {
                 onZoomChange={setSecondaryZoom}
                 onSelectZone={(id) => handleFocusZoneOnly(id)}
                 onToggleScheme={(id) => handleSelectZoneForScheme(id, true, true)}
-                onCommitStrokes={(_prev, next) => {
-                  applyFeedbackLocally(
-                    activeStudent.id,
-                    secondaryPage.id,
-                    next,
-                    secondaryPageData?.feedbackTexts ?? [],
-                    secondaryPageData?.stickers ?? [],
+                onCommitStrokes={commitSecondaryStrokes}
+                onCommitTexts={commitSecondaryTexts}
+                onCommitStickers={commitSecondaryStickers}
+                onBatchDeleteItems={(payload) => {
+                  const stuId = activeStudent.id;
+                  const pid = secondaryPage.id;
+                  const prevStrokes = secondaryPageData?.feedbackStrokes ?? [];
+                  const prevTexts = secondaryPageData?.feedbackTexts ?? [];
+                  const prevStickers = secondaryPageData?.stickers ?? [];
+                  const sSet = new Set(payload.strokeIds);
+                  const tSet = new Set(payload.textIds);
+                  const stSet = new Set(payload.stickerIds);
+                  const nextStrokes = prevStrokes.filter((s) => !sSet.has(s.id));
+                  const nextTexts = prevTexts.filter((t) => !tSet.has(t.id));
+                  const nextStickers = prevStickers.filter((st) => !stSet.has(st.id));
+                  workspaceHistory.getStack(secondaryScopeKey).push(
+                    createCommand({
+                      kind: 'stroke:erase',
+                      label: '批次刪除副文件批改',
+                      scopeKey: secondaryScopeKey,
+                      execute: () => applyFeedbackLocally(stuId, pid, nextStrokes, nextTexts, nextStickers),
+                      undo: () => applyFeedbackLocally(stuId, pid, prevStrokes, prevTexts, prevStickers),
+                    }),
                   );
+                  setActiveUndoScopeKey(secondaryScopeKey);
+                  syncHistoryUi(secondaryScopeKey);
                 }}
-                onCommitTexts={(_prev, next) => {
-                  applyFeedbackLocally(
-                    activeStudent.id,
-                    secondaryPage.id,
-                    secondaryPageData?.feedbackStrokes ?? [],
-                    next,
-                    secondaryPageData?.stickers ?? [],
-                  );
-                }}
-                onCommitStickers={(_prev, next) => {
-                  applyFeedbackLocally(
-                    activeStudent.id,
-                    secondaryPage.id,
-                    secondaryPageData?.feedbackStrokes ?? [],
-                    secondaryPageData?.feedbackTexts ?? [],
-                    next,
-                  );
-                }}
+                onGestureUndo={() => runScopedUndo(secondaryScopeKey)}
+                onGestureRedo={() => runScopedRedo(secondaryScopeKey)}
+                onQuickSwitchPenEraser={handleQuickSwitchPenEraser}
                 onUploadVoiceNote={(blob, ext) =>
                   uploadVoiceNoteToStorage(lesson.id, `${activeStudent.id}_${Date.now()}`, blob, ext)
                 }
@@ -2714,6 +2811,56 @@ export function GradingPage() {
               )}
             </div>
           </div>
+          );
+        })()}
+
+        {/* 共用浮動工具箱移至全寬容器外層：並排模式下絕不被困在左半邊，可自由貼靠最左／最右／置中或收埋成 360° 小圓點 */}
+        {activePage && (
+          <FloatingToolDock
+            mode="grading"
+            contained
+            activeTool={tool.activeTool === 'zone' ? 'pen' : tool.activeTool}
+            color={tool.color}
+            highlighterColor={tool.highlighterColor}
+            penWidthRatio={tool.penWidthRatio}
+            highlighterWidthRatio={tool.highlighterWidthRatio}
+            activeStampId={tool.activeStampId}
+            stickerBgStyle={tool.stickerBgStyle}
+            onChangeStickerBgStyle={tool.setStickerBgStyle}
+            customComments={customComments}
+            customScoreStamps={customScoreStamps}
+            customBookmarkTags={customBookmarkTags}
+            applePencilOnly={tool.applePencilOnly}
+            doubleTapSwitchEnabled={tool.doubleTapSwitchEnabled}
+            dockPosition={tool.dockPosition}
+            openPopover={tool.openPopover}
+            canUndo={tool.canUndo}
+            canRedo={tool.canRedo}
+            nextUndoLabel={tool.nextUndoLabel}
+            nextRedoLabel={tool.nextRedoLabel}
+            canClearPage={
+              feedbackStrokes.length > 0 || feedbackTexts.length > 0 || stickers.length > 0
+            }
+            onSelectTool={tool.setTool}
+            onSelectColor={tool.setColor}
+            onSelectHighlighterColor={tool.setHighlighterColor}
+            onSelectPenWidth={tool.setPenWidthRatio}
+            onSelectHighlighterWidth={tool.setHighlighterWidthRatio}
+            onSelectStamp={tool.selectStamp}
+            onAddCustomComment={handleAddCustomComment}
+            onRemoveCustomComment={handleRemoveCustomComment}
+            onAddCustomScoreStamp={handleAddCustomScoreStamp}
+            onRemoveCustomScoreStamp={handleRemoveCustomScoreStamp}
+            onAddCustomBookmarkTag={handleAddCustomBookmarkTag}
+            onRemoveCustomBookmarkTag={handleRemoveCustomBookmarkTag}
+            onToggleApplePencilOnly={tool.toggleApplePencilOnly}
+            onToggleDoubleTapSwitch={tool.toggleDoubleTapSwitch}
+            onChangeDockPosition={tool.setDockPosition}
+            onTogglePopover={tool.setOpenPopover}
+            onClearPage={handleClearPage}
+            onUndo={() => runScopedUndo(activeUndoScopeKey ?? scopeKey)}
+            onRedo={() => runScopedRedo(activeUndoScopeKey ?? scopeKey)}
+          />
         )}
 
         {isSplitDocked && schemeDockSide === 'right' && (
