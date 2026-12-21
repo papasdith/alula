@@ -161,9 +161,22 @@ export async function uploadRawFileToStorage(
   file: File,
 ): Promise<string> {
   const sb = requireSupabase();
-  const ext = file.name.split('.').pop()?.toLowerCase() || 'pdf';
-  const path = `${lessonId}/${fileKey}.${ext}`;
-  const contentType = file.type || 'application/pdf';
+  // Google Drive 匯出檔案常見無副檔名或含中文／斜線（如 `2627 上考卷二 26/2`），必須強制取安全副檔名避免觸發 Storage Invalid Key
+  const mime = (file.type || '').toLowerCase();
+  const rawDotExt = file.name.includes('.') ? file.name.split('.').pop()?.toLowerCase() ?? '' : '';
+  const safeDotExt = /^[a-z0-9]{2,5}$/.test(rawDotExt) ? rawDotExt : '';
+  const ext = mime.includes('pdf')
+    ? 'pdf'
+    : mime.includes('png')
+      ? 'png'
+      : mime.includes('webp')
+        ? 'webp'
+        : mime.includes('jpeg') || mime.includes('jpg')
+          ? 'jpg'
+          : safeDotExt || 'pdf';
+  const safeFileKey = fileKey.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const path = `${lessonId}/${safeFileKey}.${ext}`;
+  const contentType = file.type || (ext === 'pdf' ? 'application/pdf' : `image/${ext}`);
 
   // 若 Vercel 已設定 Cloudflare R2，優先直傳整份 PDF／掃描大圖至 R2（零 Supabase Egress）
   const { data: sessData } = await sb.auth.getSession();
