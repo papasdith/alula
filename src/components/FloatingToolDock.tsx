@@ -148,7 +148,27 @@ export function FloatingToolDock({
       return false;
     }
   });
-  const orbDragRef = useRef<{ startX: number; moved: boolean } | null>(null);
+  const [orbOffset, setOrbOffset] = useState<{ x: number; y: number } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = window.localStorage.getItem('alula_dock_orb_pos');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { x?: number; y?: number };
+      if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+        return { x: parsed.x, y: parsed.y };
+      }
+    } catch {
+      // 忽略
+    }
+    return null;
+  });
+  const orbDragRef = useRef<{
+    startClientX: number;
+    startClientY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
   const stampLongPressRef = useRef<number | null>(null);
   const stampLongPressedRef = useRef(false);
 
@@ -307,7 +327,7 @@ export function FloatingToolDock({
         ? 'items-end pr-3 sm:pr-5 pl-3'
         : 'items-center px-3';
 
-  // Apple Notes 風格「收埋縮細小圓掣」：完全唔遮題目，輕點展開、左右拖曳可貼靠左／中／右邊緣
+  // Apple Notes 風格「自由懸浮小圓掣」：可拖去畫面任何位置（上下左右四角皆可），輕點展開、鬆手自動記住座標
   if (isDockMinimized) {
     const ActiveIcon =
       activeTool === 'highlighter'
@@ -334,54 +354,92 @@ export function FloatingToolDock({
           ? color
           : '#537B9C';
 
+    const clampOrb = (x: number, y: number) => {
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
+      const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
+      return {
+        x: Math.max(12, Math.min(vw - 56, Math.round(x))),
+        y: Math.max(64, Math.min(vh - 64, Math.round(y))),
+      };
+    };
+
+    const defaultOrbPos = () => {
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
+      const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
+      const x =
+        dockPosition === 'left' ? 20 : dockPosition === 'right' ? vw - 64 : Math.round(vw / 2 - 22);
+      return clampOrb(x, vh - 76);
+    };
+
+    const pos = orbOffset ? clampOrb(orbOffset.x, orbOffset.y) : defaultOrbPos();
+
     return (
-      <div
-        className={`pointer-events-none ${
-          contained ? 'absolute inset-x-0 bottom-3' : 'fixed inset-x-0 bottom-3.5'
-        } z-30 flex flex-col ${alignClass}`}
-      >
-        <button
-          type="button"
-          onPointerDown={(e) => {
-            e.stopPropagation();
-            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-            orbDragRef.current = { startX: e.clientX, moved: false };
-          }}
-          onPointerMove={(e) => {
-            const drag = orbDragRef.current;
-            if (!drag) return;
-            if (Math.abs(e.clientX - drag.startX) > 16) {
-              drag.moved = true;
+      <button
+        type="button"
+        style={{ left: `${pos.x}px`, top: `${pos.y}px` }}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          orbDragRef.current = {
+            startClientX: e.clientX,
+            startClientY: e.clientY,
+            originX: pos.x,
+            originY: pos.y,
+            moved: false,
+          };
+        }}
+        onPointerMove={(e) => {
+          const drag = orbDragRef.current;
+          if (!drag) return;
+          e.stopPropagation();
+          const dx = e.clientX - drag.startClientX;
+          const dy = e.clientY - drag.startClientY;
+          if (Math.hypot(dx, dy) > 6) {
+            drag.moved = true;
+          }
+          if (drag.moved) {
+            setOrbOffset(clampOrb(drag.originX + dx, drag.originY + dy));
+          }
+        }}
+        onPointerUp={(e) => {
+          const drag = orbDragRef.current;
+          orbDragRef.current = null;
+          if (!drag) return;
+          e.stopPropagation();
+          if (drag.moved) {
+            const finalPos = clampOrb(
+              drag.originX + (e.clientX - drag.startClientX),
+              drag.originY + (e.clientY - drag.startClientY),
+            );
+            setOrbOffset(finalPos);
+            try {
+              window.localStorage.setItem('alula_dock_orb_pos', JSON.stringify(finalPos));
+            } catch {
+              // 忽略
             }
-          }}
-          onPointerUp={(e) => {
-            const drag = orbDragRef.current;
-            orbDragRef.current = null;
-            if (!drag) return;
-            if (drag.moved && onChangeDockPosition) {
-              const vw = window.innerWidth || 1024;
-              const ratio = e.clientX / vw;
-              const nextPos: DockPosition =
+            if (onChangeDockPosition && typeof window !== 'undefined') {
+              const ratio = (finalPos.x + 22) / (window.innerWidth || 1024);
+              const nextDock: DockPosition =
                 ratio < 0.34 ? 'left' : ratio > 0.66 ? 'right' : 'center';
-              onChangeDockPosition(nextPos);
-            } else {
-              toggleDockMinimized(false);
+              onChangeDockPosition(nextDock);
             }
-          }}
-          onPointerCancel={() => {
-            orbDragRef.current = null;
-          }}
-          aria-label="展開工具列（左右拖曳可移至左／中／右）"
-          title="輕點展開工具列｜左右拖曳可貼靠左／中／右邊緣"
-          className="pointer-events-auto relative flex h-11 w-11 cursor-pointer touch-none items-center justify-center rounded-full border border-[#DCDCD5] bg-white/95 text-[#2F3330] shadow-[0_8px_24px_rgba(30,58,95,0.18)] backdrop-blur-xl transition hover:scale-105 active:scale-95"
-        >
-          <ActiveIcon className="h-5 w-5" style={{ color: activeAccentColor }} />
-          <span
-            className="absolute right-1.5 bottom-1.5 h-2.5 w-2.5 rounded-full border border-white shadow-2xs"
-            style={{ backgroundColor: activeAccentColor }}
-          />
-        </button>
-      </div>
+          } else {
+            toggleDockMinimized(false);
+          }
+        }}
+        onPointerCancel={() => {
+          orbDragRef.current = null;
+        }}
+        aria-label="展開工具列（可自由拖曳至畫面任何位置）"
+        title="輕點展開工具列｜按住可自由拖曳去畫面任何角落"
+        className="fixed z-40 flex h-11 w-11 cursor-grab touch-none items-center justify-center rounded-full border border-[#DCDCD5] bg-white/95 text-[#2F3330] shadow-[0_8px_24px_rgba(30,58,95,0.20)] backdrop-blur-xl transition-transform hover:scale-105 active:scale-95 active:cursor-grabbing"
+      >
+        <ActiveIcon className="h-5 w-5" style={{ color: activeAccentColor }} />
+        <span
+          className="absolute right-1.5 bottom-1.5 h-2.5 w-2.5 rounded-full border border-white shadow-2xs"
+          style={{ backgroundColor: activeAccentColor }}
+        />
+      </button>
     );
   }
 
