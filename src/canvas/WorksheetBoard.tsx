@@ -173,6 +173,7 @@ export function WorksheetBoard({
 }: WorksheetBoardProps) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const touchSwipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  const scrollerPinchRef = useRef<{ startDist: number; startZoom: number } | null>(null);
   const paperRef = useRef<HTMLDivElement>(null);
   const rawBaseImageUrl = baseImageUrlOverride || page.baseImageUrl;
   const { resolvedUrl: resolvedBaseImageUrl, isRenderingPdf } = useResolvedPageImageUrl(
@@ -1656,6 +1657,18 @@ export function WorksheetBoard({
       <div
         ref={scrollerRef}
         onTouchStart={(e) => {
+          // 雙指捏合縮放（支援左右並排副文件與紙張外緣空白區，任何位置皆可順滑兩指縮放）
+          if (e.touches.length === 2) {
+            touchSwipeRef.current = null;
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            scrollerPinchRef.current = {
+              startDist: Math.max(10, Math.hypot(dx, dy)),
+              startZoom: zoom,
+            };
+            return;
+          }
+          scrollerPinchRef.current = null;
           if (!onSwipeHorizontal || e.touches.length !== 1 || zoom > 1.05) {
             touchSwipeRef.current = null;
             return;
@@ -1687,9 +1700,23 @@ export function WorksheetBoard({
           touchSwipeRef.current = { x: t.clientX, y: t.clientY, t: Date.now() };
         }}
         onTouchMove={(e) => {
+          if (e.touches.length === 2 && scrollerPinchRef.current) {
+            touchSwipeRef.current = null;
+            const dx = e.touches[0].clientX - e.touches[1].clientX;
+            const dy = e.touches[0].clientY - e.touches[1].clientY;
+            const dist = Math.hypot(dx, dy);
+            const nextZoom = clampZoom(
+              scrollerPinchRef.current.startZoom * (dist / scrollerPinchRef.current.startDist),
+            );
+            onZoomChange(nextZoom);
+            return;
+          }
           if (e.touches.length > 1) touchSwipeRef.current = null;
         }}
         onTouchEnd={(e) => {
+          if (e.touches.length < 2) {
+            scrollerPinchRef.current = null;
+          }
           const start = touchSwipeRef.current;
           touchSwipeRef.current = null;
           if (!start || !onSwipeHorizontal || e.changedTouches.length !== 1) return;
@@ -1705,6 +1732,7 @@ export function WorksheetBoard({
         }}
         onTouchCancel={() => {
           touchSwipeRef.current = null;
+          scrollerPinchRef.current = null;
         }}
         className="flex-1 select-none overflow-auto overscroll-none px-3 pt-7 pb-32 [-webkit-overflow-scrolling:touch]"
       >

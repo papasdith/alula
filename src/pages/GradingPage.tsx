@@ -2595,7 +2595,7 @@ export function GradingPage() {
                       .sort((a, b) => a.sortOrder - b.sortOrder)[0];
                     setSecondaryPageId(firstP?.id ?? null);
                   }}
-                  className="max-w-44 truncate rounded-lg border border-[#DCDCD5] bg-[#FAF9F6] px-2 py-0.5 text-xs font-bold text-[#2F3330] outline-none focus:border-[#537B9C]"
+                  className="max-w-48 truncate rounded-lg border border-[#DCDCD5] bg-[#FAF9F6] px-2 py-0.5 text-xs font-bold text-[#2F3330] outline-none focus:border-[#537B9C]"
                 >
                   {documents.map((doc) => (
                     <option key={doc.id} value={doc.id}>
@@ -2603,35 +2603,6 @@ export function GradingPage() {
                     </option>
                   ))}
                 </select>
-                {secondaryDocPages.length > 1 && (
-                  <div className="flex items-center gap-0.5 text-[11px] font-bold text-[#4A4D4A]">
-                    <button
-                      type="button"
-                      disabled={secondaryPageIndex <= 0}
-                      onClick={() => {
-                        const prevP = secondaryDocPages[secondaryPageIndex - 1];
-                        if (prevP) setSecondaryPageId(prevP.id);
-                      }}
-                      className="rounded px-1.5 py-0.5 hover:bg-[#F3F2EE] disabled:opacity-30"
-                    >
-                      ‹
-                    </button>
-                    <span className="tabular-nums">
-                      {secondaryPageIndex + 1}/{secondaryDocPages.length}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={secondaryPageIndex >= secondaryDocPages.length - 1}
-                      onClick={() => {
-                        const nextP = secondaryDocPages[secondaryPageIndex + 1];
-                        if (nextP) setSecondaryPageId(nextP.id);
-                      }}
-                      className="rounded px-1.5 py-0.5 hover:bg-[#F3F2EE] disabled:opacity-30"
-                    >
-                      ›
-                    </button>
-                  </div>
-                )}
               </div>
               <button
                 type="button"
@@ -2702,7 +2673,45 @@ export function GradingPage() {
                 onUploadVoiceNote={(blob, ext) =>
                   uploadVoiceNoteToStorage(lesson.id, `${activeStudent.id}_${Date.now()}`, blob, ext)
                 }
+                onSwipeHorizontal={(delta) => {
+                  const target = secondaryDocPages[secondaryPageIndex + delta];
+                  if (target) setSecondaryPageId(target.id);
+                }}
               />
+              {/* 右側副文件專屬獨立貼底翻頁膠囊（與左側完全同款，左右獨立互不連動） */}
+              {secondaryDocPages.length > 1 && (
+                <div className="no-touch-select absolute right-2.5 bottom-2.5 z-35 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/88 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md">
+                  <button
+                    type="button"
+                    disabled={secondaryPageIndex <= 0}
+                    onClick={() => {
+                      const prevP = secondaryDocPages[secondaryPageIndex - 1];
+                      if (prevP) setSecondaryPageId(prevP.id);
+                    }}
+                    title="副文件上一頁（不影響左邊文件）"
+                    aria-label="副文件上一頁"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full transition hover:bg-[#EFE8DB] active:scale-95 disabled:opacity-30"
+                  >
+                    ‹
+                  </button>
+                  <span className="px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums">
+                    {secondaryPageIndex + 1}/{secondaryDocPages.length}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={secondaryPageIndex >= secondaryDocPages.length - 1}
+                    onClick={() => {
+                      const nextP = secondaryDocPages[secondaryPageIndex + 1];
+                      if (nextP) setSecondaryPageId(nextP.id);
+                    }}
+                    title="副文件下一頁（不影響左邊文件）"
+                    aria-label="副文件下一頁"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-full transition hover:bg-[#EFE8DB] active:scale-95 disabled:opacity-30"
+                  >
+                    ›
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}
