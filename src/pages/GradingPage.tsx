@@ -225,9 +225,8 @@ export function GradingPage() {
   );
 
   const activeDoc = useMemo(() => {
-    if (lesson?.mode === 'batch') return documents[0] ?? null;
     return documents.find((d) => d.id === activeDocId) ?? documents[0] ?? null;
-  }, [lesson?.mode, documents, activeDocId]);
+  }, [documents, activeDocId]);
 
   const docPages = useMemo(
     () =>
@@ -2281,7 +2280,7 @@ export function GradingPage() {
       {gradingViewMode === 'matrix' ? (
         <ClassViewWorkMatrix
           initialSubView="matrix"
-          documents={lesson.mode === 'batch' ? documents.slice(0, 1) : documents}
+          documents={documents}
           pages={pages}
           zones={zones}
           orderedZones={orderedZones}
@@ -2489,7 +2488,7 @@ export function GradingPage() {
             earnedScore={effectiveScoreDisplay.earned}
             maxScore={effectiveScoreDisplay.max}
             anonymousMode={anonymousMode}
-            documents={lesson.mode === 'batch' ? documents.slice(0, 1) : documents}
+            documents={documents}
             activeDocId={activeDoc?.id ?? null}
             onSelectDoc={store.setActiveDocId}
             activePageIndex={activePageIndex}
@@ -3361,7 +3360,7 @@ export function GradingPage() {
 
       {isPageGridOpen && (
         <PageGridModal
-          documents={lesson.mode === 'batch' ? documents.slice(0, 1) : documents}
+          documents={documents}
           pages={pages}
           activeDocId={activeDoc?.id ?? null}
           activePageId={activePage?.id ?? null}

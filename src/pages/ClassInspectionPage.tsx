@@ -138,7 +138,7 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
 
   const visibleDocuments = useMemo(() => {
     if (!bundle) return [];
-    return bundle.lesson.mode === 'batch' ? bundle.documents.slice(0, 1) : bundle.documents;
+    return bundle.documents;
   }, [bundle]);
 
   const activeDoc = useMemo(

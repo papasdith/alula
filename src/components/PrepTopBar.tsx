@@ -214,12 +214,12 @@ export function PrepTopBar({
       {/* 第 2 行：文件分頁（批次模式僅顯示 Control 卷徽章）＋ 子模式 ＋ 精簡頁碼 */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
         <div className="flex flex-wrap items-center gap-1.5">
-          {lesson.mode === 'batch' ? (
+          {lesson.mode === 'batch' && documents.length <= 1 ? (
             <span className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#C2D4E3] bg-[#EBF2F7] px-3 py-1.5 text-xs font-bold text-[#355570]">
               📑 Control 卷（基準框題範本）
             </span>
           ) : (
-            documents.map((doc) => {
+            documents.map((doc, idx) => {
               const active = activeDocId === doc.id;
               return (
                 <button
@@ -232,7 +232,7 @@ export function PrepTopBar({
                       : 'border border-[#E4E3DD] bg-[#F4F3EF] text-[#383B38] hover:bg-[#EAE9E3]'
                   }`}
                 >
-                  {doc.title}
+                  {lesson.mode === 'batch' && idx === 0 ? `📑 ${doc.title}（學生卷）` : doc.title}
                 </button>
               );
             })

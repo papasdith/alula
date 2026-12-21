@@ -117,9 +117,8 @@ export function PrepPage() {
   const tool = useToolStore();
 
   const activeDoc = useMemo(() => {
-    if (lesson?.mode === 'batch') return documents[0] ?? null;
     return documents.find((d) => d.id === activeDocId) ?? documents[0] ?? null;
-  }, [lesson?.mode, documents, activeDocId]);
+  }, [documents, activeDocId]);
   const docPages = useMemo(
     () =>
       activeDoc

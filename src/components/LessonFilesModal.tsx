@@ -338,64 +338,93 @@ export function LessonFilesModal({
                 </div>
               )}
 
-              {/* 若意外出現多於 1 份範本文件，提供一鍵全部清理 */}
-              {documents.length > 1 && (
-                <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5">
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs font-extrabold text-amber-900">
-                      偵測到 {documents.length - 1} 份多餘基準範本（建議一鍵清理，只保留主 Control 卷）
-                    </p>
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (
-                          !window.confirm(
-                            `確定一次清理全部 ${documents.length - 1} 份多餘範本，只保留主 Control 卷嗎？`,
-                          )
-                        ) {
-                          return;
-                        }
-                        for (let i = 1; i < documents.length; i++) {
-                          await onDeleteDocument(documents[i].id);
-                        }
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      一鍵清理全部多餘範本
-                    </button>
-                  </div>
-                  <div className="space-y-1.5">
-                    {documents.map((doc, idx) => {
-                      const pageCount = pages.filter((p) => p.documentId === doc.id).length;
-                      return (
-                        <div
-                          key={doc.id}
-                          className="flex items-center justify-between rounded-xl border border-amber-200/70 bg-white px-3 py-1.5 text-xs"
-                        >
-                          <span className="truncate font-bold text-[#1C1917]">
-                            {doc.title}（共 {pageCount} 頁）{idx === 0 ? ' · 主基準範本' : ''}
-                          </span>
-                          {idx > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (window.confirm(`確定刪除多餘範本「${doc.title}」嗎？`)) {
-                                  void onDeleteDocument(doc.id);
-                                }
-                              }}
-                              className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                              刪除多餘範本
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+              {/* 卡 B：上載「全班共用範本／評分紙」（上載 1 次，每人自動擁有一份可獨立圈改，並支援並排批改與合併匯出 PDF） */}
+              <div className="rounded-2xl border border-[#C2D4E3] bg-[#EBF2F7]/50 p-4">
+                <h3 className="text-xs font-extrabold text-[#355570]">
+                  新增「全班共用範本／評分紙」（上載 1 次，每人各有一份）
+                </h3>
+                <p className="mt-0.5 mb-3 text-[11px] text-[#57534E]">
+                  適合上載「甲部評分紙」、「乙部評分紙」、「評分量表」等：老師只需上載一次，每位學生都會獨立保存自己的圈改與分數，支援「雙文件並排」一邊睇作文一邊圈評分紙。
+                </p>
+                <div className="flex flex-col gap-2.5 sm:flex-row">
+                  <input
+                    type="text"
+                    value={newDocTitle}
+                    onChange={(e) => setNewDocTitle(e.target.value)}
+                    placeholder="名稱（留空則用檔名，例如：甲部評分紙、乙部評分紙）"
+                    className="flex-1 rounded-xl border border-[#C2D4E3] bg-white px-3.5 py-2 text-sm outline-none focus:border-[#355570]"
+                  />
+                  <button
+                    type="button"
+                    disabled={progress !== null}
+                    onClick={() => newDocFileInputRef.current?.click()}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#355570] px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#294359] disabled:opacity-50"
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    上載共用範本／評分紙
+                  </button>
+                  <input
+                    ref={newDocFileInputRef}
+                    type="file"
+                    multiple
+                    accept=".pdf,image/jpeg,image/png,image/webp"
+                    onChange={handleNewDocUpload}
+                    className="hidden"
+                  />
                 </div>
-              )}
+                {progress && (
+                  <div className="mt-3 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-[#355570] shadow-2xs">
+                    正在解析「{progress.fileName}」：第 {progress.current} / {progress.total} 頁…
+                  </div>
+                )}
+              </div>
+
+              {/* 批次功課文件清單（區分「學生答卷」與「全班共用範本／評分紙」） */}
+              <div className="rounded-2xl border border-[#E6E5DF] bg-white p-3.5">
+                <p className="mb-2 text-xs font-extrabold text-[#383B38]">
+                  本功課文件清單（共 {documents.length} 份）
+                </p>
+                <div className="space-y-1.5">
+                  {documents.map((doc, idx) => {
+                    const pageCount = pages.filter((p) => p.documentId === doc.id).length;
+                    return (
+                      <div
+                        key={doc.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[#ECEBE5] bg-[#FAF9F6] px-3 py-2 text-xs"
+                      >
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="truncate font-bold text-[#1C1917]">
+                            {doc.title}（{pageCount} 頁）
+                          </span>
+                          <span
+                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              idx === 0
+                                ? 'bg-[#F2F3F0] text-[#57534E]'
+                                : 'bg-[#EBF2F7] text-[#355570]'
+                            }`}
+                          >
+                            {idx === 0 ? '每人獨立掃描答卷' : '全班共用範本／評分紙'}
+                          </span>
+                        </div>
+                        {idx > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm(`確定刪除範本／評分紙「${doc.title}」嗎？`)) {
+                                void onDeleteDocument(doc.id);
+                              }
+                            }}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            刪除
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           ) : (
             <>
