@@ -15,11 +15,27 @@ import { resolveRenderablePageImageUrl } from './pdfPageCache';
 function loadHtmlImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (/^https?:\/\//i.test(src)) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error('無法載入工作紙底圖'));
     img.src = src;
   });
+}
+
+async function loadImageViaCorsFetch(url: string): Promise<HTMLImageElement> {
+  const res = await fetch(url, { mode: 'cors', cache: 'reload' });
+  if (!res.ok) {
+    throw new Error(`無法載入工作紙底圖（HTTP ${res.status}）`);
+  }
+  const blob = await res.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    return await loadHtmlImage(objectUrl);
+  } finally {
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl), 15_000);
+  }
 }
 
 function drawRoundedRect(
@@ -290,10 +306,36 @@ async function loadCachedImage(
 ): Promise<HTMLImageElement> {
   const existing = cache.get(url);
   if (existing) return existing;
-  const resolvedUrl = await resolveRenderablePageImageUrl(url, 1500);
-  const loaded = await loadHtmlImage(resolvedUrl);
-  cache.set(url, loaded);
-  return loaded;
+
+  try {
+    const resolvedUrl = await resolveRenderablePageImageUrl(url, 1500);
+    const loaded = await loadHtmlImage(resolvedUrl);
+    cache.set(url, loaded);
+    return loaded;
+  } catch (firstErr) {
+    // 常見元兇：頁面 <img> 曾無 crossOrigin 載入過同一張圖，導致匯出加 crossOrigin='anonymous' 撞中非 CORS 磁碟快取而報錯；
+    // 改用 fetch(mode: 'cors', cache: 'reload') 抓成同源 Blob 即可 100% 繞過快取碰撞且不污染 Canvas。
+    if (/^https?:\/\//i.test(url) && !/#page=\d+/i.test(url) && !/\.pdf(?:[?#]|$)/i.test(url)) {
+      try {
+        const fetched = await loadImageViaCorsFetch(url);
+        cache.set(url, fetched);
+        return fetched;
+      } catch {
+        const sep = url.includes('?') ? '&' : '?';
+        const retried = await loadImageViaCorsFetch(`${url}${sep}_pdf=${Date.now()}`);
+        cache.set(url, retried);
+        return retried;
+      }
+    }
+    // PDF 頁面若首次渲染遇暫時性錯誤，降解析度重試一次
+    if (/#page=\d+/i.test(url) || /\.pdf(?:[?#]|$)/i.test(url)) {
+      const retryUrl = await resolveRenderablePageImageUrl(url, 1200);
+      const loaded = await loadHtmlImage(retryUrl);
+      cache.set(url, loaded);
+      return loaded;
+    }
+    throw firstErr;
+  }
 }
 
 function resolveOrderedPages(
