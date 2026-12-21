@@ -21,8 +21,8 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
   {
     title: '批改跳轉與打分',
     items: [
-      { keys: ['Space', 'Enter'], desc: '跳到下一題（無題目框則下一頁）' },
-      { keys: ['Shift + Space / Enter'], desc: '返回上一題（無題目框則上一頁）' },
+      { keys: ['Space', 'Enter'], desc: '依模式跳下一頁（按頁）或下一題（按題／單人），鎖定於目前文件內' },
+      { keys: ['Shift + Space / Enter'], desc: '依模式返回上一頁或上一題（鎖定於目前文件內）' },
       { keys: ['Shift + Q'], desc: '開啟快速跳題選單（↑↓ 選擇，Enter 跳至該頁）' },
       { keys: ['Shift + S'], desc: '開啟快速切換學生選單（↑↓ 選擇，Enter 切換）' },
       { keys: ['←', '→'], desc: '依批改模式切題／換學生／換頁' },

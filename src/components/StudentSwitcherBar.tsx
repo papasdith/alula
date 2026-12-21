@@ -46,6 +46,8 @@ export interface StudentSwitcherBarProps {
   isFullscreen: boolean;
   isSplitMarkingOpen?: boolean;
   onToggleSplitMarking?: () => void;
+  isSplitDocOpen?: boolean;
+  onToggleSplitDoc?: () => void;
   onBack: () => void;
   onSwitchToPrep: () => void;
   onSelectStudent: (studentId: string) => void;
@@ -80,6 +82,8 @@ export function StudentSwitcherBar({
   isFullscreen,
   isSplitMarkingOpen = false,
   onToggleSplitMarking,
+  isSplitDocOpen = false,
+  onToggleSplitDoc,
   onBack,
   onSwitchToPrep,
   onSelectStudent,
@@ -333,6 +337,22 @@ export function StudentSwitcherBar({
                 <span className="hidden sm:inline">
                   {isSplitMarkingOpen ? '左右欄中' : '左右欄'}
                 </span>
+              </button>
+            )}
+
+            {documents.length >= 2 && onToggleSplitDoc && (
+              <button
+                type="button"
+                onClick={onToggleSplitDoc}
+                title="同時並排開啟兩份文件批改（例如左邊看學生作文、右邊即時圈評分量表；學生端與匯出 PDF 兩份皆完整顯示）"
+                className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-bold shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition active:scale-[0.99] ${
+                  isSplitDocOpen
+                    ? 'border-[#537B9C] bg-[#537B9C] text-white'
+                    : 'border-[#C2D4E3] bg-[#EBF2F7] text-[#355570] hover:bg-[#DFEAF2]'
+                }`}
+              >
+                <Columns2 className="h-3.5 w-3.5" />
+                <span>{isSplitDocOpen ? '雙文件中' : '雙文件並排'}</span>
               </button>
             )}
 

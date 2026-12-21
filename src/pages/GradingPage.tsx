@@ -146,6 +146,11 @@ export function GradingPage() {
   const [isScoringFormulaOpen, setIsScoringFormulaOpen] = useState(false);
   const [isRubricPanelOpen, setIsRubricPanelOpen] = useState(false);
   const [rubricPanelLayout, setRubricPanelLayout] = useState<'floating' | 'docked'>('docked');
+  // 雙文件並排多工批改（例如左邊開學生作文、右邊同步圈評分量表，學生端與匯出 PDF 兩份皆完整顯示）
+  const [isSplitDocOpen, setIsSplitDocOpen] = useState(false);
+  const [secondaryDocId, setSecondaryDocId] = useState<string | null>(null);
+  const [secondaryPageId, setSecondaryPageId] = useState<string | null>(null);
+  const [secondaryZoom, setSecondaryZoom] = useState(1);
   const [classroomControl, setClassroomControl] = useState<ClassroomControlState>({
     frozen: false,
     freezeMessage: '老師暫停作答中，請抬頭聆聽講解。',
@@ -274,6 +279,50 @@ export function GradingPage() {
       return a.x - b.x;
     });
   }, [documents, pages, zones]);
+
+  const activeDocZones = useMemo(() => {
+    const pageIdSet = new Set(docPages.map((p) => p.id));
+    return orderedZones.filter((z) => pageIdSet.has(z.pageId));
+  }, [orderedZones, docPages]);
+
+  const secondaryDoc = useMemo(() => {
+    if (documents.length < 2) return null;
+    if (secondaryDocId) {
+      const found = documents.find((d) => d.id === secondaryDocId);
+      if (found) return found;
+    }
+    return documents.find((d) => d.id !== activeDoc?.id) ?? documents[1] ?? null;
+  }, [documents, secondaryDocId, activeDoc?.id]);
+
+  const secondaryDocPages = useMemo(() => {
+    if (!secondaryDoc) return [];
+    return pages
+      .filter((p) => p.documentId === secondaryDoc.id)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  }, [pages, secondaryDoc]);
+
+  const secondaryPage = useMemo(() => {
+    if (secondaryDocPages.length === 0) return null;
+    if (secondaryPageId) {
+      const found = secondaryDocPages.find((p) => p.id === secondaryPageId);
+      if (found) return found;
+    }
+    return secondaryDocPages[0] ?? null;
+  }, [secondaryDocPages, secondaryPageId]);
+
+  const secondaryPageIndex = useMemo(
+    () => (secondaryPage ? secondaryDocPages.findIndex((p) => p.id === secondaryPage.id) : 0),
+    [secondaryDocPages, secondaryPage],
+  );
+
+  const secondaryPageData = useMemo(() => {
+    if (!activeStudent || !secondaryPage) return null;
+    return (
+      studentPageData.find(
+        (pd) => pd.studentDocId === activeStudent.id && pd.pageId === secondaryPage.id,
+      ) ?? null
+    );
+  }, [studentPageData, activeStudent, secondaryPage]);
 
   const currentPageData = useMemo(() => {
     if (!activeStudent || !activePage) return null;
@@ -628,26 +677,24 @@ export function GradingPage() {
       };
 
       const doStepQuestion = (delta: -1 | 1) => {
-        if (orderedZones.length <= 1) return false;
+        // 嚴格鎖定於「目前作用中的文件」內切題，絕不無故跳去另一份文件（如閱讀材料／評分量表）
+        const scopedZones = activeDocZones.length > 0 ? activeDocZones : orderedZones;
+        if (scopedZones.length <= 1) return false;
         const currentId =
           gradingViewMode === 'by_question'
             ? (viewingSchemeZoneId ??
               batchZoneId ??
               focusZoneState?.zoneId ??
               pageZones[0]?.id ??
-              orderedZones[0].id)
+              scopedZones[0].id)
             : (viewingSchemeZoneId ??
               focusZoneState?.zoneId ??
               pageZones[0]?.id ??
-              orderedZones[0].id);
-        const idx = orderedZones.findIndex((z) => z.id === currentId);
-        const nextIdx = idx < 0 ? 0 : (idx + delta + orderedZones.length) % orderedZones.length;
-        const nextZone = orderedZones[nextIdx];
+              scopedZones[0].id);
+        const idx = scopedZones.findIndex((z) => z.id === currentId);
+        const nextIdx = idx < 0 ? 0 : (idx + delta + scopedZones.length) % scopedZones.length;
+        const nextZone = scopedZones[nextIdx];
         if (nextZone.pageId !== activePage?.id) {
-          const targetPage = pages.find((p) => p.id === nextZone.pageId);
-          if (targetPage && targetPage.documentId !== activeDoc?.id) {
-            store.setActiveDocId(targetPage.documentId);
-          }
           store.setActivePageId(nextZone.pageId);
         }
         if (viewingSchemeZoneId !== null) {
@@ -662,9 +709,16 @@ export function GradingPage() {
 
       e.preventDefault();
       if (isSpaceKey || isEnterKey) {
-        // Space / Enter = 下一題（Shift + Space/Enter = 上一題）；若未設定題目框則自動跳下一頁／上一頁
+        // Space / Enter 完全跟隨目前批改模式（Shift 為反向），並嚴格鎖定於目前文件內：
+        // - 按頁批改（by_page）：下一頁／上一頁
+        // - 按題批改（by_question）：下一題／上一題
+        // - 單人批改（single）：本文件有題目框則切題，否則切頁
         const stepDelta: -1 | 1 = e.shiftKey ? -1 : 1;
-        if (orderedZones.length > 1) {
+        if (gradingViewMode === 'by_page') {
+          doStepPage(stepDelta);
+        } else if (gradingViewMode === 'by_question') {
+          doStepQuestion(stepDelta);
+        } else if (activeDocZones.length > 1) {
           doStepQuestion(stepDelta);
         } else if (docPages.length > 1) {
           doStepPage(stepDelta);
@@ -698,10 +752,10 @@ export function GradingPage() {
         return;
       }
 
-      // 單人批改（single）：左右切題（無框切頁），PageUp/PageDown 換學生
+      // 單人批改（single）：左右切題（只限目前文件；無框切頁），PageUp/PageDown 換學生
       if (isPageUpDown) {
         doStepStudent(delta);
-      } else if (orderedZones.length > 1) {
+      } else if (activeDocZones.length > 1) {
         doStepQuestion(delta);
       } else if (docPages.length > 1) {
         doStepPage(delta);
@@ -723,6 +777,7 @@ export function GradingPage() {
     docPages,
     activePageIndex,
     orderedZones,
+    activeDocZones,
     viewingSchemeZoneId,
     focusZoneState?.zoneId,
     pageZones,
@@ -1933,24 +1988,21 @@ export function GradingPage() {
   };
 
   const stepQuestion = (delta: -1 | 1, openSchemeIfClosed = true) => {
-    if (orderedZones.length === 0) return;
+    const scopedZones = activeDocZones.length > 0 ? activeDocZones : orderedZones;
+    if (scopedZones.length === 0) return;
     const currentId =
       viewingSchemeZoneId ??
       focusZoneState?.zoneId ??
       pageZones[0]?.id ??
-      orderedZones[0].id;
-    const idx = orderedZones.findIndex((z) => z.id === currentId);
+      scopedZones[0].id;
+    const idx = scopedZones.findIndex((z) => z.id === currentId);
     const nextIdx =
       idx < 0
         ? 0
-        : (idx + delta + orderedZones.length) % orderedZones.length;
-    const nextZone = orderedZones[nextIdx];
+        : (idx + delta + scopedZones.length) % scopedZones.length;
+    const nextZone = scopedZones[nextIdx];
 
     if (nextZone.pageId !== activePage?.id) {
-      const targetPage = pages.find((p) => p.id === nextZone.pageId);
-      if (targetPage && targetPage.documentId !== activeDoc?.id) {
-        store.setActiveDocId(targetPage.documentId);
-      }
       store.setActivePageId(nextZone.pageId);
     }
 
@@ -1964,10 +2016,10 @@ export function GradingPage() {
       setBatchZoneId(nextZone.id);
     }
 
-    if (delta === 1 && idx >= 0 && nextIdx === 0 && orderedZones.length > 1) {
-      store.showToast(`已循環回到第一題 ${nextZone.label}`, 'info');
-    } else if (delta === -1 && idx === 0 && orderedZones.length > 1) {
-      store.showToast(`已循環回到最後一題 ${nextZone.label}`, 'info');
+    if (delta === 1 && idx >= 0 && nextIdx === 0 && scopedZones.length > 1) {
+      store.showToast(`已循環回到本文件第一題 ${nextZone.label}`, 'info');
+    } else if (delta === -1 && idx === 0 && scopedZones.length > 1) {
+      store.showToast(`已循環回到本文件最後一題 ${nextZone.label}`, 'info');
     }
   };
 
@@ -2142,13 +2194,30 @@ export function GradingPage() {
         earnedScore={effectiveScoreDisplay.earned}
         maxScore={effectiveScoreDisplay.max}
         anonymousMode={anonymousMode}
-        documents={lesson.mode === 'batch' ? documents.slice(0, 1) : documents}
+        documents={documents}
         activeDocId={activeDoc?.id ?? null}
         activePageIndex={activePageIndex}
         pageCount={docPages.length}
         isFullscreen={isFullscreen}
         isSplitMarkingOpen={isSplitDocked}
         onToggleSplitMarking={handleToggleSplitMarking}
+        isSplitDocOpen={isSplitDocOpen}
+        onToggleSplitDoc={() => {
+          setIsSplitDocOpen((prev) => {
+            const next = !prev;
+            if (next && !secondaryDocId) {
+              const other = documents.find((d) => d.id !== activeDoc?.id) ?? documents[1] ?? null;
+              if (other) {
+                setSecondaryDocId(other.id);
+                const firstP = pages
+                  .filter((p) => p.documentId === other.id)
+                  .sort((a, b) => a.sortOrder - b.sortOrder)[0];
+                setSecondaryPageId(firstP?.id ?? null);
+              }
+            }
+            return next;
+          });
+        }}
         onBack={store.backToDashboard}
         onSwitchToPrep={() => store.setView('prep')}
         onSelectStudent={store.setActiveStudentId}
@@ -2507,6 +2576,136 @@ export function GradingPage() {
             />
           )}
         </div>
+
+        {isSplitDocOpen && secondaryDoc && secondaryPage && activeStudent && (
+          <div className="flex h-full w-full flex-1 flex-col border-l border-[#DCDCD5] bg-[#F4F3EF] md:w-[46%] md:max-w-[52%]">
+            <div className="flex items-center justify-between gap-2 border-b border-[#E6E5DF] bg-white px-3 py-1.5 text-xs">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="shrink-0 rounded bg-[#EBF2F7] px-1.5 py-0.5 text-[10px] font-bold text-[#355570]">
+                  副文件
+                </span>
+                <select
+                  aria-label="選擇右側並排文件"
+                  value={secondaryDoc.id}
+                  onChange={(e) => {
+                    const nextDocId = e.target.value;
+                    setSecondaryDocId(nextDocId);
+                    const firstP = pages
+                      .filter((p) => p.documentId === nextDocId)
+                      .sort((a, b) => a.sortOrder - b.sortOrder)[0];
+                    setSecondaryPageId(firstP?.id ?? null);
+                  }}
+                  className="max-w-44 truncate rounded-lg border border-[#DCDCD5] bg-[#FAF9F6] px-2 py-0.5 text-xs font-bold text-[#2F3330] outline-none focus:border-[#537B9C]"
+                >
+                  {documents.map((doc) => (
+                    <option key={doc.id} value={doc.id}>
+                      {doc.title}
+                    </option>
+                  ))}
+                </select>
+                {secondaryDocPages.length > 1 && (
+                  <div className="flex items-center gap-0.5 text-[11px] font-bold text-[#4A4D4A]">
+                    <button
+                      type="button"
+                      disabled={secondaryPageIndex <= 0}
+                      onClick={() => {
+                        const prevP = secondaryDocPages[secondaryPageIndex - 1];
+                        if (prevP) setSecondaryPageId(prevP.id);
+                      }}
+                      className="rounded px-1.5 py-0.5 hover:bg-[#F3F2EE] disabled:opacity-30"
+                    >
+                      ‹
+                    </button>
+                    <span className="tabular-nums">
+                      {secondaryPageIndex + 1}/{secondaryDocPages.length}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={secondaryPageIndex >= secondaryDocPages.length - 1}
+                      onClick={() => {
+                        const nextP = secondaryDocPages[secondaryPageIndex + 1];
+                        if (nextP) setSecondaryPageId(nextP.id);
+                      }}
+                      className="rounded px-1.5 py-0.5 hover:bg-[#F3F2EE] disabled:opacity-30"
+                    >
+                      ›
+                    </button>
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSplitDocOpen(false)}
+                className="rounded-lg px-2 py-0.5 text-[11px] font-semibold text-[#6B7278] hover:bg-[#F3F2EE] hover:text-[#2F3330]"
+              >
+                關閉並排
+              </button>
+            </div>
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              <WorksheetBoard
+                page={secondaryPage}
+                baseImageUrlOverride={secondaryPageData?.customBaseImageUrl}
+                editableLayer="feedback"
+                activeTool={tool.activeTool === 'zone' ? 'pen' : tool.activeTool}
+                color={tool.activeTool === 'highlighter' ? tool.highlighterColor : tool.color}
+                penWidthRatio={tool.penWidthRatio}
+                highlighterWidthRatio={tool.highlighterWidthRatio}
+                activeStampId={tool.activeStampId}
+                stickerBgStyle={tool.stickerBgStyle}
+                customComments={customComments}
+                customScoreStamps={customScoreStamps}
+                customBookmarkTags={customBookmarkTags}
+                applePencilOnly={tool.applePencilOnly}
+                doubleTapSwitchEnabled={tool.doubleTapSwitchEnabled}
+                studentStrokes={secondaryPageData?.studentStrokes ?? []}
+                studentTexts={secondaryPageData?.studentTexts ?? []}
+                feedbackStrokes={secondaryPageData?.feedbackStrokes ?? []}
+                feedbackTexts={secondaryPageData?.feedbackTexts ?? []}
+                stickers={secondaryPageData?.stickers ?? []}
+                zones={zones.filter((z) => z.pageId === secondaryPage.id)}
+                zoneScoreMap={zoneScoreMap}
+                onZoneScoreChange={(zoneId, score) => void handleZoneScoreChange(zoneId, score)}
+                selectedZoneId={viewingSchemeZoneId}
+                viewingSchemeZoneId={viewingSchemeZoneId}
+                zoom={secondaryZoom}
+                zoomPillSide="left"
+                onZoomChange={setSecondaryZoom}
+                onSelectZone={(id) => handleFocusZoneOnly(id)}
+                onToggleScheme={(id) => handleSelectZoneForScheme(id, true, true)}
+                onCommitStrokes={(_prev, next) => {
+                  applyFeedbackLocally(
+                    activeStudent.id,
+                    secondaryPage.id,
+                    next,
+                    secondaryPageData?.feedbackTexts ?? [],
+                    secondaryPageData?.stickers ?? [],
+                  );
+                }}
+                onCommitTexts={(_prev, next) => {
+                  applyFeedbackLocally(
+                    activeStudent.id,
+                    secondaryPage.id,
+                    secondaryPageData?.feedbackStrokes ?? [],
+                    next,
+                    secondaryPageData?.stickers ?? [],
+                  );
+                }}
+                onCommitStickers={(_prev, next) => {
+                  applyFeedbackLocally(
+                    activeStudent.id,
+                    secondaryPage.id,
+                    secondaryPageData?.feedbackStrokes ?? [],
+                    secondaryPageData?.feedbackTexts ?? [],
+                    next,
+                  );
+                }}
+                onUploadVoiceNote={(blob, ext) =>
+                  uploadVoiceNoteToStorage(lesson.id, `${activeStudent.id}_${Date.now()}`, blob, ext)
+                }
+              />
+            </div>
+          </div>
+        )}
 
         {isSplitDocked && schemeDockSide === 'right' && (
           <>
