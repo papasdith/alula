@@ -84,6 +84,20 @@ export const documentRepo = {
     await saveLocalWorkspaceData(data);
   },
 
+  async reorderDocuments(lessonId: string, orderedDocIds: string[]): Promise<void> {
+    if (isSupabaseConfigured()) return cloudDocumentRepo.reorderDocuments(orderedDocIds);
+    const data = await loadLocalWorkspaceData();
+    const orderMap = new Map(orderedDocIds.map((id, idx) => [id, idx]));
+    data.documents.forEach((d) => {
+      if (d.lessonId === lessonId && orderMap.has(d.id)) {
+        d.sortOrder = orderMap.get(d.id)!;
+      }
+    });
+    const lesson = data.lessons.find((l) => l.id === lessonId);
+    if (lesson) lesson.updatedAt = new Date().toISOString();
+    await saveLocalWorkspaceData(data);
+  },
+
   async appendPages(documentId: string, images: LoadedPageImage[]): Promise<Page[]> {
     if (isSupabaseConfigured()) return cloudDocumentRepo.appendPages(documentId, images);
     const data = await loadLocalWorkspaceData();

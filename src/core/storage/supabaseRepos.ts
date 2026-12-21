@@ -945,6 +945,14 @@ export const cloudDocumentRepo = {
     }
   },
 
+  async reorderDocuments(orderedDocIds: string[]): Promise<void> {
+    if (orderedDocIds.length === 0) return;
+    const sb = requireSupabase();
+    await Promise.all(
+      orderedDocIds.map((id, idx) => sb.from('documents').update({ sort_order: idx }).eq('id', id)),
+    );
+  },
+
   async appendPages(documentId: string, images: LoadedPageImage[]): Promise<Page[]> {
     const sb = requireSupabase();
     const { data: doc } = await sb

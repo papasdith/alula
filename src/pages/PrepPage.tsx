@@ -1153,6 +1153,11 @@ export function PrepPage() {
             await reloadBundle();
             store.showToast('已刪除整份文件', 'info');
           }}
+          onReorderDocuments={async (orderedDocIds) => {
+            await documentRepo.reorderDocuments(lesson.id, orderedDocIds);
+            await reloadBundle();
+            store.showToast('已更新文件與匯出 PDF 次序', 'success');
+          }}
           onDeleteStudent={async (studentDocId, label) => {
             await studentRepo.deleteStudentDoc(studentDocId);
             await reloadBundle();

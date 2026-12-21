@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   Check,
   Copy,
   Download,
@@ -44,6 +46,7 @@ export interface LessonFilesModalProps {
   ) => Promise<boolean>;
   onRenameDocument: (documentId: string, newTitle: string) => Promise<void>;
   onDeleteDocument: (documentId: string) => Promise<void>;
+  onReorderDocuments?: (orderedDocIds: string[]) => Promise<void>;
   onDeleteStudent?: (studentDocId: string, label: string) => Promise<void>;
   onAppendBatchStudents?: (
     files: FileList,
@@ -63,10 +66,32 @@ export function LessonFilesModal({
   onAppendFiles,
   onRenameDocument,
   onDeleteDocument,
+  onReorderDocuments,
   onDeleteStudent,
   onAppendBatchStudents,
   onClose,
 }: LessonFilesModalProps) {
+  const sortedDocs = useMemo(
+    () => [...documents].sort((a, b) => a.sortOrder - b.sortOrder),
+    [documents],
+  );
+
+  const customBasePageIds = useMemo(
+    () => new Set(studentPageData.filter((pd) => Boolean(pd.customBaseImageUrl)).map((pd) => pd.pageId)),
+    [studentPageData],
+  );
+
+  const moveDocumentOrder = async (docId: string, delta: -1 | 1) => {
+    if (!onReorderDocuments) return;
+    const idx = sortedDocs.findIndex((d) => d.id === docId);
+    const targetIdx = idx + delta;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= sortedDocs.length) return;
+    const next = [...sortedDocs];
+    const [moved] = next.splice(idx, 1);
+    next.splice(targetIdx, 0, moved);
+    await onReorderDocuments(next.map((d) => d.id));
+  };
+
   const [lessonTitle, setLessonTitle] = useState(lesson.title);
   const [workCode, setWorkCode] = useState(lesson.workCode);
   const [newDocTitle, setNewDocTitle] = useState('');
@@ -379,47 +404,85 @@ export function LessonFilesModal({
                 )}
               </div>
 
-              {/* 批次功課文件清單（區分「學生答卷」與「全班共用範本／評分紙」） */}
+              {/* 批次功課文件清單（區分「學生答卷」與「全班共用範本／評分紙」，並可上下調整匯出 PDF 次序） */}
               <div className="rounded-2xl border border-[#E6E5DF] bg-white p-3.5">
-                <p className="mb-2 text-xs font-extrabold text-[#383B38]">
-                  本功課文件清單（共 {documents.length} 份）
-                </p>
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-extrabold text-[#383B38]">
+                    本功課文件與匯出 PDF 次序（共 {sortedDocs.length} 份）
+                  </p>
+                  {sortedDocs.length > 1 && onReorderDocuments && (
+                    <span className="text-[11px] font-semibold text-[#6F6A62]">
+                      按 ↑ / ↓ 可調整匯出 PDF、學生查簿與批改頁分頁順序
+                    </span>
+                  )}
+                </div>
                 <div className="space-y-1.5">
-                  {documents.map((doc, idx) => {
-                    const pageCount = pages.filter((p) => p.documentId === doc.id).length;
+                  {sortedDocs.map((doc, idx) => {
+                    const docPagesList = pages.filter((p) => p.documentId === doc.id);
+                    const pageCount = docPagesList.length;
+                    const isScannedStudentDoc =
+                      docPagesList.some((p) => customBasePageIds.has(p.id)) ||
+                      (customBasePageIds.size === 0 && idx === 0);
                     return (
                       <div
                         key={doc.id}
                         className="flex items-center justify-between gap-2 rounded-xl border border-[#ECEBE5] bg-[#FAF9F6] px-3 py-2 text-xs"
                       >
                         <div className="flex min-w-0 items-center gap-2">
+                          <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#E6E5DF] text-[10px] font-extrabold text-[#383B38]">
+                            {idx + 1}
+                          </span>
                           <span className="truncate font-bold text-[#1C1917]">
                             {doc.title}（{pageCount} 頁）
                           </span>
                           <span
                             className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                              idx === 0
+                              isScannedStudentDoc
                                 ? 'bg-[#F2F3F0] text-[#57534E]'
                                 : 'bg-[#EBF2F7] text-[#355570]'
                             }`}
                           >
-                            {idx === 0 ? '每人獨立掃描答卷' : '全班共用範本／評分紙'}
+                            {isScannedStudentDoc ? '每人獨立掃描答卷' : '全班共用範本／評分紙'}
                           </span>
                         </div>
-                        {idx > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (window.confirm(`確定刪除範本／評分紙「${doc.title}」嗎？`)) {
-                                void onDeleteDocument(doc.id);
-                              }
-                            }}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                            刪除
-                          </button>
-                        )}
+                        <div className="flex shrink-0 items-center gap-1">
+                          {sortedDocs.length > 1 && onReorderDocuments && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={idx === 0}
+                                onClick={() => void moveDocumentOrder(doc.id, -1)}
+                                title="上移（匯出 PDF 排前一點）"
+                                className="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-[#DCDCD5] bg-white text-[#383B38] hover:bg-[#F2F3F0] disabled:opacity-30"
+                              >
+                                <ArrowUp className="h-3 w-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === sortedDocs.length - 1}
+                                onClick={() => void moveDocumentOrder(doc.id, 1)}
+                                title="下移（匯出 PDF 排後一點）"
+                                className="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-[#DCDCD5] bg-white text-[#383B38] hover:bg-[#F2F3F0] disabled:opacity-30"
+                              >
+                                <ArrowDown className="h-3 w-3" />
+                              </button>
+                            </>
+                          )}
+                          {!isScannedStudentDoc && sortedDocs.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm(`確定刪除範本／評分紙「${doc.title}」嗎？`)) {
+                                  void onDeleteDocument(doc.id);
+                                }
+                              }}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                              刪除
+                            </button>
+                          )}
+                        </div>
                       </div>
                     );
                   })}
@@ -465,9 +528,16 @@ export function LessonFilesModal({
           </div>
 
           <div>
-            <h3 className="mb-3 text-xs font-bold text-slate-600">
-              目前功課轄下文件（共 {documents.length} 份）
-            </h3>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-bold text-slate-600">
+                目前功課轄下文件與匯出 PDF 次序（共 {sortedDocs.length} 份）
+              </h3>
+              {sortedDocs.length > 1 && onReorderDocuments && (
+                <span className="text-[11px] font-semibold text-[#6F6A62]">
+                  按 ↑ / ↓ 可調整匯出 PDF 與分頁順序
+                </span>
+              )}
+            </div>
             <input
               ref={appendFileInputRef}
               type="file"
@@ -476,13 +546,13 @@ export function LessonFilesModal({
               onChange={handleAppendUpload}
               className="hidden"
             />
-            {documents.length === 0 ? (
+            {sortedDocs.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
                 尚未上載任何文件，請於上方選擇 PDF 或圖片。
               </div>
             ) : (
               <div className="space-y-2.5">
-                {documents.map((doc) => {
+                {sortedDocs.map((doc, idx) => {
                   const pageCount = pages.filter((p) => p.documentId === doc.id).length;
                   const isEditing = editingDocId === doc.id;
                   return (
@@ -490,6 +560,28 @@ export function LessonFilesModal({
                       key={doc.id}
                       className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3"
                     >
+                      {sortedDocs.length > 1 && onReorderDocuments && (
+                        <div className="flex shrink-0 flex-col gap-0.5">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => void moveDocumentOrder(doc.id, -1)}
+                            title="上移（匯出 PDF 排前一點）"
+                            className="inline-flex h-5 w-6 items-center justify-center rounded border border-[#DCDCD5] bg-[#FAF9F6] text-[#383B38] hover:bg-[#EFE8DB] disabled:opacity-30"
+                          >
+                            <ArrowUp className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === sortedDocs.length - 1}
+                            onClick={() => void moveDocumentOrder(doc.id, 1)}
+                            title="下移（匯出 PDF 排後一點）"
+                            className="inline-flex h-5 w-6 items-center justify-center rounded border border-[#DCDCD5] bg-[#FAF9F6] text-[#383B38] hover:bg-[#EFE8DB] disabled:opacity-30"
+                          >
+                            <ArrowDown className="h-3 w-3" />
+                          </button>
+                        </div>
+                      )}
                       <div className="min-w-0 flex-1">
                         {isEditing ? (
                           <div className="flex items-center gap-2">
