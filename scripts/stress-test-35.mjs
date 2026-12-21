@@ -199,6 +199,10 @@ async function main() {
           const channel = sb.channel(`alula-live:${lessonId}`, {
             config: { broadcast: { self: false, ack: false } },
           });
+          // 學生唔訂閱 inboxChannel，改用 httpSend 單向直送老師收件箱（慳 97% Realtime 扇出量）
+          const inboxChannel = sb.channel(`alula-inbox:${lessonId}`, {
+            config: { broadcast: { self: false, ack: false } },
+          });
 
           const worker = {
             idx,
@@ -209,6 +213,7 @@ async function main() {
             studentDocId,
             pageId,
             channel,
+            inboxChannel,
             ready: false,
             strokes: [],
             dirty: false,
@@ -282,12 +287,8 @@ async function main() {
             studentTexts: [],
           };
           const bytes = Buffer.byteLength(JSON.stringify(payload), 'utf8');
-          const res = await w.channel.send({
-            type: 'broadcast',
-            event: 'sync',
-            payload,
-          });
-          if (res === 'ok') {
+          const res = await w.inboxChannel.httpSend('sync', payload);
+          if (res?.success) {
             stats.broadcastSent += 1;
             stats.broadcastBytes += bytes;
           } else {
@@ -364,6 +365,7 @@ async function main() {
   for (const w of workers) {
     for (const t of w.timers) clearTimeout(t);
     await w.sb.removeChannel(w.channel);
+    await w.sb.removeChannel(w.inboxChannel);
   }
 
   const avgMs =

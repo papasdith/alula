@@ -256,6 +256,8 @@ export type LessonBroadcastPayload =
 export type RealtimeConnectionState = 'connecting' | 'connected' | 'reconnecting';
 
 export interface LessonRealtimeHandlers {
+  /** 訂閱身分：'student' 只聽老師廣播、學生筆跡經老師專收房 httpSend（省 97% Broadcast 額度）；預設 'teacher' */
+  role?: 'teacher' | 'student';
   onPageChange?: (page: Page) => void;
   onMasterLayerBroadcast?: (msg: {
     pageId: string;
@@ -289,9 +291,15 @@ export interface LessonRealtimeHandlers {
   onConnectionStateChange?: (state: RealtimeConnectionState) => void;
 }
 
-// 每個 lessonId 共用一個即時 Broadcast 房間，讓任何寫入函式都能即時廣播而無需層層傳遞 channel
+// 每個 lessonId 分流雙房：
+// 1. `alula-live:<lessonId>`：老師 → 全班廣播（母版提示、鎖筆／計時、批改同步），全班訂閱
+// 2. `alula-inbox:<lessonId>`：學生 → 老師專收信箱（只有老師訂閱，學生以 httpSend 單向投遞，
+//    35 人同時寫字唔會廣播俾另外 34 個同學，Realtime Broadcast 計費量直接激減 97%）
 interface BroadcastRoom {
   channel: RealtimeChannel;
+  inboxChannel: RealtimeChannel;
+  inboxSubscribed: boolean;
+  isTeacher: boolean;
   ready: boolean;
   refCount: number;
   listeners: Set<(payload: LessonBroadcastPayload) => void>;
@@ -302,12 +310,14 @@ const MAX_BROADCAST_BYTES = 120_000;
 
 function acquireBroadcastRoom(
   lessonId: string,
+  role: 'teacher' | 'student',
   onMessage: (payload: LessonBroadcastPayload) => void,
   onReconnect: () => void,
 ): () => void {
   const sb = getSupabaseClient();
   if (!sb) return () => {};
 
+  const wantTeacherInbox = role !== 'student';
   let room = activeBroadcastRooms.get(lessonId);
   if (!room) {
     let hasConnectedOnce = false;
@@ -316,9 +326,17 @@ function acquireBroadcastRoom(
         broadcast: { self: false, ack: false },
       },
     });
+    const inboxChannel = sb.channel(`alula-inbox:${lessonId}`, {
+      config: {
+        broadcast: { self: false, ack: false },
+      },
+    });
 
     const newRoom: BroadcastRoom = {
       channel,
+      inboxChannel,
+      inboxSubscribed: false,
+      isTeacher: wantTeacherInbox,
       ready: false,
       refCount: 0,
       listeners: new Set(),
@@ -326,12 +344,14 @@ function acquireBroadcastRoom(
     activeBroadcastRooms.set(lessonId, newRoom);
     room = newRoom;
 
+    const dispatchIncoming = (envelope: { payload?: unknown }) => {
+      const msg = envelope.payload as LessonBroadcastPayload | undefined;
+      if (!msg || typeof msg !== 'object' || msg.senderId === SYNC_CLIENT_ID) return;
+      newRoom.listeners.forEach((fn) => fn(msg));
+    };
+
     channel
-      .on('broadcast', { event: 'sync' }, (envelope) => {
-        const msg = envelope.payload as LessonBroadcastPayload | undefined;
-        if (!msg || typeof msg !== 'object' || msg.senderId === SYNC_CLIENT_ID) return;
-        newRoom.listeners.forEach((fn) => fn(msg));
-      })
+      .on('broadcast', { event: 'sync' }, dispatchIncoming)
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           newRoom.ready = true;
@@ -343,6 +363,22 @@ function acquireBroadcastRoom(
           newRoom.ready = false;
         }
       });
+
+    if (wantTeacherInbox) {
+      newRoom.inboxSubscribed = true;
+      inboxChannel.on('broadcast', { event: 'sync' }, dispatchIncoming).subscribe();
+    }
+  } else if (wantTeacherInbox && !room.inboxSubscribed) {
+    room.isTeacher = true;
+    room.inboxSubscribed = true;
+    const targetRoom = room;
+    room.inboxChannel
+      .on('broadcast', { event: 'sync' }, (envelope) => {
+        const msg = envelope.payload as LessonBroadcastPayload | undefined;
+        if (!msg || typeof msg !== 'object' || msg.senderId === SYNC_CLIENT_ID) return;
+        targetRoom.listeners.forEach((fn) => fn(msg));
+      })
+      .subscribe();
   }
 
   room.refCount += 1;
@@ -356,13 +392,16 @@ function acquireBroadcastRoom(
     if (current.refCount <= 0) {
       activeBroadcastRooms.delete(lessonId);
       void sb.removeChannel(current.channel);
+      void sb.removeChannel(current.inboxChannel);
     }
   };
 }
 
 /**
  * 透過 Supabase Realtime Broadcast 即時推送更新至同功課的其他裝置（~30–80ms）。
- * 若單次資料過大（>120KB）則自動改發輕量 `resync_needed` 訊號，通知對方即時補拉。
+ * - 學生筆跡／舉手／課堂狀態請求：以 httpSend 單向投遞至老師專收房 `alula-inbox:<lessonId>`（省 97% 廣播量）
+ * - 老師廣播（母版／鎖筆／批改）：經全班房 `alula-live:<lessonId>` 送達
+ * - 若單次資料過大（>120KB）則自動改發輕量 `resync_needed` 訊號，通知對方即時補拉。
  */
 export function broadcastLessonEvent(
   lessonId: string | null | undefined,
@@ -370,7 +409,7 @@ export function broadcastLessonEvent(
 ): void {
   if (!lessonId || !isSupabaseConfigured()) return;
   const room = activeBroadcastRooms.get(lessonId);
-  if (!room || !room.ready) return;
+  if (!room) return;
 
   let outgoing: LessonBroadcastPayload = payload;
   try {
@@ -387,6 +426,20 @@ export function broadcastLessonEvent(
     return;
   }
 
+  const isStudentToTeacherEvent =
+    outgoing.type === 'student_layer' ||
+    outgoing.type === 'classroom_state_request' ||
+    (!room.isTeacher && outgoing.type === 'student_doc');
+
+  if (isStudentToTeacherEvent && !room.isTeacher) {
+    // 學生端未訂閱 inboxChannel，使用官方 REST httpSend 單向直送老師，完全避免 35× 扇出浪費
+    void room.inboxChannel.httpSend('sync', outgoing).catch(() => {
+      // 忽略暫時性網路錯誤，15 秒快照落盤會作最終兜底
+    });
+    return;
+  }
+
+  if (!room.ready) return;
   void room.channel.send({
     type: 'broadcast',
     event: 'sync',
@@ -467,7 +520,11 @@ export function createDualTrackLessonSubscription(
     }
   };
 
-  const releaseBroadcast = acquireBroadcastRoom(lessonId, handleBroadcast, () => {
+  const releaseBroadcast = acquireBroadcastRoom(
+    lessonId,
+    handlers.role ?? 'teacher',
+    handleBroadcast,
+    () => {
     if (!disposed) handlers.onNeedResync?.();
   });
 

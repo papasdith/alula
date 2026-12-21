@@ -372,6 +372,7 @@ export function StudentWorkPage({
     if (!lessonId || !studentId) return;
 
     return subscribeLessonRealtime(lessonId, {
+      role: 'student',
       onConnectionStateChange: (next) => {
         setRealtimeState(next);
         if (next === 'connected') {
