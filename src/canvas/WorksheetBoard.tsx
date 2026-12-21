@@ -1706,7 +1706,7 @@ export function WorksheetBoard({
         onTouchCancel={() => {
           touchSwipeRef.current = null;
         }}
-        className="flex-1 select-none overflow-auto px-3 pt-7 pb-32 [-webkit-overflow-scrolling:touch]"
+        className="flex-1 select-none overflow-auto overscroll-none px-3 pt-7 pb-32 [-webkit-overflow-scrolling:touch]"
       >
         <div className="mx-auto w-fit">
           <div
