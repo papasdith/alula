@@ -47,7 +47,7 @@ export const zoneRepo = {
       pageId: params.pageId,
       documentId: params.documentId,
       label: pickUniqueLabel(params.label),
-      maxScore: params.maxScore ?? 4,
+      maxScore: params.maxScore ?? 0,
       x: params.rect.x,
       y: params.rect.y,
       w: params.rect.w,

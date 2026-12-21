@@ -198,7 +198,7 @@ export function SchemeBankModal({
     return parsedPreview.entries.map((entry, idx) => ({
       id: `sb_${now}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
       label: entry.label,
-      maxScore: entry.maxScore ?? 4,
+      maxScore: entry.maxScore ?? 0,
       text: entry.scheme.text,
       ...(entry.scheme.modelAnswer ? { modelAnswer: entry.scheme.modelAnswer } : {}),
     }));
@@ -253,7 +253,7 @@ export function SchemeBankModal({
       {
         id: newId,
         label: `Q${nextNum}`,
-        maxScore: 4,
+        maxScore: 0,
         text: '',
         modelAnswer: '',
       },
@@ -552,7 +552,7 @@ export function SchemeBankModal({
                                   : 'bg-white text-[#383B38] ring-[#CFDCD4]/70'
                               }`}
                             >
-                              {e.label} · {e.maxScore ?? 4}分
+                              {e.label} · {e.maxScore ?? 0}分
                               {isDup ? '（與現有題號撞名）' : ''}
                             </span>
                           );

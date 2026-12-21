@@ -1107,7 +1107,7 @@ export const cloudZoneRepo = {
       .insert({
         page_id: params.pageId,
         label: pickUniqueLabel(params.label),
-        max_score: params.maxScore ?? 4,
+        max_score: params.maxScore ?? 0,
         x: params.rect.x,
         y: params.rect.y,
         w: params.rect.w,

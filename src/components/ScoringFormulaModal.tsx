@@ -830,7 +830,14 @@ export function ScoringFormulaModal({
               type="button"
               disabled={rubricItems.length === 0}
               onClick={() => {
-                onSaveConfig(buildCurrentConfig());
+                const cfg = buildCurrentConfig();
+                onSaveConfig({
+                  ...cfg,
+                  mode: cfg.mode === 'standard' ? 'formula' : cfg.mode,
+                  enabled: true,
+                  formula: cfg.mode === 'standard' ? 'raw' : cfg.formula,
+                  customMaxScore: rubricEval.effectiveMax,
+                });
                 onClose();
               }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#6C7278] px-5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-[#5B6167] disabled:opacity-50"

@@ -322,7 +322,6 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
       lastPageIdByDoc: nextMap,
       selectedZoneId: null,
       viewingSchemeZoneId: null,
-      zoom: 1,
     });
   },
 
@@ -339,7 +338,6 @@ export const useWorkspaceStore = create<WorkspaceStoreState>((set, get) => ({
       lastPageIdByDoc: nextMap,
       selectedZoneId: null,
       viewingSchemeZoneId: null,
-      zoom: 1,
     });
   },
 

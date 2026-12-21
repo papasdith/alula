@@ -90,9 +90,17 @@ export function PrepPage() {
 
   const scoringBadgeText = useMemo(() => {
     if (scoringConfig.mode === 'sections') return '分部比重';
+    if (
+      scoringConfig.mode === 'formula' &&
+      scoringConfig.formula.trim() === 'raw' &&
+      scoringConfig.customMaxScore !== null &&
+      scoringConfig.rubricItems.length > 0
+    ) {
+      return `分項 ${scoringConfig.customMaxScore}分`;
+    }
     if (scoringConfig.mode === 'formula') return '折算公式';
     return null;
-  }, [scoringConfig.mode]);
+  }, [scoringConfig.mode, scoringConfig.formula, scoringConfig.customMaxScore, scoringConfig.rubricItems.length]);
 
   const totalRawMaxScore = useMemo(
     () => zones.reduce((acc, z) => acc + Math.max(0, z.maxScore), 0),

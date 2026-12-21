@@ -3272,12 +3272,19 @@ export function GradingPage() {
           initialConfig={scoringConfig}
           onSaveConfig={(next) => {
             setScoringConfig(saveLessonScoringConfig(lesson.id, next));
+            const isRubricTemplate =
+              next.mode === 'formula' &&
+              next.formula.trim() === 'raw' &&
+              next.customMaxScore !== null &&
+              next.rubricItems.length > 0;
             store.showToast(
               next.mode === 'sections'
                 ? '已儲存並套用「分部比重折算」至全班'
-                : next.mode === 'formula'
-                  ? `已儲存並套用計分公式「${next.formula}」至全班`
-                  : '已切回標準題框純加總（套用全班）',
+                : isRubricTemplate
+                  ? `已儲存並套用分項給分模板（滿分 ${next.customMaxScore} 分）至全班`
+                  : next.mode === 'formula'
+                    ? `已儲存並套用計分公式「${next.formula}」至全班`
+                    : '已切回標準題框純加總（套用全班）',
               'success',
             );
           }}
