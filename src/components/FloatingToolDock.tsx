@@ -6,6 +6,7 @@ import {
   Hand,
   Highlighter,
   MessageSquarePlus,
+  Minimize2,
   MousePointer2,
   PanelBottom,
   PanelLeft,
@@ -139,8 +140,29 @@ export function FloatingToolDock({
 }: FloatingToolDockProps) {
   const [subBarCollapsed, setSubBarCollapsed] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [isDockMinimized, setIsDockMinimized] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('alula_dock_minimized') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const orbDragRef = useRef<{ startX: number; moved: boolean } | null>(null);
   const stampLongPressRef = useRef<number | null>(null);
   const stampLongPressedRef = useRef(false);
+
+  const toggleDockMinimized = (next: boolean) => {
+    setIsDockMinimized(next);
+    if (next) {
+      onTogglePopover(null);
+    }
+    try {
+      window.localStorage.setItem('alula_dock_minimized', String(next));
+    } catch {
+      // 忽略
+    }
+  };
 
   // 切換工具時自動展開對應的第二層選項並重置清空確認狀態
   useEffect(() => {
@@ -284,6 +306,84 @@ export function FloatingToolDock({
       : dockPosition === 'right'
         ? 'items-end pr-3 sm:pr-5 pl-3'
         : 'items-center px-3';
+
+  // Apple Notes 風格「收埋縮細小圓掣」：完全唔遮題目，輕點展開、左右拖曳可貼靠左／中／右邊緣
+  if (isDockMinimized) {
+    const ActiveIcon =
+      activeTool === 'highlighter'
+        ? Highlighter
+        : activeTool === 'eraser'
+          ? Eraser
+          : activeTool === 'text'
+            ? Type
+            : activeTool === 'select'
+              ? MousePointer2
+              : activeTool === 'pin'
+                ? MessageSquarePlus
+                : activeTool === 'stamp'
+                  ? Stamp
+                  : activeTool === 'zone'
+                    ? SquareDashed
+                    : activeTool === 'hand'
+                      ? Hand
+                      : PenLine;
+    const activeAccentColor =
+      activeTool === 'highlighter'
+        ? highlighterColor
+        : activeTool === 'pen' || activeTool === 'text'
+          ? color
+          : '#537B9C';
+
+    return (
+      <div
+        className={`pointer-events-none ${
+          contained ? 'absolute inset-x-0 bottom-3' : 'fixed inset-x-0 bottom-3.5'
+        } z-30 flex flex-col ${alignClass}`}
+      >
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+            orbDragRef.current = { startX: e.clientX, moved: false };
+          }}
+          onPointerMove={(e) => {
+            const drag = orbDragRef.current;
+            if (!drag) return;
+            if (Math.abs(e.clientX - drag.startX) > 16) {
+              drag.moved = true;
+            }
+          }}
+          onPointerUp={(e) => {
+            const drag = orbDragRef.current;
+            orbDragRef.current = null;
+            if (!drag) return;
+            if (drag.moved && onChangeDockPosition) {
+              const vw = window.innerWidth || 1024;
+              const ratio = e.clientX / vw;
+              const nextPos: DockPosition =
+                ratio < 0.34 ? 'left' : ratio > 0.66 ? 'right' : 'center';
+              onChangeDockPosition(nextPos);
+            } else {
+              toggleDockMinimized(false);
+            }
+          }}
+          onPointerCancel={() => {
+            orbDragRef.current = null;
+          }}
+          aria-label="展開工具列（左右拖曳可移至左／中／右）"
+          title="輕點展開工具列｜左右拖曳可貼靠左／中／右邊緣"
+          className="pointer-events-auto relative flex h-11 w-11 cursor-pointer touch-none items-center justify-center rounded-full border border-[#DCDCD5] bg-white/95 text-[#2F3330] shadow-[0_8px_24px_rgba(30,58,95,0.18)] backdrop-blur-xl transition hover:scale-105 active:scale-95"
+        >
+          <ActiveIcon className="h-5 w-5" style={{ color: activeAccentColor }} />
+          <span
+            className="absolute right-1.5 bottom-1.5 h-2.5 w-2.5 rounded-full border border-white shadow-2xs"
+            style={{ backgroundColor: activeAccentColor }}
+          />
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -727,6 +827,18 @@ export function FloatingToolDock({
             </div>
           </>
         )}
+
+        {/* Apple Notes 風格「收埋縮細」掣：一鍵縮成小圓點不遮題目 */}
+        <div className="mx-0.5 h-5 w-px bg-slate-200" />
+        <button
+          type="button"
+          onClick={() => toggleDockMinimized(true)}
+          aria-label="收起縮細工具列"
+          title="收起工具列成小圓點（唔再遮擋題目；輕點小圓點可展開，左右拖曳可靠左／中／右）"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-200/70 hover:text-[#2F3330]"
+        >
+          <Minimize2 className="h-3.5 w-3.5" />
+        </button>
       </div>
     </div>
   );
