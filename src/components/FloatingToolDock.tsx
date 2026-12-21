@@ -624,9 +624,9 @@ export function FloatingToolDock({
   const isSideDock = dockPosition === 'left' || dockPosition === 'right';
   const outerDockClass =
     dockPosition === 'left'
-      ? `${contained ? 'absolute' : 'fixed'} top-2 bottom-16 left-2 z-30 flex flex-row-reverse items-center gap-1.5`
+      ? `${contained ? 'absolute' : 'fixed'} top-2 bottom-12 left-2 z-30 flex flex-row-reverse items-center gap-1.5`
       : dockPosition === 'right'
-        ? `${contained ? 'absolute' : 'fixed'} top-2 bottom-16 right-2 z-30 flex flex-row items-center gap-1.5`
+        ? `${contained ? 'absolute' : 'fixed'} top-2 bottom-12 right-2 z-30 flex flex-row items-center gap-1.5`
         : `${contained ? 'absolute inset-x-0 bottom-3' : 'fixed inset-x-0 bottom-3.5'} z-30 flex flex-col items-center gap-2 px-3`;
 
   const dividerClass = isSideDock ? 'my-0.5 h-px w-4 bg-slate-200' : 'mx-0.5 h-5 w-px bg-slate-200';

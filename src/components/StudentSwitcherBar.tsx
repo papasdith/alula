@@ -600,28 +600,28 @@ export function WorksheetPaneOverlays({
     <>
       {/* 全螢幕模式已完整保留頂欄所有按鈕與明顯「退出全螢幕」掣，不再於畫布頂部覆蓋模糊浮條 */}
 
-      {/* 右下角浮動快速導覽膠囊（與左下角 100% 縮放對調，右手拇指順手；長按「上一／下一」可連續快速換頁／換題） */}
+      {/* 右下角精簡貼底快速導覽膠囊（大幅縮窄並下移至最底緣，絕不遮擋文章內容） */}
       {questionCount > 0 && onStepQuestion ? (
-        <div className="no-touch-select absolute right-3 bottom-24 z-35 flex items-center gap-0.5 rounded-full border border-[#E7DFD1] bg-[#FAF6EE]/95 px-1.5 py-1 text-xs font-bold text-[#1C1917] shadow-lg backdrop-blur-xl sm:bottom-20">
+        <div className="no-touch-select absolute right-2.5 bottom-2.5 z-35 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/88 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md">
           <button
             type="button"
             disabled={questionCount <= 1}
             onClick={() => handleStepClick('question', -1)}
             onPointerDown={() => startHoldRepeat('question', -1)}
             onContextMenu={(e) => e.preventDefault()}
-            title="短按：上一題｜長按：快速連續切換"
-            className={`no-touch-select inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-bold transition active:scale-95 disabled:opacity-30 ${
+            title="上一題（長按連跳）"
+            aria-label="上一題"
+            className={`no-touch-select inline-flex h-6 w-6 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-30 ${
               holdingDir === 'prev' ? 'bg-[#CE8461] text-white' : 'hover:bg-[#EFE8DB]'
             }`}
           >
             <ChevronLeft className="h-3.5 w-3.5" />
-            上一題
           </button>
           <button
             type="button"
             onClick={() => setShowJumpMenu((v) => !v)}
             title="點擊快速跳至任何題目"
-            className={`rounded-full px-2 py-1 text-[11px] font-extrabold tabular-nums transition ${
+            className={`rounded-full px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums transition ${
               showJumpMenu
                 ? 'bg-[#CE8461] text-white'
                 : 'text-[#B55647] hover:bg-[#EFE8DB]'
@@ -638,40 +638,40 @@ export function WorksheetPaneOverlays({
             onClick={() => handleStepClick('question', 1)}
             onPointerDown={() => startHoldRepeat('question', 1)}
             onContextMenu={(e) => e.preventDefault()}
-            title="短按：下一題｜長按：快速連續切換"
-            className={`no-touch-select inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-bold transition active:scale-95 disabled:opacity-30 ${
+            title="下一題（長按連跳）"
+            aria-label="下一題"
+            className={`no-touch-select inline-flex h-6 w-6 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-30 ${
               holdingDir === 'next' ? 'bg-[#CE8461] text-white' : 'hover:bg-[#EFE8DB]'
             }`}
           >
-            下一題
             <ChevronRight className="h-3.5 w-3.5" />
           </button>
         </div>
       ) : (
         pageCount > 1 && (
-          <div className="no-touch-select absolute right-3 bottom-24 z-35 flex items-center gap-0.5 rounded-full border border-[#E7DFD1] bg-[#FAF6EE]/95 px-1.5 py-1 text-xs font-bold text-[#1C1917] shadow-lg backdrop-blur-xl sm:bottom-20">
+          <div className="no-touch-select absolute right-2.5 bottom-2.5 z-35 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/88 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md">
             <button
               type="button"
               disabled={activePageIndex <= 0}
               onClick={() => handleStepClick('page', -1)}
               onPointerDown={() => startHoldRepeat('page', -1)}
               onContextMenu={(e) => e.preventDefault()}
-              title="短按：上一頁｜長按：快速連續翻頁"
-              className={`no-touch-select inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-bold transition active:scale-95 disabled:opacity-30 ${
+              title="上一頁（長按連翻）"
+              aria-label="上一頁"
+              className={`no-touch-select inline-flex h-6 w-6 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-30 ${
                 holdingDir === 'prev' ? 'bg-[#CE8461] text-white' : 'hover:bg-[#EFE8DB]'
               }`}
             >
               <ChevronLeft className="h-3.5 w-3.5" />
-              上一頁
             </button>
             <button
               type="button"
               onClick={() => setShowJumpMenu((v) => !v)}
               title="點擊快速跳至任何頁碼"
-              className={`rounded-full px-2 py-1 text-[11px] font-extrabold tabular-nums transition ${
+              className={`rounded-full px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums transition ${
                 showJumpMenu
                   ? 'bg-[#CE8461] text-white'
-                  : 'text-[#1C1917] hover:bg-[#EFE8DB]'
+                  : 'text-[#2F3330] hover:bg-[#EFE8DB]'
               }`}
             >
               {activePageIndex + 1}/{pageCount}
@@ -682,12 +682,12 @@ export function WorksheetPaneOverlays({
               onClick={() => handleStepClick('page', 1)}
               onPointerDown={() => startHoldRepeat('page', 1)}
               onContextMenu={(e) => e.preventDefault()}
-              title="短按：下一頁｜長按：快速連續翻頁"
-              className={`no-touch-select inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[11px] font-bold transition active:scale-95 disabled:opacity-30 ${
+              title="下一頁（長按連翻）"
+              aria-label="下一頁"
+              className={`no-touch-select inline-flex h-6 w-6 items-center justify-center rounded-full transition active:scale-95 disabled:opacity-30 ${
                 holdingDir === 'next' ? 'bg-[#CE8461] text-white' : 'hover:bg-[#EFE8DB]'
               }`}
             >
-              下一頁
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>

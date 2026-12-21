@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Maximize2, RotateCcw, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import { Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import {
   getStickerDefinition,
   hitTestStroke,
@@ -155,7 +155,6 @@ export function WorksheetBoard({
   zoom,
   onZoomChange,
   zoomPillSide = 'right',
-  onToggleFullscreen,
   isFullscreen = false,
   onSelectZone,
   onToggleScheme,
@@ -2137,23 +2136,23 @@ export function WorksheetBoard({
       </div>
 
       <div
-        className={`absolute bottom-24 z-25 flex items-center gap-1 rounded-full border border-[#E7DFD1] bg-[#FAF6EE]/92 px-2 py-1 text-xs font-bold text-[#1C1917] shadow-lg backdrop-blur-xl sm:bottom-20 ${
-          zoomPillSide === 'left' ? 'left-3' : 'right-3'
+        className={`absolute bottom-2.5 z-25 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/88 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md ${
+          zoomPillSide === 'left' ? 'left-2.5' : 'right-2.5'
         }`}
       >
         <button
           type="button"
           onClick={() => stepZoomAnchored(zoom - 0.25)}
           title="縮小紙張"
-          className="rounded-full p-1.5 transition hover:bg-slate-200/70"
+          className="rounded-full p-1 transition hover:bg-slate-200/70"
         >
-          <ZoomOut className="h-4 w-4" />
+          <ZoomOut className="h-3.5 w-3.5" />
         </button>
         <button
           type="button"
           onClick={() => stepZoomAnchored(1)}
           title="一鍵還原 100% 適應寬度"
-          className="min-w-12 rounded-full px-1.5 py-1 text-center tabular-nums transition hover:bg-[#E8EEF5]"
+          className="min-w-10 rounded-full px-1 py-0.5 text-center tabular-nums transition hover:bg-[#EBF2F7]"
         >
           {Math.round(zoom * 100)}%
         </button>
@@ -2161,33 +2160,10 @@ export function WorksheetBoard({
           type="button"
           onClick={() => stepZoomAnchored(zoom + 0.25)}
           title="放大紙張"
-          className="rounded-full p-1.5 transition hover:bg-slate-200/70"
+          className="rounded-full p-1 transition hover:bg-slate-200/70"
         >
-          <ZoomIn className="h-4 w-4" />
+          <ZoomIn className="h-3.5 w-3.5" />
         </button>
-        {zoom !== 1 && (
-          <button
-            type="button"
-            onClick={() => stepZoomAnchored(1)}
-            title="重設適應寬度"
-            className="rounded-full p-1.5 text-slate-500 transition hover:bg-slate-200/70 hover:text-[#1E3A5F]"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-          </button>
-        )}
-        {onToggleFullscreen && !isFullscreen && (
-          <>
-            <div className="mx-0.5 h-4 w-px bg-slate-200" />
-            <button
-              type="button"
-              onClick={onToggleFullscreen}
-              title="進入真全螢幕"
-              className="rounded-full p-1.5 text-[#1E3A5F] transition hover:bg-[#E8EEF5]"
-            >
-              <Maximize2 className="h-3.5 w-3.5" />
-            </button>
-          </>
-        )}
       </div>
     </div>
   );
