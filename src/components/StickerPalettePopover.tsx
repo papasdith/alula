@@ -251,11 +251,11 @@ export function StickerPalettePopover({
               <p className="mb-1.5 px-1 text-[10px] font-bold tracking-wider text-slate-400">
                 我上載的自訂讚賞貼紙（跨功課自動保存）
               </p>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2.5 pt-1">
                 {customImageStickers.map((ci) => {
                   const active = isStampToolActive && activeStampId === ci.id;
                   return (
-                    <div key={ci.id} className="group relative inline-flex">
+                    <div key={ci.id} className="relative inline-flex">
                       <button
                         type="button"
                         onClick={() => onSelectStamp(ci.id)}
@@ -270,11 +270,15 @@ export function StickerPalettePopover({
                       </button>
                       <button
                         type="button"
-                        onClick={() => removeCustomImageSticker(ci.id)}
-                        title="從自訂貼紙庫移除"
-                        className="absolute -top-1.5 -right-1.5 hidden h-4 w-4 items-center justify-center rounded-full bg-rose-600 text-white shadow group-hover:flex"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeCustomImageSticker(ci.id);
+                        }}
+                        title="刪除自訂貼紙"
+                        aria-label="刪除自訂貼紙"
+                        className="absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-rose-600 text-white shadow-sm ring-2 ring-white transition hover:bg-rose-700 active:scale-95"
                       >
-                        <Trash2 className="h-2.5 w-2.5" />
+                        <Trash2 className="h-3 w-3" />
                       </button>
                     </div>
                   );
