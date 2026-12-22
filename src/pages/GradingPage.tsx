@@ -35,6 +35,7 @@ import {
 import {
   broadcastLessonEvent,
   enqueueLatestWrite,
+  flushAllPendingWrites,
   getSyncClientId,
   isLocalWriteFresh,
   isRemoteBroadcastFresh,
@@ -161,6 +162,19 @@ export function GradingPage() {
   const classroomControlRef = useRef<ClassroomControlState>(classroomControl);
   classroomControlRef.current = classroomControl;
   const [studentLiveActiveMap, setStudentLiveActiveMap] = useState<Record<string, number>>({});
+  /** 追蹤尚未確認成功寫入雲端的批改頁 key，杜絕任何背景同步或暫時斷網洗走未存筆跡 */
+  const dirtyFeedbackKeysRef = useRef<Set<string>>(new Set());
+
+  // 切換學生、切換頁數、切換文件、切換檢視模式或離開批改頁時，立即沖刷所有排隊中的批改寫入
+  useEffect(() => {
+    flushAllPendingWrites();
+  }, [activeStudentId, activePageId, activeDocId, gradingViewMode]);
+
+  useEffect(() => {
+    return () => {
+      flushAllPendingWrites();
+    };
+  }, []);
 
   const handleChangeClassroomControl = useCallback(
     (next: ClassroomControlState) => {
@@ -810,9 +824,11 @@ export function GradingPage() {
     const mergedPageData = fresh.studentPageData.map((remotePd) => {
       const localPd = localPdMap.get(`${remotePd.studentDocId}:${remotePd.pageId}`);
       if (!localPd) return remotePd;
+      const feedbackKey = `feedback-layer:${remotePd.studentDocId}:${remotePd.pageId}`;
       const keepFeedback =
-        isLocalWriteFresh(`feedback-layer:${remotePd.studentDocId}:${remotePd.pageId}`) ||
-        isRemoteBroadcastFresh(`feedback-layer:${remotePd.studentDocId}:${remotePd.pageId}`);
+        dirtyFeedbackKeysRef.current.has(feedbackKey) ||
+        isLocalWriteFresh(feedbackKey) ||
+        isRemoteBroadcastFresh(feedbackKey);
       const keepStudent = isRemoteBroadcastFresh(
         `student-layer:${remotePd.studentDocId}:${remotePd.pageId}`,
       );
@@ -839,7 +855,8 @@ export function GradingPage() {
         !mergedPageData.some(
           (pd) => pd.studentDocId === localPd.studentDocId && pd.pageId === localPd.pageId,
         ) &&
-        (isLocalWriteFresh(`feedback-layer:${localPd.studentDocId}:${localPd.pageId}`) ||
+        (dirtyFeedbackKeysRef.current.has(`feedback-layer:${localPd.studentDocId}:${localPd.pageId}`) ||
+          isLocalWriteFresh(`feedback-layer:${localPd.studentDocId}:${localPd.pageId}`) ||
           isRemoteBroadcastFresh(`feedback-layer:${localPd.studentDocId}:${localPd.pageId}`) ||
           isRemoteBroadcastFresh(`student-layer:${localPd.studentDocId}:${localPd.pageId}`))
       ) {
@@ -1080,7 +1097,9 @@ export function GradingPage() {
         const feedbackKey = `feedback-layer:${updatedPd.studentDocId}:${updatedPd.pageId}`;
         const studentKey = `student-layer:${updatedPd.studentDocId}:${updatedPd.pageId}`;
         const keepFeedback =
-          isLocalWriteFresh(feedbackKey) || isRemoteBroadcastFresh(feedbackKey);
+          dirtyFeedbackKeysRef.current.has(feedbackKey) ||
+          isLocalWriteFresh(feedbackKey) ||
+          isRemoteBroadcastFresh(feedbackKey);
         const keepStudent = isRemoteBroadcastFresh(studentKey);
         if (keepFeedback && keepStudent) return;
         useWorkspaceStore.setState((s) => {
@@ -1247,22 +1266,38 @@ export function GradingPage() {
       stickers: nextStickers,
     });
 
-    // 2. 經由防抖（1.8 秒）Latest-Wins 序列化佇列寫入雲端資料庫（連筆合併寫入，大減 Supabase Disk IO 與 WAL；切頁／鎖屏自動立即沖刷）
+    // 2. 經由防抖（600ms）Latest-Wins 序列化佇列寫入雲端資料庫（含 3 次自動重試；切人／切頁／鎖屏立即沖刷，未確認落盤前絕不被背景同步覆蓋）
+    const feedbackKey = `feedback-layer:${studentDocId}:${pageId}`;
+    dirtyFeedbackKeysRef.current.add(feedbackKey);
     void enqueueLatestWrite(
-      `feedback-layer:${studentDocId}:${pageId}`,
+      feedbackKey,
       async () => {
-        await studentRepo.saveFeedbackLayer({
-          studentDocId,
-          pageId,
-          feedbackStrokes: nextStrokes,
-          feedbackTexts: nextTexts,
-          stickers: nextStickers,
-        });
+        let lastErr: unknown = null;
+        const retryDelays = [0, 800, 2000, 4000];
+        for (let attempt = 0; attempt < retryDelays.length; attempt++) {
+          if (retryDelays[attempt] > 0) {
+            await new Promise((r) => window.setTimeout(r, retryDelays[attempt]));
+          }
+          try {
+            await studentRepo.saveFeedbackLayer({
+              studentDocId,
+              pageId,
+              feedbackStrokes: nextStrokes,
+              feedbackTexts: nextTexts,
+              stickers: nextStickers,
+            });
+            dirtyFeedbackKeysRef.current.delete(feedbackKey);
+            return;
+          } catch (err) {
+            lastErr = err;
+          }
+        }
+        throw lastErr;
       },
-      { debounceMs: 1800 },
+      { debounceMs: 600 },
     ).catch((err) => {
-      console.error('[Alula] saveFeedbackLayer failed:', err);
-      store.showToast('儲存批改層時發生錯誤，請檢查網路連線', 'error');
+      console.error('[Alula] saveFeedbackLayer failed after retries:', err);
+      store.showToast('儲存批改層時發生錯誤（已保留本機筆跡，請檢查網路連線）', 'error');
     });
   };
 
