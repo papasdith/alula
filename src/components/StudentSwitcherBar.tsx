@@ -126,7 +126,7 @@ export function StudentSwitcherBar({
                 onClick={() => stepStudentInBar(-1)}
                 title="上一位學生"
                 aria-label="上一位學生"
-                className="flex h-7 w-6 shrink-0 items-center justify-center rounded-[7px] border border-[#C2D4E3] bg-white text-[#355570] hover:bg-[#EBF2F7] active:scale-95"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-[#C2D4E3] bg-white text-[#355570] hover:bg-[#EBF2F7] active:scale-95"
               >
                 <ChevronLeft className="h-3.5 w-3.5" />
               </button>
@@ -151,7 +151,7 @@ export function StudentSwitcherBar({
                 onClick={() => stepStudentInBar(1)}
                 title="下一位學生"
                 aria-label="下一位學生"
-                className="flex h-7 w-6 shrink-0 items-center justify-center rounded-[7px] border border-[#C2D4E3] bg-white text-[#355570] hover:bg-[#EBF2F7] active:scale-95"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-[#C2D4E3] bg-white text-[#355570] hover:bg-[#EBF2F7] active:scale-95"
               >
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
@@ -425,7 +425,7 @@ export function StudentSwitcherBar({
                       onClick={() => stepStudentInBar(-1)}
                       title="上一位學生"
                       aria-label="上一位學生"
-                      className="flex h-8 w-6 items-center justify-center rounded-[8px] border border-[#C2D4E3] bg-white text-[#355570] hover:bg-[#EBF2F7] active:scale-95"
+                      className="flex h-8 w-7 items-center justify-center rounded-[8px] border border-[#C2D4E3] bg-white text-[#355570] hover:bg-[#EBF2F7] active:scale-95"
                     >
                       <ChevronLeft className="h-3.5 w-3.5" />
                     </button>
@@ -450,7 +450,7 @@ export function StudentSwitcherBar({
                       onClick={() => stepStudentInBar(1)}
                       title="下一位學生"
                       aria-label="下一位學生"
-                      className="flex h-8 w-6 items-center justify-center rounded-[8px] border border-[#C2D4E3] bg-white text-[#355570] hover:bg-[#EBF2F7] active:scale-95"
+                      className="flex h-8 w-7 items-center justify-center rounded-[8px] border border-[#C2D4E3] bg-white text-[#355570] hover:bg-[#EBF2F7] active:scale-95"
                     >
                       <ChevronRight className="h-3.5 w-3.5" />
                     </button>
@@ -1058,9 +1058,9 @@ export function WorksheetPaneOverlays({
             }}
             title={`短按：上一位（${prevStu.studentNo ?? ''} ${prevStu.displayName}）｜長按開啟全班名單`}
             aria-label={`上一位學生：${anonymousMode ? '匿名學生' : prevStu.displayName}`}
-            className="no-touch-select absolute top-1/2 left-0 z-25 flex h-12 w-5 -translate-y-1/2 items-center justify-center rounded-r-xl border border-l-0 border-slate-300/70 bg-white/55 text-[#383B38]/80 shadow-sm backdrop-blur-sm transition hover:w-6 hover:bg-white/95 hover:text-[#1C1917] active:scale-95"
+            className="no-touch-select absolute top-1/2 left-0 z-25 flex h-14 w-7 -translate-y-1/2 items-center justify-center rounded-r-xl border border-l-0 border-slate-300/75 bg-white/65 text-[#383B38]/85 shadow-sm backdrop-blur-sm transition hover:w-8 hover:bg-white/95 hover:text-[#1C1917] active:scale-95"
           >
-            <ChevronLeft className="pointer-events-none h-4 w-4" />
+            <ChevronLeft className="pointer-events-none h-5 w-5" />
           </button>
           <button
             ref={rightStuBtnRef}
@@ -1077,9 +1077,9 @@ export function WorksheetPaneOverlays({
             }}
             title={`短按：下一位（${nextStu.studentNo ?? ''} ${nextStu.displayName}）｜長按開啟全班名單`}
             aria-label={`下一位學生：${anonymousMode ? '匿名學生' : nextStu.displayName}`}
-            className="no-touch-select absolute top-1/2 right-0 z-25 flex h-12 w-5 -translate-y-1/2 items-center justify-center rounded-l-xl border border-r-0 border-slate-300/70 bg-white/55 text-[#383B38]/80 shadow-sm backdrop-blur-sm transition hover:w-6 hover:bg-white/95 hover:text-[#1C1917] active:scale-95"
+            className="no-touch-select absolute top-1/2 right-0 z-25 flex h-14 w-7 -translate-y-1/2 items-center justify-center rounded-l-xl border border-r-0 border-slate-300/75 bg-white/65 text-[#383B38]/85 shadow-sm backdrop-blur-sm transition hover:w-8 hover:bg-white/95 hover:text-[#1C1917] active:scale-95"
           >
-            <ChevronRight className="pointer-events-none h-4 w-4" />
+            <ChevronRight className="pointer-events-none h-5 w-5" />
           </button>
         </>
       )}
