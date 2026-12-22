@@ -808,17 +808,23 @@ export function FloatingToolDock({
         </div>
       )}
 
-      {/* 第二層（C）：選取／橡皮擦上下文條（框選提示 ＋ 一鍵清空本頁） */}
+      {/* 第二層（C）：選取／橡皮擦上下文條（側邊停靠時直排貼邊，絕不橫跨遮住文章） */}
       {showTier2 && hasActionSubBar && (
-        <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border border-[#EAE4DA] bg-white/95 px-3 py-1.5 text-xs shadow-[0_8px_24px_rgba(28,25,23,0.10)] backdrop-blur-xl">
-          <span className="text-[11px] font-semibold text-slate-500">
-            {activeTool === 'select'
-              ? '點選單一物件或拖曳框選範圍批次刪除'
-              : '拖曳擦除筆跡'}
-          </span>
+        <div
+          className={`pointer-events-auto flex items-center rounded-2xl border border-[#EAE4DA] bg-white/95 text-xs shadow-[0_8px_24px_rgba(28,25,23,0.10)] backdrop-blur-xl ${
+            isSideDock ? 'flex-col gap-1.5 px-2 py-2' : 'gap-2 px-3 py-1.5'
+          }`}
+        >
+          {!isSideDock && (
+            <span className="text-[11px] font-semibold text-slate-500">
+              {activeTool === 'select'
+                ? '點選單一物件或拖曳框選範圍批次刪除'
+                : '拖曳擦除筆跡'}
+            </span>
+          )}
           {onClearPage && (
             <>
-              <div className="h-4 w-px bg-slate-200" />
+              {!isSideDock && <div className="h-4 w-px bg-slate-200" />}
               {!confirmClear ? (
                 <button
                   type="button"
@@ -830,8 +836,8 @@ export function FloatingToolDock({
                   清空全頁
                 </button>
               ) : (
-                <div className="flex items-center gap-1">
-                  <span className="text-[11px] font-bold text-[#B55647]">清空本頁全部？</span>
+                <div className={`flex items-center gap-1 ${isSideDock ? 'flex-col' : ''}`}>
+                  <span className="text-[11px] font-bold text-[#B55647]">確定清空？</span>
                   <button
                     type="button"
                     onClick={() => {
@@ -840,7 +846,7 @@ export function FloatingToolDock({
                     }}
                     className="rounded-lg bg-[#B55647] px-2 py-0.5 text-[11px] font-bold text-white hover:bg-[#9E473A]"
                   >
-                    確定清空
+                    確定
                   </button>
                   <button
                     type="button"
@@ -864,9 +870,15 @@ export function FloatingToolDock({
         </div>
       )}
 
-      {/* 第二層（D）：同類別貼紙速選條（像選色條一樣浮於上方，長按貼紙掣亦可隨時喚出秒切同類符號／分數／書籤／評語） */}
+      {/* 第二層（D）：同類別貼紙速選條（側邊停靠時自動轉為貼邊直排，絕不橫跨遮住文章） */}
       {showTier2 && hasStampSubBar && (
-        <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-1.5 rounded-2xl border border-[#EAE4DA] bg-white/95 px-2.5 py-1.5 shadow-[0_8px_24px_rgba(28,25,23,0.10)] backdrop-blur-xl">
+        <div
+          className={`pointer-events-auto flex items-center rounded-2xl border border-[#EAE4DA] bg-white/95 shadow-[0_8px_24px_rgba(28,25,23,0.10)] backdrop-blur-xl ${
+            isSideDock
+              ? 'max-h-full max-w-[116px] flex-col gap-1 overflow-y-auto px-1.5 py-2'
+              : 'max-w-full flex-wrap gap-1.5 px-2.5 py-1.5'
+          }`}
+        >
           {sameCategoryStamps.map((st) => {
             const selected = st.id === activeStampId;
             return (
@@ -982,15 +994,17 @@ export function FloatingToolDock({
               }}
               onClick={handleStampDockClick}
               aria-label="貼紙庫"
-              title="短按：開啟完整貼紙庫｜長按：展開同類貼紙速選條"
+              title={`短按：開啟完整貼紙庫（目前：${stampButtonLabel}）｜長按：展開同類貼紙速選條`}
               className={`no-touch-select inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-full transition ${
                 activeTool === 'stamp'
-                  ? 'bg-[#B55647] px-2.5 text-xs font-bold text-white shadow-sm'
+                  ? isSideDock
+                    ? 'w-9 bg-[#B55647] text-white shadow-sm'
+                    : 'bg-[#B55647] px-2.5 text-xs font-bold text-white shadow-sm'
                   : 'w-9 bg-[#FDECE9] text-[#9E473A] hover:bg-[#FADBD5]'
               }`}
             >
               <Stamp className="h-4.5 w-4.5 shrink-0" />
-              {activeTool === 'stamp' && (
+              {activeTool === 'stamp' && !isSideDock && (
                 <span className="max-w-14 truncate text-[11px]">{stampButtonLabel}</span>
               )}
             </button>
