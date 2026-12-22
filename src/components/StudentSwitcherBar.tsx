@@ -404,13 +404,13 @@ export function StudentSwitcherBar({
 
   return (
     <header className="safe-top sticky top-0 z-30 border-b border-[#E6E5DF] bg-white shadow-2xs">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 sm:px-4">
           {/* 左：返回 + 學生選擇 + 求助 + 直接輸入數字分數 */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               總表
@@ -425,7 +425,7 @@ export function StudentSwitcherBar({
                       onClick={() => stepStudentInBar(-1)}
                       title="上一位學生"
                       aria-label="上一位學生"
-                      className="flex h-8 w-7 items-center justify-center rounded-[8px] border border-[#C2D4E3] bg-white text-[#355570] hover:bg-[#EBF2F7] active:scale-95"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-[#C2D4E3] bg-white text-[#355570] hover:bg-[#EBF2F7] active:scale-95"
                     >
                       <ChevronLeft className="h-3.5 w-3.5" />
                     </button>
@@ -434,7 +434,7 @@ export function StudentSwitcherBar({
                     aria-label={anonymousMode ? '匿名選擇學生' : '選擇學生'}
                     value={activeStudent?.id ?? ''}
                     onChange={(e) => onSelectStudent(e.target.value)}
-                    className="rounded-[8px] border border-[#C2D4E3] bg-[#EBF2F7] px-2.5 py-1.5 text-xs font-bold text-[#355570] outline-none sm:text-sm"
+                    className="max-w-[140px] truncate rounded-[7px] border border-[#C2D4E3] bg-[#EBF2F7] px-2 py-1 text-xs font-bold text-[#355570] outline-none sm:text-xs lg:max-w-[220px] lg:text-sm"
                   >
                     {students.map((stu, idx) => (
                       <option key={stu.id} value={stu.id} className="bg-white text-[#1C2430]">
@@ -450,7 +450,7 @@ export function StudentSwitcherBar({
                       onClick={() => stepStudentInBar(1)}
                       title="下一位學生"
                       aria-label="下一位學生"
-                      className="flex h-8 w-7 items-center justify-center rounded-[8px] border border-[#C2D4E3] bg-white text-[#355570] hover:bg-[#EBF2F7] active:scale-95"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[7px] border border-[#C2D4E3] bg-white text-[#355570] hover:bg-[#EBF2F7] active:scale-95"
                     >
                       <ChevronRight className="h-3.5 w-3.5" />
                     </button>
@@ -470,8 +470,8 @@ export function StudentSwitcherBar({
                 )}
 
                 {/* 直接輸入數字總分（無題目框亦可隨時輸入總分或點「分項」用評分準則給分） */}
-                <div className="flex items-center gap-1 rounded-[8px] border border-[#C2D4E3] bg-[#F4F8FB] px-2 py-1">
-                  <span className="text-[11px] font-bold text-[#355570]">總分</span>
+                <div className="flex shrink-0 items-center gap-1 rounded-[7px] border border-[#C2D4E3] bg-[#F4F8FB] px-1.5 py-0.5">
+                  <span className="hidden text-[11px] font-bold text-[#355570] lg:inline">總分</span>
                   <input
                     type="number"
                     min={0}
@@ -488,10 +488,10 @@ export function StudentSwitcherBar({
                         if (Number.isFinite(n) && n >= 0) onManualTotalScoreChange(n);
                       }
                     }}
-                    className="w-12 rounded-[6px] border border-[#C2D4E3] bg-white py-0.5 text-center text-xs font-bold text-[#1C1917] outline-none focus:border-[#537B9C]"
+                    className="w-11 rounded-[5px] border border-[#C2D4E3] bg-white py-0.5 text-center text-xs font-bold text-[#1C1917] outline-none focus:border-[#537B9C]"
                   />
                   <span className="text-[11px] font-bold text-[#4A4D4A]">
-                    {maxScore > 0 ? `/ ${maxScore}` : '分'}
+                    {maxScore > 0 ? `/${maxScore}` : '分'}
                   </span>
                   {onOpenScoringFormula && (
                     <button
@@ -543,8 +543,10 @@ export function StudentSwitcherBar({
                 >
                   <ChevronLeft className="h-3.5 w-3.5" />
                 </button>
-                <span className="px-1 text-xs font-bold tabular-nums text-[#272A27]">
-                  第 {activePageIndex + 1}/{pageCount} 頁
+                <span className="px-0.5 text-xs font-bold tabular-nums text-[#272A27]">
+                  <span className="hidden lg:inline">第 </span>
+                  {activePageIndex + 1}/{pageCount}
+                  <span className="hidden lg:inline"> 頁</span>
                 </span>
                 <button
                   type="button"
