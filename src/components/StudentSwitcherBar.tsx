@@ -11,6 +11,7 @@ import {
   LayoutGrid,
   Maximize2,
   Minimize2,
+  MoreHorizontal,
   Users,
   X,
 } from 'lucide-react';
@@ -99,6 +100,279 @@ export function StudentSwitcherBar({
   classroomControlNode,
   onToggleFullscreen,
 }: StudentSwitcherBarProps) {
+  const [showFullscreenMenu, setShowFullscreenMenu] = useState(false);
+
+  useEffect(() => {
+    if (!isFullscreen) setShowFullscreenMenu(false);
+  }, [isFullscreen]);
+
+  // 全螢幕批改模式：收合為單行極簡實色頂欄（約 42px 高、絕不折行、唔模糊），將所有次要掣收進「⋯ 更多」彈窗並永遠保留明顯「退出全螢幕」，釋放 iPad 超過 180px 紙面空間
+  if (isFullscreen && gradingViewMode !== 'matrix') {
+    return (
+      <header className="safe-top sticky top-0 z-30 border-b border-[#E6E5DF] bg-white shadow-2xs">
+        <div className="relative flex items-center justify-between gap-1.5 px-2.5 py-1.5 sm:px-4">
+          {/* 左：學生選擇 ＋ 總分與分項 */}
+          <div className="flex min-w-0 items-center gap-1.5">
+            <select
+              aria-label={anonymousMode ? '匿名選擇學生' : '選擇學生'}
+              value={activeStudent?.id ?? ''}
+              onChange={(e) => onSelectStudent(e.target.value)}
+              className="max-w-[140px] truncate rounded-[7px] border border-[#C2D4E3] bg-[#EBF2F7] px-2 py-1 text-xs font-bold text-[#355570] outline-none sm:max-w-[220px]"
+            >
+              {students.map((stu, idx) => (
+                <option key={stu.id} value={stu.id} className="bg-white text-[#1C2430]">
+                  {anonymousMode
+                    ? `匿名學生 #${idx + 1}`
+                    : `${formatCleanStudentLabel(stu)}${stu.needHelp ? ' ✋' : ''}`}
+                </option>
+              ))}
+            </select>
+
+            {activeStudent?.needHelp && !anonymousMode && (
+              <button
+                type="button"
+                onClick={onClearHand}
+                title="標記已協助"
+                className="inline-flex shrink-0 items-center rounded-md bg-[#FEF6E7] px-1.5 py-1 text-[11px] font-bold text-[#9A5B13] ring-1 ring-[#F3D299]"
+              >
+                <Hand className="h-3 w-3" />
+              </button>
+            )}
+
+            <div className="flex shrink-0 items-center gap-1 rounded-[7px] border border-[#C2D4E3] bg-[#F4F8FB] px-1.5 py-0.5">
+              <input
+                type="number"
+                min={0}
+                max={500}
+                step={0.5}
+                value={earnedScore ?? ''}
+                placeholder="--"
+                title="輸入此學生總分"
+                onChange={(e) => {
+                  const raw = e.target.value.trim();
+                  if (raw === '') onManualTotalScoreChange(null);
+                  else {
+                    const n = Number(raw);
+                    if (Number.isFinite(n) && n >= 0) onManualTotalScoreChange(n);
+                  }
+                }}
+                className="w-11 rounded-[5px] border border-[#C2D4E3] bg-white py-0.5 text-center text-xs font-bold text-[#1C1917] outline-none focus:border-[#537B9C]"
+              />
+              <span className="text-[11px] font-bold text-[#4A4D4A]">
+                {maxScore > 0 ? `/${maxScore}` : '分'}
+              </span>
+              {onOpenScoringFormula && (
+                <button
+                  type="button"
+                  onClick={onOpenScoringFormula}
+                  title="分項給分器"
+                  className={`inline-flex items-center gap-0.5 rounded-[5px] px-1.5 py-0.5 text-[11px] font-bold transition ${
+                    hasCustomScoringFormula
+                      ? 'bg-[#537B9C] text-white'
+                      : 'border border-[#DCDCD5] bg-white text-[#355570]'
+                  }`}
+                >
+                  <Calculator className="h-3 w-3" />
+                  <span className="hidden xs:inline sm:inline">分項</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 右：多文件精簡切換 ＋ 「⋯ 更多」全功能選單 ＋ 顯眼退出全螢幕 */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {documents.length > 1 && (
+              <select
+                aria-label="切換文件"
+                value={activeDocId ?? documents[0]?.id ?? ''}
+                onChange={(e) => onSelectDoc(e.target.value)}
+                className="max-w-[115px] truncate rounded-[7px] border border-[#E4E3DD] bg-[#F4F3EF] px-2 py-1 text-xs font-bold text-[#383B38] outline-none sm:max-w-[160px]"
+              >
+                {documents.map((doc) => (
+                  <option key={doc.id} value={doc.id}>
+                    {doc.title}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setShowFullscreenMenu((v) => !v)}
+              title="展開更多功能（模式切換、並排、匿名、匯出 PDF、備課頁）"
+              className={`inline-flex items-center gap-1 rounded-[7px] border px-2 py-1 text-xs font-bold transition ${
+                showFullscreenMenu
+                  ? 'border-[#537B9C] bg-[#EBF2F7] text-[#355570]'
+                  : 'border-[#DCDCD5] bg-white text-[#2F3330] hover:bg-[#F7F7F4]'
+              }`}
+            >
+              <MoreHorizontal className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">更多</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleFullscreen}
+              title="退出全螢幕模式"
+              className="inline-flex items-center gap-1 rounded-[7px] border border-[#B55647] bg-[#B55647] px-2.5 py-1 text-xs font-bold text-white shadow-2xs transition hover:bg-[#9E493B] active:scale-95"
+            >
+              <Minimize2 className="h-3.5 w-3.5" />
+              <span>退出全螢幕</span>
+            </button>
+          </div>
+
+          {showFullscreenMenu && (
+            <>
+              <div
+                className="fixed inset-0 z-30"
+                onClick={() => setShowFullscreenMenu(false)}
+              />
+              <div className="absolute right-2.5 top-full z-40 mt-1.5 w-72 rounded-2xl border border-[#E6E5DF] bg-white p-3 shadow-xl">
+                {onChangeGradingViewMode && (
+                  <div className="mb-2.5">
+                    <div className="mb-1 text-[10px] font-bold text-[#7A7972]">批改檢視模式</div>
+                    <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#E6E5DF] bg-[#F3F2EE] p-1 text-[11px] font-bold">
+                      {(
+                        [
+                          { id: 'matrix', label: '全班總覽' },
+                          { id: 'single', label: '單人批改' },
+                          { id: 'by_page', label: '全班逐頁' },
+                          { id: 'by_question', label: '全班逐題' },
+                        ] as const
+                      ).map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            onChangeGradingViewMode(item.id);
+                            setShowFullscreenMenu(false);
+                          }}
+                          className={`rounded-lg px-2 py-1 transition ${
+                            gradingViewMode === item.id
+                              ? 'bg-white text-[#1C1917] shadow-2xs'
+                              : 'text-[#6E6259] hover:bg-white/60'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-1.5 text-xs font-bold">
+                  {onToggleSplitMarking && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToggleSplitMarking();
+                        setShowFullscreenMenu(false);
+                      }}
+                      className={`inline-flex items-center justify-center gap-1 rounded-xl border px-2.5 py-2 ${
+                        isSplitMarkingOpen
+                          ? 'border-[#6C7278] bg-[#6C7278] text-white'
+                          : 'border-[#DCDCD5] bg-white text-[#2F3330]'
+                      }`}
+                    >
+                      <Columns2 className="h-3.5 w-3.5" />
+                      {isSplitMarkingOpen ? '關閉左右欄' : '左右欄'}
+                    </button>
+                  )}
+
+                  {documents.length >= 2 && onToggleSplitDoc && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToggleSplitDoc();
+                        setShowFullscreenMenu(false);
+                      }}
+                      className={`inline-flex items-center justify-center gap-1 rounded-xl border px-2.5 py-2 ${
+                        isSplitDocOpen
+                          ? 'border-[#537B9C] bg-[#537B9C] text-white'
+                          : 'border-[#C2D4E3] bg-[#EBF2F7] text-[#355570]'
+                      }`}
+                    >
+                      <Columns2 className="h-3.5 w-3.5" />
+                      {isSplitDocOpen ? '關閉並排' : '雙文件並排'}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onToggleAnonymous();
+                      setShowFullscreenMenu(false);
+                    }}
+                    className={`inline-flex items-center justify-center gap-1 rounded-xl border px-2.5 py-2 ${
+                      anonymousMode
+                        ? 'border-[#6C7278] bg-[#6C7278] text-white'
+                        : 'border-[#DCDCD5] bg-white text-[#2F3330]'
+                    }`}
+                  >
+                    <EyeOff className="h-3.5 w-3.5" />
+                    {anonymousMode ? '取消匿名' : '匿名模式'}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenPageGrid();
+                      setShowFullscreenMenu(false);
+                    }}
+                    className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#DCDCD5] bg-white px-2.5 py-2 text-[#2F3330]"
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    頁面總覽
+                  </button>
+
+                  {onOpenExportPdf && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenExportPdf();
+                        setShowFullscreenMenu(false);
+                      }}
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-[#DCDCD5] bg-white px-2.5 py-2 text-[#2F3330]"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      匯出 PDF
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSwitchToPrep();
+                      setShowFullscreenMenu(false);
+                    }}
+                    className="inline-flex items-center justify-center gap-1 rounded-xl bg-[#6E8F7B] px-2.5 py-2 text-white"
+                  >
+                    備課頁
+                  </button>
+                </div>
+
+                <div className="mt-2.5 flex items-center justify-between border-t border-[#EFECE4] pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowFullscreenMenu(false);
+                      onBack();
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-[#57534E] hover:bg-[#F4F3EF]"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    返回總表
+                  </button>
+                  <UiFontScalePicker variant="compact" />
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      </header>
+    );
+  }
+
   return (
     <header className="safe-top sticky top-0 z-30 border-b border-[#E6E5DF] bg-white shadow-2xs">
       <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-5">

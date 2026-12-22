@@ -2345,7 +2345,7 @@ export function GradingPage() {
         />
       ) : (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-        {(gradingViewMode === 'by_question' || gradingViewMode === 'by_page') && (
+        {!isFullscreen && (gradingViewMode === 'by_question' || gradingViewMode === 'by_page') && (
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E6E5DF] bg-[#F8F9F7] px-4 py-1 text-[11px] font-bold text-[#383B38]">
             <span>
               {gradingViewMode === 'by_question'
@@ -2354,7 +2354,7 @@ export function GradingPage() {
             </span>
           </div>
         )}
-        {lesson.mode === 'batch' && activePage && (
+        {!isFullscreen && lesson.mode === 'batch' && activePage && (
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E6E5DF] bg-[#F8F9F7] px-4 py-1 text-[11px] font-bold text-[#383B38]">
             <span>
               📑 批次掃描卷模式 · 本頁對齊微調（X: {Math.round((currentPageData?.pageOffsetX ?? 0) * 100)}%, Y: {Math.round((currentPageData?.pageOffsetY ?? 0) * 100)}%）

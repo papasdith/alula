@@ -767,7 +767,7 @@ export function WorksheetBoard({
   ]);
 
   const baseFitWidth = isFullscreen
-    ? Math.max(320, Math.round(viewportWidth * 0.94))
+    ? Math.max(320, Math.round(viewportWidth * 0.98))
     : Math.max(320, Math.min(960, Math.round(viewportWidth * 0.9)));
   const actualPaperWidth = Math.round(baseFitWidth * zoom);
   const aspectRatio = page.height / Math.max(1, page.width);
@@ -1734,7 +1734,9 @@ export function WorksheetBoard({
           touchSwipeRef.current = null;
           scrollerPinchRef.current = null;
         }}
-        className="flex-1 select-none overflow-auto overscroll-none px-3 pt-7 pb-32 [-webkit-overflow-scrolling:touch]"
+        className={`flex-1 select-none overflow-auto overscroll-none [-webkit-overflow-scrolling:touch] ${
+          isFullscreen ? 'px-1.5 pt-2 pb-24' : 'px-3 pt-7 pb-32'
+        }`}
       >
         <div className="mx-auto w-fit">
           <div
