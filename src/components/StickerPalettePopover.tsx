@@ -285,12 +285,12 @@ export function StickerPalettePopover({
         </div>
       ) : (
       <>
-      {/* 1. 批改符號（✓、✓✓極好、△欠詳盡、✗、？、★） */}
+      {/* 1. 批改符號（✓、✓✓、△、✗、？、★、□ 錯別字框、日期戳） */}
       <div>
         <p className="mb-1 px-1 text-[10px] font-bold tracking-wider text-slate-400">
-          批改符號（✓✓ 極好 · △ 尚欠詳盡）
+          批改符號（✓✓ 極好 · △ 尚欠詳盡 · □ 錯別字框）
         </p>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           {symbols.map((sp) => {
             const active = isStampToolActive && activeStampId === sp.id;
             return (
@@ -311,75 +311,72 @@ export function StickerPalettePopover({
               </button>
             );
           })}
-        </div>
-      </div>
 
-      {/* 1.5 查簿日期戳（日期可改）＋ 錯別字正方框（精準 1:1 格仔大小） */}
-      <div className="space-y-2 rounded-2xl border border-[#ECEAE3] bg-[#FAF9F6] p-2.5">
-        <p className="px-0.5 text-[10px] font-bold tracking-wider text-slate-400">
-          查簿專用（貼上後可直接拖曳移位，點選後拉右下角放大縮細）
-        </p>
+          <button
+            type="button"
+            onClick={() => onSelectStamp('sym_typo_box')}
+            title="錯別字正方框（貼上後可自由移位與調整大細）"
+            className={`inline-flex min-w-10 items-center justify-center rounded-xl border px-3 py-1.5 text-sm font-extrabold transition ${
+              isStampToolActive && activeStampId === 'sym_typo_box'
+                ? 'scale-105 border-[#383B38] bg-[#FDECE9] text-[#D9381E] ring-2 ring-[#383B38]/40 shadow-xs'
+                : 'border-[#F5B5A9] bg-[#FDECE9]/70 text-[#D9381E] hover:scale-105'
+            }`}
+          >
+            <span className="inline-block h-4 w-4 rounded-[2px] border-2 border-[#D9381E]" />
+          </button>
 
-        {/* 查簿日期戳 */}
-        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => onSelectStamp('sym_date_stamp')}
-            className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-2.5 py-1 text-xs font-extrabold transition ${
+            title="日期戳（點選可修改日期）"
+            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 font-mono text-xs font-extrabold transition ${
               isStampToolActive && activeStampId === 'sym_date_stamp'
-                ? 'scale-105 border-[#B91C1C] bg-[#FEE2E2] text-[#991B1B] ring-2 ring-[#B91C1C]/30'
-                : 'border-[#DC2626] bg-[#FFF5F5] text-[#B91C1C] hover:bg-[#FEE2E2]'
+                ? 'scale-105 border-[#383B38] bg-[#FDECE9] text-[#D9381E] ring-2 ring-[#383B38]/40 shadow-xs'
+                : 'border-[#F5B5A9] bg-[#FDECE9]/70 text-[#D9381E] hover:scale-105'
             }`}
           >
             <Calendar className="h-3.5 w-3.5" />
             <span>{stampDate}</span>
           </button>
-          <input
-            type="date"
-            value={stampDate}
-            onChange={(e) => {
-              if (e.target.value) setStampDate(e.target.value);
-            }}
-            title="修改查簿日期戳日期"
-            className="rounded-lg border border-[#DCDCD5] bg-white px-2 py-1 text-[11px] font-bold text-[#1C1917] outline-none focus:border-[#355570]"
-          />
         </div>
 
-        {/* 錯別字正方框（精準 1:1 紅框） */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => onSelectStamp('sym_typo_box')}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-extrabold transition ${
-              isStampToolActive && activeStampId === 'sym_typo_box'
-                ? 'scale-105 border-[#D9381E] bg-[#FDECE9] text-[#B82D16] ring-2 ring-[#D9381E]/30'
-                : 'border-[#F5B5A9] bg-white text-[#D9381E] hover:bg-[#FDECE9]'
-            }`}
-          >
-            <span className="inline-block h-3.5 w-3.5 rounded-[2px] border-2 border-[#D9381E]" />
-            <span>錯別字正方框</span>
-          </button>
-          <div className="inline-flex items-center rounded-lg border border-[#E6E5DF] bg-white p-0.5 text-[10px] font-bold">
-            {TYPO_BOX_PRESETS.map((p) => {
-              const selected = Math.abs(typoBoxSizeRatio - p.ratio) < 0.004;
-              return (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() => {
-                    setTypoBoxSizeRatio(p.ratio);
-                    onSelectStamp('sym_typo_box');
-                  }}
-                  className={`rounded-md px-2 py-0.5 transition ${
-                    selected ? 'bg-[#D9381E] text-white' : 'text-[#57534E] hover:bg-[#F4F3EF]'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              );
-            })}
+        {/* 僅在選中「□ 錯別字框」或「日期戳」時於下方顯示對應小微調列，平時零多餘佔位 */}
+        {isStampToolActive && activeStampId === 'sym_typo_box' && (
+          <div className="mt-1.5 flex items-center gap-1.5 px-1">
+            <span className="text-[10px] font-bold text-slate-400">方框預設大細</span>
+            <div className="inline-flex items-center rounded-lg border border-[#E6E5DF] bg-[#FAF9F6] p-0.5 text-[10px] font-bold">
+              {TYPO_BOX_PRESETS.map((p) => {
+                const selected = Math.abs(typoBoxSizeRatio - p.ratio) < 0.004;
+                return (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => setTypoBoxSizeRatio(p.ratio)}
+                    className={`rounded-md px-2 py-0.5 transition ${
+                      selected ? 'bg-[#D9381E] text-white' : 'text-[#57534E] hover:bg-white'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
+
+        {isStampToolActive && activeStampId === 'sym_date_stamp' && (
+          <div className="mt-1.5 flex items-center gap-1.5 px-1">
+            <span className="text-[10px] font-bold text-slate-400">修改日期</span>
+            <input
+              type="date"
+              value={stampDate}
+              onChange={(e) => {
+                if (e.target.value) setStampDate(e.target.value);
+              }}
+              className="rounded-lg border border-[#DCDCD5] bg-white px-2 py-0.5 text-[11px] font-bold text-[#1C1917] outline-none focus:border-[#355570]"
+            />
+          </div>
+        )}
       </div>
 
       {/* 2. 分數貼紙（支援老師自訂新增如 +0.5、+3、-1） */}

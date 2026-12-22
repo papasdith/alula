@@ -273,53 +273,39 @@ export function FloatingToolDock({
     }
   };
 
-  // 計算目前啟用貼紙所屬類別的「同類速選清單」（將批改符號、查簿工具、讚賞貼紙徹底分開，絕不撈亂）
-  const activeStampCategory: 'symbol' | 'inspection' | 'praise' | 'score' | 'tag' | 'comment' =
-    activeStampId === 'sym_typo_box' || activeStampId === 'sym_date_stamp'
-      ? 'inspection'
-      : activeStampId.startsWith('praise_') || activeStampId.startsWith('cust_img_')
-        ? 'praise'
-        : activeCustomCmt
-          ? 'comment'
-          : activeCustomScore
-            ? 'score'
-            : activeCustomTag
-              ? 'tag'
-              : activeStamp?.category && activeStamp.category !== 'pin'
-                ? activeStamp.category
-                : 'symbol';
+  // 計算目前啟用貼紙所屬類別的「同類速選清單」（□ 錯別字框與日期戳直接歸入批改符號一齊速切；讚賞圖像貼紙獨立分流）
+  const activeStampCategory: 'symbol' | 'praise' | 'score' | 'tag' | 'comment' =
+    activeStampId.startsWith('praise_') || activeStampId.startsWith('cust_img_')
+      ? 'praise'
+      : activeCustomCmt
+        ? 'comment'
+        : activeCustomScore
+          ? 'score'
+          : activeCustomTag
+            ? 'tag'
+            : activeStamp?.category && activeStamp.category !== 'pin'
+              ? activeStamp.category
+              : 'symbol';
 
   const sameCategoryStamps: Array<{ id: string; label: string; color?: string; bg?: string; border?: string }> =
-    activeStampCategory === 'inspection'
-      ? STICKER_PALETTE.filter((s) => s.id === 'sym_typo_box' || s.id === 'sym_date_stamp').map((s) => ({
-          id: s.id,
-          label: s.label,
-          color: s.color,
-          bg: s.bg,
-          border: s.border,
+    activeStampCategory === 'praise'
+      ? BUILTIN_PRAISE_STICKERS.map((art) => ({
+          id: art.id,
+          label: art.label.split('・')[1] ?? art.label,
+          color: '#92400E',
+          bg: '#FEFCE8',
+          border: '#F59E0B',
         }))
-      : activeStampCategory === 'praise'
-        ? BUILTIN_PRAISE_STICKERS.map((art) => ({
-            id: art.id,
-            label: art.label.split('・')[1] ?? art.label,
-            color: '#92400E',
-            bg: '#FEFCE8',
-            border: '#F59E0B',
+      : activeStampCategory === 'symbol'
+        ? STICKER_PALETTE.filter(
+            (s) => s.category === 'symbol' && !s.id.startsWith('praise_'),
+          ).map((s) => ({
+            id: s.id,
+            label: s.id === 'sym_typo_box' ? '□' : s.label,
+            color: s.color,
+            bg: s.bg,
+            border: s.border,
           }))
-        : activeStampCategory === 'symbol'
-          ? STICKER_PALETTE.filter(
-              (s) =>
-                s.category === 'symbol' &&
-                s.id !== 'sym_typo_box' &&
-                s.id !== 'sym_date_stamp' &&
-                !s.id.startsWith('praise_'),
-            ).map((s) => ({
-              id: s.id,
-              label: s.label,
-              color: s.color,
-              bg: s.bg,
-              border: s.border,
-            }))
       : activeStampCategory === 'score'
         ? [
             ...STICKER_PALETTE.filter((s) => s.category === 'score').map((s) => ({
