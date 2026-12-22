@@ -102,6 +102,13 @@ export function StudentSwitcherBar({
 }: StudentSwitcherBarProps) {
   const [showFullscreenMenu, setShowFullscreenMenu] = useState(false);
 
+  const stepStudentInBar = (delta: -1 | 1) => {
+    if (students.length <= 1 || !activeStudent) return;
+    const idx = students.findIndex((s) => s.id === activeStudent.id);
+    const nextIdx = (idx + delta + students.length) % students.length;
+    onSelectStudent(students[nextIdx].id);
+  };
+
   useEffect(() => {
     if (!isFullscreen) setShowFullscreenMenu(false);
   }, [isFullscreen]);
@@ -111,13 +118,24 @@ export function StudentSwitcherBar({
     return (
       <header className="safe-top sticky top-0 z-30 border-b border-[#E6E5DF] bg-white shadow-2xs">
         <div className="relative flex items-center justify-between gap-1.5 px-2.5 py-1.5 sm:px-4">
-          {/* 左：學生選擇 ＋ 總分與分項 */}
-          <div className="flex min-w-0 items-center gap-1.5">
+          {/* 左：學生選擇（配頂欄 ‹/› 快速換人）＋ 總分與分項 */}
+          <div className="flex min-w-0 items-center gap-1">
+            {students.length > 1 && (
+              <button
+                type="button"
+                onClick={() => stepStudentInBar(-1)}
+                title="上一位學生"
+                aria-label="上一位學生"
+                className="flex h-7 w-6 shrink-0 items-center justify-center rounded-[7px] border border-[#C2D4E3] bg-white text-[#355570] hover:bg-[#EBF2F7] active:scale-95"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+            )}
             <select
               aria-label={anonymousMode ? '匿名選擇學生' : '選擇學生'}
               value={activeStudent?.id ?? ''}
               onChange={(e) => onSelectStudent(e.target.value)}
-              className="max-w-[140px] truncate rounded-[7px] border border-[#C2D4E3] bg-[#EBF2F7] px-2 py-1 text-xs font-bold text-[#355570] outline-none sm:max-w-[220px]"
+              className="max-w-[130px] truncate rounded-[7px] border border-[#C2D4E3] bg-[#EBF2F7] px-2 py-1 text-xs font-bold text-[#355570] outline-none sm:max-w-[200px]"
             >
               {students.map((stu, idx) => (
                 <option key={stu.id} value={stu.id} className="bg-white text-[#1C2430]">
@@ -127,6 +145,17 @@ export function StudentSwitcherBar({
                 </option>
               ))}
             </select>
+            {students.length > 1 && (
+              <button
+                type="button"
+                onClick={() => stepStudentInBar(1)}
+                title="下一位學生"
+                aria-label="下一位學生"
+                className="flex h-7 w-6 shrink-0 items-center justify-center rounded-[7px] border border-[#C2D4E3] bg-white text-[#355570] hover:bg-[#EBF2F7] active:scale-95"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            )}
 
             {activeStudent?.needHelp && !anonymousMode && (
               <button
@@ -389,20 +418,44 @@ export function StudentSwitcherBar({
 
             {gradingViewMode !== 'matrix' && (
               <>
-                <select
-                  aria-label={anonymousMode ? '匿名選擇學生' : '選擇學生'}
-                  value={activeStudent?.id ?? ''}
-                  onChange={(e) => onSelectStudent(e.target.value)}
-                  className="rounded-[8px] border border-[#C2D4E3] bg-[#EBF2F7] px-3 py-1.5 text-xs font-bold text-[#355570] outline-none sm:text-sm"
-                >
-                  {students.map((stu, idx) => (
-                    <option key={stu.id} value={stu.id} className="bg-white text-[#1C2430]">
-                      {anonymousMode
-                        ? `匿名學生 #${idx + 1}`
-                        : `${formatCleanStudentLabel(stu)}${stu.needHelp ? ' ✋求助中' : ''}`}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-1">
+                  {students.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => stepStudentInBar(-1)}
+                      title="上一位學生"
+                      aria-label="上一位學生"
+                      className="flex h-8 w-6 items-center justify-center rounded-[8px] border border-[#C2D4E3] bg-white text-[#355570] hover:bg-[#EBF2F7] active:scale-95"
+                    >
+                      <ChevronLeft className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  <select
+                    aria-label={anonymousMode ? '匿名選擇學生' : '選擇學生'}
+                    value={activeStudent?.id ?? ''}
+                    onChange={(e) => onSelectStudent(e.target.value)}
+                    className="rounded-[8px] border border-[#C2D4E3] bg-[#EBF2F7] px-2.5 py-1.5 text-xs font-bold text-[#355570] outline-none sm:text-sm"
+                  >
+                    {students.map((stu, idx) => (
+                      <option key={stu.id} value={stu.id} className="bg-white text-[#1C2430]">
+                        {anonymousMode
+                          ? `匿名學生 #${idx + 1}`
+                          : `${formatCleanStudentLabel(stu)}${stu.needHelp ? ' ✋求助中' : ''}`}
+                      </option>
+                    ))}
+                  </select>
+                  {students.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => stepStudentInBar(1)}
+                      title="下一位學生"
+                      aria-label="下一位學生"
+                      className="flex h-8 w-6 items-center justify-center rounded-[8px] border border-[#C2D4E3] bg-white text-[#355570] hover:bg-[#EBF2F7] active:scale-95"
+                    >
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
 
                 {activeStudent?.needHelp && !anonymousMode && (
                   <button
@@ -1004,12 +1057,10 @@ export function WorksheetPaneOverlays({
               setPickerSide('left');
             }}
             title={`短按：上一位（${prevStu.studentNo ?? ''} ${prevStu.displayName}）｜長按開啟全班名單`}
-            className="no-touch-select absolute top-1/2 left-2 z-25 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-2xl border border-slate-200/80 bg-white/86 px-2 py-3 text-[#383B38] shadow-lg backdrop-blur-xl transition hover:bg-white active:scale-95 sm:left-3 sm:px-2.5"
+            aria-label={`上一位學生：${anonymousMode ? '匿名學生' : prevStu.displayName}`}
+            className="no-touch-select absolute top-1/2 left-0 z-25 flex h-12 w-5 -translate-y-1/2 items-center justify-center rounded-r-xl border border-l-0 border-slate-300/70 bg-white/55 text-[#383B38]/80 shadow-sm backdrop-blur-sm transition hover:w-6 hover:bg-white/95 hover:text-[#1C1917] active:scale-95"
           >
-            <ChevronLeft className="pointer-events-none h-5 w-5" />
-            <span className="no-touch-select pointer-events-none max-w-12 truncate text-[10px] font-bold">
-              {anonymousMode ? '上一位' : prevStu.displayName}
-            </span>
+            <ChevronLeft className="pointer-events-none h-4 w-4" />
           </button>
           <button
             ref={rightStuBtnRef}
@@ -1025,12 +1076,10 @@ export function WorksheetPaneOverlays({
               setPickerSide('right');
             }}
             title={`短按：下一位（${nextStu.studentNo ?? ''} ${nextStu.displayName}）｜長按開啟全班名單`}
-            className="no-touch-select absolute top-1/2 right-2 z-25 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-2xl border border-slate-200/80 bg-white/86 px-2 py-3 text-[#383B38] shadow-lg backdrop-blur-xl transition hover:bg-white active:scale-95 sm:right-3 sm:px-2.5"
+            aria-label={`下一位學生：${anonymousMode ? '匿名學生' : nextStu.displayName}`}
+            className="no-touch-select absolute top-1/2 right-0 z-25 flex h-12 w-5 -translate-y-1/2 items-center justify-center rounded-l-xl border border-r-0 border-slate-300/70 bg-white/55 text-[#383B38]/80 shadow-sm backdrop-blur-sm transition hover:w-6 hover:bg-white/95 hover:text-[#1C1917] active:scale-95"
           >
-            <ChevronRight className="pointer-events-none h-5 w-5" />
-            <span className="no-touch-select pointer-events-none max-w-12 truncate text-[10px] font-bold">
-              {anonymousMode ? '下一位' : nextStu.displayName}
-            </span>
+            <ChevronRight className="pointer-events-none h-4 w-4" />
           </button>
         </>
       )}
