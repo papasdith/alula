@@ -5,6 +5,7 @@ import {
   Eraser,
   Hand,
   Highlighter,
+  ImagePlus,
   MessageSquarePlus,
   Minimize2,
   MousePointer2,
@@ -20,6 +21,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import {
+  BUILTIN_PRAISE_STICKERS,
   getStickerDefinition,
   HIGHLIGHTER_COLORS,
   INK_COLORS,
@@ -141,6 +143,8 @@ export function FloatingToolDock({
   onRedo,
 }: FloatingToolDockProps) {
   const [subBarCollapsed, setSubBarCollapsed] = useState(false);
+  const [uploadingCanvasImg, setUploadingCanvasImg] = useState(false);
+  const canvasImgInputRef = useRef<HTMLInputElement>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [isDockMinimized, setIsDockMinimized] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
@@ -295,12 +299,12 @@ export function FloatingToolDock({
           border: s.border,
         }))
       : activeStampCategory === 'praise'
-        ? STICKER_PALETTE.filter((s) => s.id.startsWith('praise_')).map((s) => ({
-            id: s.id,
-            label: s.label,
-            color: s.color,
-            bg: s.bg,
-            border: s.border,
+        ? BUILTIN_PRAISE_STICKERS.map((art) => ({
+            id: art.id,
+            label: art.label.split('・')[1] ?? art.label,
+            color: '#92400E',
+            bg: '#FEFCE8',
+            border: '#F59E0B',
           }))
         : activeStampCategory === 'symbol'
           ? STICKER_PALETTE.filter(
@@ -679,7 +683,6 @@ export function FloatingToolDock({
           onRemoveCustomScoreStamp={onRemoveCustomScoreStamp}
           onAddCustomBookmarkTag={onAddCustomBookmarkTag}
           onRemoveCustomBookmarkTag={onRemoveCustomBookmarkTag}
-          onInsertCanvasImage={onInsertCanvasImage}
         />
       )}
 
@@ -1008,6 +1011,42 @@ export function FloatingToolDock({
                 <span className="max-w-14 truncate text-[11px]">{stampButtonLabel}</span>
               )}
             </button>
+
+            {/* 老師獨立「🖼 上載圖片」掣（與貼紙徹底分開，跟學生端一致，貼上後可自由移位與放大縮細） */}
+            {onInsertCanvasImage && (
+              <>
+                <button
+                  type="button"
+                  disabled={uploadingCanvasImg}
+                  onClick={() => {
+                    onTogglePopover(null);
+                    canvasImgInputRef.current?.click();
+                  }}
+                  aria-label="上載圖片貼上紙面"
+                  title="上載圖片貼上紙面（可拖曳移位及放大縮細）"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#EBF2F7] text-[#355570] transition hover:bg-[#DFEAF2] disabled:opacity-50"
+                >
+                  <ImagePlus className="h-4.5 w-4.5" />
+                </button>
+                <input
+                  ref={canvasImgInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    setUploadingCanvasImg(true);
+                    try {
+                      await onInsertCanvasImage(file);
+                    } finally {
+                      setUploadingCanvasImg(false);
+                    }
+                  }}
+                  className="hidden"
+                />
+              </>
+            )}
           </>
         )}
 

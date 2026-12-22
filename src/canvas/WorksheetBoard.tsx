@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import {
+  getBuiltinPraiseSticker,
   getStickerDefinition,
   hitTestStroke,
   INK_COLORS,
@@ -1198,6 +1199,25 @@ export function WorksheetBoard({
           createdAt: Date.now(),
         };
         onCommitStickers(stickers, [...stickers, item], 'sticker:add', `蓋印書籤「${customTag.label}」`);
+        return;
+      }
+
+      // 內建 6 款插畫圖像版讚賞貼紙（真實透明底圖像貼紙，支援自由移位、放大縮細與高清匯出 PDF）
+      const builtinPraise = getBuiltinPraiseSticker(activeStampId);
+      if (builtinPraise) {
+        const item: StickerItem = {
+          id: `st_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          presetId: builtinPraise.id,
+          category: 'symbol',
+          label: builtinPraise.label,
+          imageUrl: builtinPraise.imageUrl,
+          aspectRatio: builtinPraise.aspectRatio,
+          widthRatio: 0.13,
+          x: pt.x,
+          y: pt.y,
+          createdAt: Date.now(),
+        };
+        onCommitStickers(stickers, [...stickers, item], 'sticker:add', `蓋印讚賞貼紙「${builtinPraise.label}」`);
         return;
       }
 
