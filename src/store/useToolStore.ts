@@ -185,7 +185,7 @@ export const useToolStore = create<ToolState>((set) => ({
   activeStampId: STICKER_PALETTE[0].id,
   stickerBgStyle: loadSavedStickerBgStyle(),
   stampDate: getTodayIsoDate(),
-  typoBoxSizeRatio: loadSavedNumber(TYPO_BOX_SIZE_STORAGE_KEY, 0.036, 0.016, 0.14),
+  typoBoxSizeRatio: loadSavedNumber(TYPO_BOX_SIZE_STORAGE_KEY, 0.052, 0.016, 0.2),
   customImageStickers: loadCustomImageStickers(),
   applePencilOnly: loadSavedApplePencilOnly(),
   doubleTapSwitchEnabled: loadSavedDoubleTapSwitch(),
@@ -245,7 +245,7 @@ export const useToolStore = create<ToolState>((set) => ({
   },
   setStampDate: (stampDate) => set({ stampDate: stampDate.trim() || getTodayIsoDate() }),
   setTypoBoxSizeRatio: (typoBoxSizeRatio) => {
-    const clamped = Math.max(0.016, Math.min(0.14, typoBoxSizeRatio));
+    const clamped = Math.max(0.016, Math.min(0.2, typoBoxSizeRatio));
     try {
       window.localStorage.setItem(TYPO_BOX_SIZE_STORAGE_KEY, String(clamped));
     } catch {

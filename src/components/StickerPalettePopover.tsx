@@ -11,9 +11,9 @@ import {
 import { useToolStore } from '@/store/useToolStore';
 
 const TYPO_BOX_PRESETS = [
-  { label: '小格', ratio: 0.026 },
-  { label: '中格', ratio: 0.036 },
-  { label: '大格', ratio: 0.052 },
+  { label: '小格', ratio: 0.036 },
+  { label: '中格', ratio: 0.052 },
+  { label: '大格', ratio: 0.068 },
 ] as const;
 
 interface StickerPalettePopoverProps {

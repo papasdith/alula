@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Loader2, MessageSquareText, Mic, Square, Trash2, Volume2, X } from 'lucide-react';
 import { clamp01, getStickerDefinition, isRubricMetaSticker, type StickerItem } from '@/core';
 import { VoiceAudioPlayer } from '@/components/VoiceAudioPlayer';
+import { useToolStore } from '@/store/useToolStore';
 
 const MAX_VOICE_NOTE_SECONDS = 300; // 最長 5 分鐘（零 AI 成本原生壓縮錄音）
 
@@ -410,6 +411,10 @@ export function StickerLayer({
       if (finalItem.category === 'pin') {
         suppressPinClickRef.current = finalItem.id;
       }
+      // 手動拉大／縮細錯別字正方框後，自動記住呢個精準大細俾下一個錯別字框直接沿用
+      if (drag.mode === 'resize' && finalItem.presetId === 'sym_typo_box' && finalItem.widthRatio) {
+        useToolStore.getState().setTypoBoxSizeRatio(finalItem.widthRatio);
+      }
       const next = stickers.map((s) => (s.id === finalItem.id ? finalItem : s));
       onMoveCommit(stickers, next);
     } else if (!drag.moved && drag.origin.category === 'pin' && editable) {
@@ -770,7 +775,7 @@ export function StickerLayer({
           );
         }
 
-        // 特殊貼紙 2：查簿日期戳（純日期紅框印章，支援即時修改日期、自由移位與縮放）
+        // 特殊貼紙 2：查簿日期戳（純紅字日期、無框無底色，支援即時修改日期、自由移位與縮放）
         if (item.presetId === 'sym_date_stamp') {
           const dateStr = item.customDate || item.label.replace(/^已閱\s*/, '').trim() || new Date().toISOString().slice(0, 10);
           const scale = item.scale ?? 1;
@@ -786,21 +791,20 @@ export function StickerLayer({
                 e.stopPropagation();
                 deleteOnce(item.id);
               }}
-              title={editable ? `查簿日期戳（${dateStr}）· 點選可改日期／移位／縮放` : dateStr}
+              title={editable ? `查簿日期（${dateStr}）· 點選可改日期／移位／縮放` : dateStr}
               style={{
                 left: `${item.x * 100}%`,
                 top: `${item.y * 100}%`,
                 transform: `translate(-50%, -50%) scale(${scale})`,
+                textShadow: '0 0 3px rgba(255,255,255,0.92), 0 0 1px rgba(255,255,255,0.95)',
               }}
-              className={`no-touch-select absolute rounded-lg border-2 border-[#DC2626] bg-[#FFF5F5]/92 px-2 py-1 text-center text-[#B91C1C] shadow-sm ${
+              className={`no-touch-select absolute rounded px-1 py-0.5 text-center font-mono text-sm font-black tracking-tight tabular-nums whitespace-nowrap text-[#D9381E] ${
                 editable && allowDrag
                   ? 'pointer-events-auto cursor-grab active:cursor-grabbing'
                   : 'pointer-events-none'
               } ${isSelected ? 'z-30 ring-2 ring-[#1E3A5F] ring-offset-1' : ''}`}
             >
-              <div className="rounded border border-[#DC2626]/40 px-2 py-0.5 font-mono text-xs font-black tabular-nums whitespace-nowrap">
-                {dateStr}
-              </div>
+              {dateStr}
               {isSingleSelected && (
                 <>
                   <div
