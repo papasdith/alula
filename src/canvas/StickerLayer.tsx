@@ -300,7 +300,7 @@ export function StickerLayer({
 
   const handlePointerDown = (e: React.PointerEvent, item: StickerItem) => {
     if (!editable) return;
-    if ((e.target as HTMLElement).closest('button')) return;
+    if ((e.target as HTMLElement).closest('button, input')) return;
     e.stopPropagation();
 
     const now = Date.now();

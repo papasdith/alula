@@ -1144,10 +1144,13 @@ export function WorksheetBoard({
 
     if (activeTool === 'stamp' && editableLayer === 'feedback' && onCommitStickers) {
       e.preventDefault();
-      // 貼紙模式下點正已存在的符號／貼紙：單點彈出紅色 × 刪除掣，雙擊即時刪除（不重複疊蓋）
-      const stickerRes = tryStickerTapAt(e.clientX, e.clientY);
-      if (stickerRes !== 'none') {
-        return;
+      // 貼紙模式下：若正使用「錯別字正方框」，不讓鄰近評語／氣泡搶走點擊，避免撞車；
+      // 其他貼紙則保留「點正現有貼紙＝選取／拖曳／雙擊刪除」
+      if (activeStampId !== 'sym_typo_box') {
+        const stickerRes = tryStickerTapAt(e.clientX, e.clientY);
+        if (stickerRes !== 'none') {
+          return;
+        }
       }
       const customCmt = customComments.find((c) => c.id === activeStampId);
       if (customCmt) {
@@ -1908,7 +1911,7 @@ export function WorksheetBoard({
                 <StickerLayer
                   stickers={displayStickers}
                   editable={editableLayer === 'feedback'}
-                  allowDrag={editableLayer === 'feedback' && activeTool === 'select'}
+                  allowDrag={editableLayer === 'feedback' && (activeTool === 'select' || activeTool === 'stamp')}
                   paperWidthPx={actualPaperWidth}
                   selectedStickerId={editableLayer === 'feedback' ? selectedStickerId : null}
                   selectedStickerIds={editableLayer === 'feedback' ? multiSelectedStickerIds : []}

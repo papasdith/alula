@@ -269,26 +269,53 @@ export function FloatingToolDock({
     }
   };
 
-  // 計算目前啟用貼紙所屬類別的「同類速選清單」（方便老師像選色條一樣一撳切換同類符號／分數／書籤／評語）
-  const activeStampCategory: 'symbol' | 'score' | 'tag' | 'comment' = activeCustomCmt
-    ? 'comment'
-    : activeCustomScore
-      ? 'score'
-      : activeCustomTag
-        ? 'tag'
-        : activeStamp?.category && activeStamp.category !== 'pin'
-          ? activeStamp.category
-          : 'symbol';
+  // 計算目前啟用貼紙所屬類別的「同類速選清單」（將批改符號、查簿工具、讚賞貼紙徹底分開，絕不撈亂）
+  const activeStampCategory: 'symbol' | 'inspection' | 'praise' | 'score' | 'tag' | 'comment' =
+    activeStampId === 'sym_typo_box' || activeStampId === 'sym_date_stamp'
+      ? 'inspection'
+      : activeStampId.startsWith('praise_') || activeStampId.startsWith('cust_img_')
+        ? 'praise'
+        : activeCustomCmt
+          ? 'comment'
+          : activeCustomScore
+            ? 'score'
+            : activeCustomTag
+              ? 'tag'
+              : activeStamp?.category && activeStamp.category !== 'pin'
+                ? activeStamp.category
+                : 'symbol';
 
   const sameCategoryStamps: Array<{ id: string; label: string; color?: string; bg?: string; border?: string }> =
-    activeStampCategory === 'symbol'
-      ? STICKER_PALETTE.filter((s) => s.category === 'symbol').map((s) => ({
+    activeStampCategory === 'inspection'
+      ? STICKER_PALETTE.filter((s) => s.id === 'sym_typo_box' || s.id === 'sym_date_stamp').map((s) => ({
           id: s.id,
           label: s.label,
           color: s.color,
           bg: s.bg,
           border: s.border,
         }))
+      : activeStampCategory === 'praise'
+        ? STICKER_PALETTE.filter((s) => s.id.startsWith('praise_')).map((s) => ({
+            id: s.id,
+            label: s.label,
+            color: s.color,
+            bg: s.bg,
+            border: s.border,
+          }))
+        : activeStampCategory === 'symbol'
+          ? STICKER_PALETTE.filter(
+              (s) =>
+                s.category === 'symbol' &&
+                s.id !== 'sym_typo_box' &&
+                s.id !== 'sym_date_stamp' &&
+                !s.id.startsWith('praise_'),
+            ).map((s) => ({
+              id: s.id,
+              label: s.label,
+              color: s.color,
+              bg: s.bg,
+              border: s.border,
+            }))
       : activeStampCategory === 'score'
         ? [
             ...STICKER_PALETTE.filter((s) => s.category === 'score').map((s) => ({

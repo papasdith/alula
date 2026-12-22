@@ -61,6 +61,11 @@ export function StickerPalettePopover({
   const [tagDraft, setTagDraft] = useState('');
   const [commentDraft, setCommentDraft] = useState('');
   const [addingKind, setAddingKind] = useState<'score' | 'tag' | null>(null);
+  const [popoverTab, setPopoverTab] = useState<'grading' | 'praise'>(() =>
+    activeStampId.startsWith('praise_') || activeStampId.startsWith('cust_img_')
+      ? 'praise'
+      : 'grading',
+  );
   const [uploadingCustomSticker, setUploadingCustomSticker] = useState(false);
   const [uploadingCanvasImg, setUploadingCanvasImg] = useState(false);
   const customStickerInputRef = useRef<HTMLInputElement>(null);
@@ -148,17 +153,40 @@ export function StickerPalettePopover({
   };
 
   return (
-    <div className="pointer-events-auto max-h-[62vh] w-[min(94vw,490px)] space-y-3 overflow-y-auto rounded-3xl border border-slate-200/90 bg-white/96 p-3.5 shadow-2xl backdrop-blur-xl">
-      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <span className="text-[11px] font-bold text-[#383B38]">
-          點選貼紙跟隨連續蓋印（再點取消）
-        </span>
-        {onChangeStickerBgStyle && (
+    <div className="pointer-events-auto max-h-[64vh] w-[min(94vw,490px)] space-y-3 overflow-y-auto rounded-3xl border border-slate-200/90 bg-white/96 p-3.5 shadow-2xl backdrop-blur-xl">
+      {/* 頂部分頁：將「批改印章」同「讚賞貼紙＆圖片」完全分開，唔會撈亂 */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFECE4] pb-2">
+        <div className="inline-flex items-center rounded-xl border border-[#E6E5DF] bg-[#F3F2EE] p-0.5 text-xs font-extrabold">
+          <button
+            type="button"
+            onClick={() => setPopoverTab('grading')}
+            className={`rounded-lg px-3 py-1 transition ${
+              popoverTab === 'grading'
+                ? 'bg-white text-[#1C1917] shadow-2xs'
+                : 'text-[#6E6259] hover:text-[#1C1917]'
+            }`}
+          >
+            🏷️ 批改印章
+          </button>
+          <button
+            type="button"
+            onClick={() => setPopoverTab('praise')}
+            className={`rounded-lg px-3 py-1 transition ${
+              popoverTab === 'praise'
+                ? 'bg-white text-[#1C1917] shadow-2xs'
+                : 'text-[#6E6259] hover:text-[#1C1917]'
+            }`}
+          >
+            🌟 讚賞貼紙＆圖片
+          </button>
+        </div>
+
+        {popoverTab === 'grading' && onChangeStickerBgStyle && (
           <div className="inline-flex items-center rounded-xl border border-[#E7DFD1] bg-[#F6F2EA] p-0.5 text-[11px] font-bold">
             <button
               type="button"
               onClick={() => onChangeStickerBgStyle('solid')}
-              className={`rounded-lg px-2.5 py-0.5 transition ${
+              className={`rounded-lg px-2 py-0.5 transition ${
                 stickerBgStyle === 'solid'
                   ? 'bg-white text-[#1C1917] shadow-2xs'
                   : 'text-[#8C7A6B] hover:text-[#1C1917]'
@@ -169,7 +197,7 @@ export function StickerPalettePopover({
             <button
               type="button"
               onClick={() => onChangeStickerBgStyle('transparent')}
-              className={`rounded-lg px-2.5 py-0.5 transition ${
+              className={`rounded-lg px-2 py-0.5 transition ${
                 stickerBgStyle === 'transparent'
                   ? 'bg-white text-[#1C1917] shadow-2xs'
                   : 'text-[#8C7A6B] hover:text-[#1C1917]'
@@ -181,6 +209,114 @@ export function StickerPalettePopover({
         )}
       </div>
 
+      {popoverTab === 'praise' ? (
+        <div className="space-y-3">
+          {/* 靚靚讚賞貼紙（內建＋老師自訂上載 PNG 貼紙庫） */}
+          <div>
+            <div className="mb-1.5 flex items-center justify-between px-1">
+              <span className="text-[11px] font-bold text-[#57534E]">
+                靚靚讚賞貼紙（貼上後可直接拖曳移位／拉右下角放大縮細）
+              </span>
+              <button
+                type="button"
+                disabled={uploadingCustomSticker}
+                onClick={() => customStickerInputRef.current?.click()}
+                className="inline-flex items-center gap-0.5 rounded-lg bg-[#EBF2F7] px-2 py-1 text-[11px] font-extrabold text-[#355570] hover:bg-[#DFEAF2] disabled:opacity-50"
+              >
+                <Plus className="h-3 w-3" />
+                {uploadingCustomSticker ? '處理中…' : '上載自訂貼紙'}
+              </button>
+              <input
+                ref={customStickerInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handleUploadCustomSticker}
+                className="hidden"
+              />
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {praiseStickers.map((sp) => {
+                const active = isStampToolActive && activeStampId === sp.id;
+                return (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    onClick={() => onSelectStamp(sp.id)}
+                    style={{
+                      color: sp.color,
+                      backgroundColor: sp.bg,
+                      borderColor: active ? '#383B38' : sp.border,
+                    }}
+                    className={`rounded-full border px-3 py-1.5 text-xs font-extrabold transition ${
+                      active ? 'scale-105 ring-2 ring-[#383B38]/40 shadow-xs' : 'hover:scale-105'
+                    }`}
+                  >
+                    {sp.label}
+                  </button>
+                );
+              })}
+              {customImageStickers.map((ci) => {
+                const active = isStampToolActive && activeStampId === ci.id;
+                return (
+                  <div key={ci.id} className="group relative inline-flex">
+                    <button
+                      type="button"
+                      onClick={() => onSelectStamp(ci.id)}
+                      title={ci.label}
+                      className={`flex h-12 w-12 items-center justify-center overflow-hidden rounded-xl border bg-white p-1 transition ${
+                        active
+                          ? 'scale-105 border-[#383B38] ring-2 ring-[#383B38]/40 shadow-xs'
+                          : 'border-slate-200 hover:scale-105'
+                      }`}
+                    >
+                      <img src={ci.imageUrl} alt={ci.label} className="max-h-full max-w-full object-contain" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeCustomImageSticker(ci.id)}
+                      title="從自訂貼紙庫移除"
+                      className="absolute -top-1.5 -right-1.5 hidden h-4 w-4 items-center justify-center rounded-full bg-rose-600 text-white shadow group-hover:flex"
+                    >
+                      <Trash2 className="h-2.5 w-2.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 老師上載圖片直接貼上紙面 */}
+          {onInsertCanvasImage && (
+            <div className="rounded-2xl border border-[#C2D4E3] bg-[#EBF2F7]/50 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-xs font-extrabold text-[#355570]">上載圖片貼上目前紙面</p>
+                  <p className="text-[11px] text-[#57534E]">
+                    適合貼參考圖、範文截圖或相片，貼上後可拖曳移位及拉右下角放大縮細
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={uploadingCanvasImg}
+                  onClick={() => canvasImgInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#355570] px-3.5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#294359] disabled:opacity-50"
+                >
+                  <ImagePlus className="h-3.5 w-3.5" />
+                  <span>{uploadingCanvasImg ? '上載中…' : '選擇圖片貼上'}</span>
+                </button>
+                <input
+                  ref={canvasImgInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleUploadCanvasImage}
+                  className="hidden"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      ) : (
+      <>
       {/* 1. 批改符號（✓、✓✓極好、△欠詳盡、✗、？、★） */}
       <div>
         <p className="mb-1 px-1 text-[10px] font-bold tracking-wider text-slate-400">
@@ -210,10 +346,10 @@ export function StickerPalettePopover({
         </div>
       </div>
 
-      {/* 1.5 查簿日期戳（日期可改）＋ 錯別字正方框（精準 1:1 格仔大小）＋ 上載圖片貼上紙面 */}
+      {/* 1.5 查簿日期戳（日期可改）＋ 錯別字正方框（精準 1:1 格仔大小） */}
       <div className="space-y-2 rounded-2xl border border-[#ECEAE3] bg-[#FAF9F6] p-2.5">
         <p className="px-0.5 text-[10px] font-bold tracking-wider text-slate-400">
-          查簿專用工具（貼上後可自由移位、拖曳右下角放大縮細）
+          查簿專用（貼上後可直接拖曳移位，點選後拉右下角放大縮細）
         </p>
 
         {/* 查簿日期戳 */}
@@ -275,100 +411,6 @@ export function StickerPalettePopover({
               );
             })}
           </div>
-          {onInsertCanvasImage && (
-            <>
-              <button
-                type="button"
-                disabled={uploadingCanvasImg}
-                onClick={() => canvasImgInputRef.current?.click()}
-                className="ml-auto inline-flex items-center gap-1 rounded-xl border border-[#C2D4E3] bg-[#EBF2F7] px-2.5 py-1 text-xs font-extrabold text-[#355570] transition hover:bg-[#DFEAF2] disabled:opacity-50"
-              >
-                <ImagePlus className="h-3.5 w-3.5" />
-                <span>{uploadingCanvasImg ? '上載中…' : '上載圖片貼上紙面'}</span>
-              </button>
-              <input
-                ref={canvasImgInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleUploadCanvasImage}
-                className="hidden"
-              />
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* 1.8 靚靚讚賞貼紙（內建＋老師自訂上載 PNG 貼紙庫） */}
-      <div>
-        <div className="mb-1 flex items-center justify-between px-1">
-          <span className="text-[10px] font-bold tracking-wider text-slate-400">
-            靚靚讚賞貼紙（支援上載自訂 PNG 貼紙）
-          </span>
-          <button
-            type="button"
-            disabled={uploadingCustomSticker}
-            onClick={() => customStickerInputRef.current?.click()}
-            className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#355570] hover:underline disabled:opacity-50"
-          >
-            <Plus className="h-3 w-3" />
-            {uploadingCustomSticker ? '處理中…' : '上載自訂貼紙'}
-          </button>
-          <input
-            ref={customStickerInputRef}
-            type="file"
-            accept="image/*"
-            onChange={handleUploadCustomSticker}
-            className="hidden"
-          />
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {praiseStickers.map((sp) => {
-            const active = isStampToolActive && activeStampId === sp.id;
-            return (
-              <button
-                key={sp.id}
-                type="button"
-                onClick={() => onSelectStamp(sp.id)}
-                style={{
-                  color: sp.color,
-                  backgroundColor: sp.bg,
-                  borderColor: active ? '#383B38' : sp.border,
-                }}
-                className={`rounded-full border px-2.5 py-1 text-xs font-extrabold transition ${
-                  active ? 'scale-105 ring-2 ring-[#383B38]/40 shadow-xs' : 'hover:scale-105'
-                }`}
-              >
-                {sp.label}
-              </button>
-            );
-          })}
-          {customImageStickers.map((ci) => {
-            const active = isStampToolActive && activeStampId === ci.id;
-            return (
-              <div key={ci.id} className="group relative inline-flex">
-                <button
-                  type="button"
-                  onClick={() => onSelectStamp(ci.id)}
-                  title={ci.label}
-                  className={`flex h-10 w-10 items-center justify-center overflow-hidden rounded-xl border bg-white p-1 transition ${
-                    active
-                      ? 'scale-105 border-[#383B38] ring-2 ring-[#383B38]/40 shadow-xs'
-                      : 'border-slate-200 hover:scale-105'
-                  }`}
-                >
-                  <img src={ci.imageUrl} alt={ci.label} className="max-h-full max-w-full object-contain" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => removeCustomImageSticker(ci.id)}
-                  title="從自訂貼紙庫移除"
-                  className="absolute -top-1.5 -right-1.5 hidden h-4 w-4 items-center justify-center rounded-full bg-rose-600 text-white shadow group-hover:flex"
-                >
-                  <Trash2 className="h-2.5 w-2.5" />
-                </button>
-              </div>
-            );
-          })}
         </div>
       </div>
 
@@ -600,6 +642,8 @@ export function StickerPalettePopover({
           </form>
         )}
       </div>
+      </>
+      )}
     </div>
   );
 }
