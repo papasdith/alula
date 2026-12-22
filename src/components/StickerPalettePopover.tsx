@@ -332,7 +332,7 @@ export function StickerPalettePopover({
             }`}
           >
             <Calendar className="h-3.5 w-3.5" />
-            <span>已閱 {stampDate}</span>
+            <span>{stampDate}</span>
           </button>
           <input
             type="date"

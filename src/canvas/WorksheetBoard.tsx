@@ -1247,7 +1247,7 @@ export function WorksheetBoard({
         id: `st_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         presetId: def.id,
         category: def.category,
-        label: def.id === 'sym_date_stamp' ? `已閱 ${toolState.stampDate}` : def.label,
+        label: def.id === 'sym_date_stamp' ? toolState.stampDate : def.label,
         ...(def.points !== undefined ? { points: def.points } : {}),
         ...(def.id === 'sym_typo_box' ? { widthRatio: toolState.typoBoxSizeRatio } : {}),
         ...(def.id === 'sym_date_stamp' ? { customDate: toolState.stampDate } : {}),

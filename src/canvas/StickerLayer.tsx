@@ -770,7 +770,7 @@ export function StickerLayer({
           );
         }
 
-        // 特殊貼紙 2：查簿日期戳（支援即時修改日期、自由移位與縮放）
+        // 特殊貼紙 2：查簿日期戳（純日期紅框印章，支援即時修改日期、自由移位與縮放）
         if (item.presetId === 'sym_date_stamp') {
           const dateStr = item.customDate || item.label.replace(/^已閱\s*/, '').trim() || new Date().toISOString().slice(0, 10);
           const scale = item.scale ?? 1;
@@ -786,23 +786,20 @@ export function StickerLayer({
                 e.stopPropagation();
                 deleteOnce(item.id);
               }}
-              title={editable ? `查簿日期戳（${dateStr}）· 點選可改日期／移位／縮放` : `已閱 ${dateStr}`}
+              title={editable ? `查簿日期戳（${dateStr}）· 點選可改日期／移位／縮放` : dateStr}
               style={{
                 left: `${item.x * 100}%`,
                 top: `${item.y * 100}%`,
                 transform: `translate(-50%, -50%) scale(${scale})`,
               }}
-              className={`no-touch-select absolute rounded-lg border-2 border-[#DC2626] bg-[#FFF5F5]/92 px-2.5 py-1 text-center text-[#B91C1C] shadow-sm ${
+              className={`no-touch-select absolute rounded-lg border-2 border-[#DC2626] bg-[#FFF5F5]/92 px-2 py-1 text-center text-[#B91C1C] shadow-sm ${
                 editable && allowDrag
                   ? 'pointer-events-auto cursor-grab active:cursor-grabbing'
                   : 'pointer-events-none'
               } ${isSelected ? 'z-30 ring-2 ring-[#1E3A5F] ring-offset-1' : ''}`}
             >
-              <div className="rounded border border-[#DC2626]/40 px-1.5 py-0.5 leading-tight">
-                <div className="text-[9px] font-extrabold tracking-widest">已 閱</div>
-                <div className="font-mono text-[11px] font-black tabular-nums whitespace-nowrap">
-                  {dateStr}
-                </div>
+              <div className="rounded border border-[#DC2626]/40 px-2 py-0.5 font-mono text-xs font-black tabular-nums whitespace-nowrap">
+                {dateStr}
               </div>
               {isSingleSelected && (
                 <>
@@ -819,7 +816,7 @@ export function StickerLayer({
                         const nextDate = e.target.value;
                         if (!nextDate) return;
                         const next = stickers.map((s) =>
-                          s.id === item.id ? { ...s, customDate: nextDate, label: `已閱 ${nextDate}` } : s,
+                          s.id === item.id ? { ...s, customDate: nextDate, label: nextDate } : s,
                         );
                         onMoveCommit(stickers, next);
                       }}

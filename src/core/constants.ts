@@ -130,8 +130,8 @@ export const STICKER_PALETTE: readonly StickerDefinition[] = [
   {
     id: 'sym_date_stamp',
     category: 'symbol',
-    label: '已閱日期戳',
-    text: '已閱',
+    label: '日期戳',
+    text: '日期',
     color: '#B91C1C',
     bg: '#FFF5F5',
     border: '#DC2626',

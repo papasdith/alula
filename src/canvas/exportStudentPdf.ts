@@ -175,24 +175,23 @@ async function drawStickersOnCanvas(
       continue;
     }
 
-    // 查簿日期戳（雙線紅章＋自訂日期）
+    // 查簿日期戳（雙線紅章＋純日期）
     if (st.presetId === 'sym_date_stamp') {
       const dateStr = st.customDate || st.label.replace(/^已閱\s*/, '').trim() || '';
       const sc = st.scale ?? 1;
       const cx = offsetX + st.x * width;
       const cy = offsetY + st.y * height;
-      const dateFont = Math.max(18, width * 0.016 * sc);
-      const titleFont = Math.max(13, dateFont * 0.72);
+      const dateFont = Math.max(18, width * 0.017 * sc);
       ctx.font = `900 ${dateFont}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-      const tw = Math.max(ctx.measureText(dateStr).width, titleFont * 4);
-      const padX = dateFont * 0.8;
-      const padY = dateFont * 0.45;
+      const tw = Math.max(ctx.measureText(dateStr).width, dateFont * 5);
+      const padX = dateFont * 0.85;
+      const padY = dateFont * 0.52;
       const boxW = tw + padX * 2;
-      const boxH = titleFont + dateFont + padY * 2.4;
+      const boxH = dateFont + padY * 2;
       const bx = cx - boxW / 2;
       const by = cy - boxH / 2;
 
-      drawRoundedRect(ctx, bx, by, boxW, boxH, boxH * 0.18);
+      drawRoundedRect(ctx, bx, by, boxW, boxH, boxH * 0.22);
       ctx.fillStyle = 'rgba(255, 245, 245, 0.94)';
       ctx.fill();
       ctx.lineWidth = Math.max(2.5, width * 0.0022 * sc);
@@ -200,7 +199,7 @@ async function drawStickersOnCanvas(
       ctx.stroke();
 
       const inset = Math.max(4, width * 0.003 * sc);
-      drawRoundedRect(ctx, bx + inset, by + inset, boxW - inset * 2, boxH - inset * 2, boxH * 0.12);
+      drawRoundedRect(ctx, bx + inset, by + inset, boxW - inset * 2, boxH - inset * 2, boxH * 0.14);
       ctx.lineWidth = Math.max(1.2, width * 0.001 * sc);
       ctx.strokeStyle = 'rgba(220, 38, 38, 0.45)';
       ctx.stroke();
@@ -208,10 +207,7 @@ async function drawStickersOnCanvas(
       ctx.fillStyle = '#B91C1C';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `800 ${titleFont}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
-      ctx.fillText('已 閱', cx, by + padY + titleFont * 0.5);
-      ctx.font = `900 ${dateFont}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-      ctx.fillText(dateStr, cx, by + boxH - padY - dateFont * 0.45);
+      ctx.fillText(dateStr, cx, cy + 1);
       ctx.restore();
       continue;
     }
