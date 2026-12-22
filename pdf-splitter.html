@@ -1,0 +1,1498 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>試卷 PDF 批次拆頁及命名工具</title>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js" onerror="loadFallback('pdf-lib')"></script>
+  <script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js" onerror="loadFallback('jszip')"></script>
+  <script>
+    function loadFallback(lib) {
+      const s = document.createElement('script');
+      if (lib === 'pdf-lib') s.src = 'https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js';
+      if (lib === 'jszip') s.src = 'https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js';
+      document.head.appendChild(s);
+    }
+  </script>
+  <style>
+    :root {
+      --bg: #f5f5f7;
+      --card: #ffffff;
+      --text: #1d1d1f;
+      --muted: #6e6e73;
+      --border: #e5e5ea;
+      --primary: #0071e3;
+      --primary-hover: #0062c4;
+      --primary-soft: #eef6ff;
+      --success: #1b8a4b;
+      --success-soft: #eaf8f0;
+      --warn: #b45309;
+      --warn-soft: #fff7e6;
+      --warn-border: #f5c97a;
+      --danger: #d93025;
+      --danger-soft: #fdeeed;
+      --radius: 14px;
+      --shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang HK", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 14px;
+      margin-top: 4px;
+    }
+
+    .privacy-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--success-soft);
+      color: var(--success);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+
+    @media (max-width: 860px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+      margin-bottom: 18px;
+    }
+
+    .grid-2 .card { margin-bottom: 0; }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .step-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--primary);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 700;
+      flex-shrink: 0;
+    }
+
+    .tabs {
+      display: inline-flex;
+      background: #efeff4;
+      padding: 4px;
+      border-radius: 10px;
+      gap: 4px;
+      margin-bottom: 14px;
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn.active {
+      background: #fff;
+      color: var(--text);
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+
+    .dropzone {
+      border: 2px dashed #c7c7cc;
+      border-radius: 12px;
+      padding: 28px 16px;
+      text-align: center;
+      background: #fafafa;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .dropzone-icon {
+      font-size: 32px;
+      margin-bottom: 6px;
+    }
+
+    .dropzone-title {
+      font-weight: 600;
+      font-size: 15px;
+      margin-bottom: 4px;
+    }
+
+    .dropzone-hint {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .field:last-child { margin-bottom: 0; }
+
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 5px;
+      color: #3a3a3c;
+    }
+
+    input[type="text"], input[type="number"], select, textarea {
+      width: 100%;
+      padding: 8px 11px;
+      border: 1px solid #d1d1d6;
+      border-radius: 8px;
+      font-size: 14px;
+      font-family: inherit;
+      color: var(--text);
+      background: #fff;
+      transition: border-color 0.15s;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(0, 113, 227, 0.12);
+    }
+
+    textarea {
+      resize: vertical;
+      min-height: 76px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      font-size: 14px;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+
+    .btn-secondary {
+      background: #fff;
+      color: var(--text);
+      border-color: #d1d1d6;
+    }
+    .btn-secondary:hover:not(:disabled) { background: #f2f2f7; }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--muted);
+      padding: 5px 8px;
+      font-size: 13px;
+    }
+    .btn-ghost:hover { background: #f2f2f7; color: var(--text); }
+
+    .btn-danger-ghost {
+      background: transparent;
+      color: var(--danger);
+      padding: 5px 8px;
+      font-size: 13px;
+    }
+    .btn-danger-ghost:hover { background: var(--danger-soft); }
+
+    .btn-sm { padding: 5px 10px; font-size: 13px; border-radius: 7px; }
+    .btn-lg { padding: 12px 22px; font-size: 15px; border-radius: 11px; }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .part-row {
+      display: grid;
+      grid-template-columns: 1fr 1.2fr auto;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+
+    .pill-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .pill {
+      border: 1px solid #d1d1d6;
+      background: #f9f9fb;
+      color: #3a3a3c;
+      font-size: 12px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    .pill:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: var(--primary-soft);
+    }
+
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .preset-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+      background: #f9f9fb;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+
+    .preset-bar select {
+      width: auto;
+      min-width: 210px;
+      flex: 1;
+    }
+
+    .alert {
+      padding: 11px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      margin-bottom: 14px;
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .alert-warn {
+      background: var(--warn-soft);
+      color: var(--warn);
+      border: 1px solid var(--warn-border);
+    }
+
+    .alert-danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border: 1px solid #f5c2c0;
+    }
+
+    .alert-info {
+      background: var(--primary-soft);
+      color: #0b4f9c;
+      border: 1px solid #c5dffc;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th {
+      background: #f9f9fb;
+      text-align: left;
+      padding: 10px 12px;
+      font-weight: 600;
+      color: var(--muted);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #f0f0f5;
+      vertical-align: top;
+    }
+
+    tr:last-child td { border-bottom: none; }
+
+    tr.row-warn {
+      background: #fffbf2;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .badge-ok { background: var(--success-soft); color: var(--success); }
+    .badge-warn { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn-border); }
+    .badge-err { background: var(--danger-soft); color: var(--danger); }
+
+    .output-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #f2f2f7;
+      padding: 3px 8px;
+      border-radius: 6px;
+      margin: 2px 4px 2px 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+    }
+
+    .output-chip .pg {
+      color: var(--muted);
+      font-family: inherit;
+    }
+
+    .override-box {
+      margin-top: 8px;
+      padding: 8px 10px;
+      background: #fff;
+      border: 1px solid var(--warn-border);
+      border-radius: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .override-box input {
+      width: 110px;
+      padding: 4px 8px;
+      font-size: 12px;
+    }
+
+    .summary-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .progress-wrap {
+      display: none;
+      margin-top: 14px;
+    }
+
+    .progress-track {
+      height: 10px;
+      background: #e5e5ea;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--primary);
+      transition: width 0.15s ease;
+    }
+
+    .progress-text {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 32px 16px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .inline-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .inline-3 {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>試卷 PDF 批次拆頁及命名工具</h1>
+        <div class="subtitle">專為改卷設計：自訂分頁、批次改名、漏頁自動提示、支援單獨修正某位學生頁數</div>
+      </div>
+      <div class="privacy-badge">🔒 100% 本機處理，檔案不會上載至網絡</div>
+    </header>
+
+    <div id="libError" class="alert alert-danger" style="display:none;">
+      ⚠️ 載入 PDF 處理元件失敗。第一次打開需要連接網絡載入元件（之後瀏覽器會快取）；請檢查網絡後重新整理頁面。
+    </div>
+
+    <!-- Step 1: Upload -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title"><span class="step-num">1</span> 選擇處理模式及放入 PDF</h2>
+        <button class="btn btn-danger-ghost btn-sm" id="clearFilesBtn" style="display:none;">清空全部檔案</button>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-mode="batch" id="tabBatch">模式 B：每人一個 PDF（批次拆卷）</button>
+        <button class="tab-btn" data-mode="single" id="tabSingle">模式 A：全班合埋一個大 PDF</button>
+      </div>
+
+      <div id="modeBatchHint" class="hint" style="margin-bottom:10px;">
+        適合：已經掃描成每人一個 PDF（例如 30 個檔案），或者今次有學生漏頁要獨立處理。系統會自動按數字次序排好（1, 2, ... 10）。
+      </div>
+      <div id="modeSingleHint" class="hint" style="margin-bottom:10px; display:none;">
+        適合：全班一次過掃描成一個大 PDF（例如 330 頁），按固定每份頁數（例如每 11 頁一位學生）自動分人再拆甲乙部。
+      </div>
+
+      <div id="dropzone" class="dropzone">
+        <div class="dropzone-icon">📄</div>
+        <div class="dropzone-title" id="dropzoneTitle">拖曳多個學生 PDF 到這裡，或按一下選擇檔案</div>
+        <div class="dropzone-hint" id="dropzoneHint">支援一次過選取數十個 PDF 檔案</div>
+        <input type="file" id="fileInput" accept="application/pdf,.pdf" multiple style="display:none;" />
+      </div>
+
+      <div id="singleModeSettings" style="display:none; margin-top:14px;">
+        <div class="row">
+          <div style="width:180px;">
+            <label for="pagesPerStudent">每位學生總頁數</label>
+            <input type="number" id="pagesPerStudent" min="1" value="11" />
+          </div>
+          <div id="singlePdfInfo" style="flex:1; font-size:13px; color:var(--muted); padding-top:18px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2 & 3: Split Rules + Naming -->
+    <div class="grid-2">
+      <!-- Step 2: Split Rules -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><span class="step-num">2</span> 設定分頁規則</h2>
+          <button class="btn btn-secondary btn-sm" id="addPartBtn">+ 新增部分</button>
+        </div>
+
+        <div class="preset-bar">
+          <select id="presetSelect" title="已儲存設定"></select>
+          <button class="btn btn-secondary btn-sm" id="savePresetBtn">儲存現有設定</button>
+          <button class="btn btn-danger-ghost btn-sm" id="deletePresetBtn" title="刪除此設定">刪除</button>
+        </div>
+
+        <div class="field" id="expectedPagesField">
+          <label for="expectedPages">正常每份總頁數（用於自動標記漏頁／多頁，留空則不檢查）</label>
+          <input type="number" id="expectedPages" min="1" value="11" placeholder="例如：11" style="max-width:160px;" />
+        </div>
+
+        <div style="margin-top:14px;">
+          <div class="part-row" style="margin-bottom:4px;">
+            <label style="margin:0;">部分名稱（用於檔名）</label>
+            <label style="margin:0;">頁數範圍</label>
+            <span></span>
+          </div>
+          <div id="partsList"></div>
+          <div class="hint">
+            頁數寫法範例：<code>1-5</code>、<code>6-end</code>（第 6 頁到最尾）、<code>6-11</code>、<code>1,3,5</code>、<code>2-4,7-end</code>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 3: Naming -->
+      <div class="card">
+        <div class="card-header">
+          <h2 class="card-title"><span class="step-num">3</span> 設定命名及輸出方式</h2>
+        </div>
+
+        <div class="inline-3 field">
+          <div>
+            <label for="prefixInput">班別／前綴（選填）</label>
+            <input type="text" id="prefixInput" placeholder="例如：5A" />
+          </div>
+          <div>
+            <label for="startNumInput">起始學號</label>
+            <input type="number" id="startNumInput" min="0" value="1" />
+          </div>
+          <div>
+            <label for="padDigitsInput">學號位數</label>
+            <select id="padDigitsInput">
+              <option value="2" selected>2 位（01, 02）</option>
+              <option value="1">1 位（1, 2）</option>
+              <option value="3">3 位（001, 002）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="nameTemplate">檔名格式（可點擊下方標籤快速套用）</label>
+          <input type="text" id="nameTemplate" value="{num}_{name}_{part}" />
+          <div class="pill-group">
+            <button type="button" class="pill" data-tpl="{num}_{name}_{part}">01_姓名_甲部</button>
+            <button type="button" class="pill" data-tpl="{prefix}_{num}_{name}_{part}">5A_01_姓名_甲部</button>
+            <button type="button" class="pill" data-tpl="{orig}_{part}">原檔名_甲部</button>
+            <button type="button" class="pill" data-tpl="{part}_{num}_{name}">甲部_01_姓名</button>
+          </div>
+          <div class="hint">
+            可用變數：<code>{prefix}</code> 班別、<code>{num}</code> 學號、<code>{name}</code> 姓名、<code>{orig}</code> 原檔名、<code>{part}</code> 部分。空嘅變數會自動省略多餘底線。
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="studentNames">學生名單（選填，每行一位，可直接由 Excel 複製貼上）</label>
+          <textarea id="studentNames" placeholder="陳大文&#10;李小明&#10;張美玲&#10;（留空亦可，系統會自動跳過姓名）"></textarea>
+        </div>
+
+        <div class="field">
+          <label for="folderMode">輸出資料夾結構</label>
+          <select id="folderMode">
+            <option value="flat">全部放同一資料夾（按學生次序排好：01甲、01乙、02甲...）</option>
+            <option value="byPart">按部分分資料夾（甲部/、乙部/）</option>
+            <option value="byStudent">按學生分資料夾（01_陳大文/、02_李小明/...）</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 4: Preview & Run -->
+    <div class="card">
+      <div class="card-header">
+        <h2 class="card-title"><span class="step-num">4</span> 預覽結果及檢查漏頁</h2>
+        <div id="statsBadge" style="font-size:13px; color:var(--muted);">尚未載入檔案</div>
+      </div>
+
+      <div id="anomalyAlert" class="alert alert-warn" style="display:none;"></div>
+      <div id="validationAlert" class="alert alert-danger" style="display:none;"></div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:60px;">次序</th>
+              <th>來源檔案 / 頁數</th>
+              <th>將會輸出嘅檔案（即時預覽）</th>
+              <th style="width:110px;">操作</th>
+            </tr>
+          </thead>
+          <tbody id="previewBody">
+            <tr>
+              <td colspan="4" class="empty-state">請先喺上方拖入 PDF 檔案，呢度會即時顯示每個學生嘅頁數同埋拆出嚟嘅檔名。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="summary-bar">
+        <div id="outputSummary" style="font-size:14px; color:var(--muted);">準備就緒</div>
+        <div class="row">
+          <button class="btn btn-secondary btn-lg" id="saveFolderBtn" disabled title="直接輸出到本機資料夾（Chrome / Edge 支援）" style="display:none;">
+            📁 直接儲存到資料夾
+          </button>
+          <button class="btn btn-primary btn-lg" id="downloadZipBtn" disabled>
+            ⬇️ 批次拆頁並下載 ZIP
+          </button>
+        </div>
+      </div>
+
+      <div class="progress-wrap" id="progressWrap">
+        <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="progress-text" id="progressText">處理中...</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---------- State ----------
+    const STORAGE_KEY = 'exam_pdf_splitter_presets_v1';
+    const DEFAULT_PRESETS = [
+      {
+        id: 'default-chi-writing',
+        label: '中文作文卷（11頁：甲部 1-5 / 乙部 6-end）',
+        expectedPages: 11,
+        pagesPerStudent: 11,
+        nameTemplate: '{num}_{name}_{part}',
+        folderMode: 'flat',
+        parts: [
+          { name: '甲部', range: '1-5' },
+          { name: '乙部', range: '6-end' }
+        ]
+      },
+      {
+        id: 'default-chi-writing-no-cover',
+        label: '中文作文卷（去封面：甲部 3-5 / 乙部 6-end）',
+        expectedPages: 11,
+        pagesPerStudent: 11,
+        nameTemplate: '{num}_{name}_{part}',
+        folderMode: 'flat',
+        parts: [
+          { name: '甲部', range: '3-5' },
+          { name: '乙部', range: '6-end' }
+        ]
+      }
+    ];
+
+    let state = {
+      mode: 'batch', // 'batch' | 'single'
+      files: [],     // [{ id, file, name, baseName, pageCount, bytes, overrides: { [partIdx]: rangeStr } | null, editingOverride: false }]
+      singleFile: null, // { file, name, baseName, pageCount, bytes }
+      singleOverrides: {}, // { [studentIdx]: { [partIdx]: rangeStr } }
+      singleEditing: {},   // { [studentIdx]: boolean }
+      parts: [
+        { name: '甲部', range: '1-5' },
+        { name: '乙部', range: '6-end' }
+      ],
+      presets: []
+    };
+
+    // ---------- DOM ----------
+    const el = (id) => document.getElementById(id);
+    const dropzone = el('dropzone');
+    const fileInput = el('fileInput');
+    const partsList = el('partsList');
+    const previewBody = el('previewBody');
+    const downloadZipBtn = el('downloadZipBtn');
+    const saveFolderBtn = el('saveFolderBtn');
+
+    // Show direct folder save button if browser supports File System Access API
+    if (typeof window.showDirectoryPicker === 'function') {
+      saveFolderBtn.style.display = 'inline-flex';
+    }
+
+    // Check libraries loaded
+    window.addEventListener('load', () => {
+      setTimeout(() => {
+        if (typeof PDFLib === 'undefined' || typeof JSZip === 'undefined') {
+          el('libError').style.display = 'flex';
+        }
+      }, 1200);
+    });
+
+    // ---------- Presets ----------
+    function loadPresets() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        const saved = raw ? JSON.parse(raw) : [];
+        state.presets = [...DEFAULT_PRESETS, ...saved];
+      } catch {
+        state.presets = [...DEFAULT_PRESETS];
+      }
+      renderPresets();
+    }
+
+    function renderPresets(selectedId) {
+      const sel = el('presetSelect');
+      sel.innerHTML = '';
+      state.presets.forEach((p) => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.label;
+        if (selectedId && p.id === selectedId) opt.selected = true;
+        sel.appendChild(opt);
+      });
+    }
+
+    function applyPreset(id) {
+      const p = state.presets.find((x) => x.id === id);
+      if (!p) return;
+      state.parts = p.parts.map((pt) => ({ ...pt }));
+      el('expectedPages').value = p.expectedPages ?? '';
+      el('pagesPerStudent').value = p.pagesPerStudent ?? 11;
+      el('nameTemplate').value = p.nameTemplate || '{num}_{name}_{part}';
+      el('folderMode').value = p.folderMode || 'flat';
+      renderParts();
+      renderPreview();
+    }
+
+    el('presetSelect').addEventListener('change', (e) => applyPreset(e.target.value));
+
+    el('savePresetBtn').addEventListener('click', () => {
+      const label = prompt('為這組設定改個名（例如：中四作文卷 10頁）：');
+      if (!label || !label.trim()) return;
+      const newPreset = {
+        id: 'custom-' + Date.now(),
+        label: label.trim(),
+        expectedPages: el('expectedPages').value ? Number(el('expectedPages').value) : '',
+        pagesPerStudent: Number(el('pagesPerStudent').value) || 11,
+        nameTemplate: el('nameTemplate').value.trim() || '{num}_{name}_{part}',
+        folderMode: el('folderMode').value,
+        parts: state.parts.map((pt) => ({ name: pt.name.trim(), range: pt.range.trim() }))
+      };
+      const customOnly = state.presets.filter((p) => p.id.startsWith('custom-'));
+      customOnly.push(newPreset);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(customOnly));
+      loadPresets();
+      renderPresets(newPreset.id);
+    });
+
+    el('deletePresetBtn').addEventListener('click', () => {
+      const id = el('presetSelect').value;
+      if (!id.startsWith('custom-')) {
+        alert('預設範本不能刪除，你可以修改後按「儲存現有設定」建立自己的範本。');
+        return;
+      }
+      const customOnly = state.presets.filter((p) => p.id.startsWith('custom-') && p.id !== id);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(customOnly));
+      loadPresets();
+    });
+
+    // ---------- Mode Switching ----------
+    function setMode(mode) {
+      state.mode = mode;
+      el('tabBatch').classList.toggle('active', mode === 'batch');
+      el('tabSingle').classList.toggle('active', mode === 'single');
+      el('modeBatchHint').style.display = mode === 'batch' ? 'block' : 'none';
+      el('modeSingleHint').style.display = mode === 'single' ? 'block' : 'none';
+      el('singleModeSettings').style.display = mode === 'single' ? 'block' : 'none';
+      el('expectedPagesField').style.display = mode === 'batch' ? 'block' : 'none';
+      fileInput.multiple = mode === 'batch';
+      el('dropzoneTitle').textContent = mode === 'batch'
+        ? '拖曳多個學生 PDF 到這裡，或按一下選擇檔案'
+        : '拖曳「全班合埋嘅大 PDF」到這裡，或按一下選擇檔案';
+      el('dropzoneHint').textContent = mode === 'batch'
+        ? '支援一次過選取數十個 PDF 檔案'
+        : '每次處理 1 個大 PDF 檔案';
+      renderPreview();
+    }
+
+    el('tabBatch').addEventListener('click', () => setMode('batch'));
+    el('tabSingle').addEventListener('click', () => setMode('single'));
+
+    // ---------- Parts UI ----------
+    function renderParts() {
+      partsList.innerHTML = '';
+      state.parts.forEach((part, idx) => {
+        const row = document.createElement('div');
+        row.className = 'part-row';
+        row.innerHTML = `
+          <input type="text" value="${escapeHtml(part.name)}" placeholder="例如：甲部" data-idx="${idx}" data-field="name" />
+          <input type="text" value="${escapeHtml(part.range)}" placeholder="例如：1-5 或 6-end" data-idx="${idx}" data-field="range" />
+          <button type="button" class="btn btn-danger-ghost btn-sm" data-remove="${idx}" title="刪除此部分" ${state.parts.length <= 1 ? 'disabled' : ''}>✕</button>
+        `;
+        partsList.appendChild(row);
+      });
+
+      partsList.querySelectorAll('input').forEach((inp) => {
+        inp.addEventListener('input', (e) => {
+          const i = Number(e.target.dataset.idx);
+          const f = e.target.dataset.field;
+          state.parts[i][f] = e.target.value;
+          renderPreview();
+        });
+      });
+
+      partsList.querySelectorAll('[data-remove]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const i = Number(btn.dataset.remove);
+          if (state.parts.length > 1) {
+            state.parts.splice(i, 1);
+            renderParts();
+            renderPreview();
+          }
+        });
+      });
+    }
+
+    el('addPartBtn').addEventListener('click', () => {
+      state.parts.push({ name: `部分${state.parts.length + 1}`, range: '' });
+      renderParts();
+      renderPreview();
+    });
+
+    // ---------- Naming UI ----------
+    document.querySelectorAll('.pill[data-tpl]').forEach((pill) => {
+      pill.addEventListener('click', () => {
+        el('nameTemplate').value = pill.dataset.tpl;
+        renderPreview();
+      });
+    });
+
+    ['prefixInput', 'startNumInput', 'padDigitsInput', 'nameTemplate', 'studentNames', 'folderMode', 'expectedPages', 'pagesPerStudent']
+      .forEach((id) => el(id).addEventListener('input', renderPreview));
+
+    // ---------- File Handling ----------
+    dropzone.addEventListener('click', () => fileInput.click());
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dragover'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('dragover');
+      handleFiles(Array.from(e.dataTransfer.files));
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      handleFiles(Array.from(e.target.files));
+      fileInput.value = '';
+    });
+
+    el('clearFilesBtn').addEventListener('click', () => {
+      state.files = [];
+      state.singleFile = null;
+      state.singleOverrides = {};
+      state.singleEditing = {};
+      el('singlePdfInfo').textContent = '';
+      renderPreview();
+    });
+
+    async function handleFiles(fileList) {
+      const pdfs = fileList.filter((f) => f.name.toLowerCase().endsWith('.pdf') || f.type === 'application/pdf');
+      if (!pdfs.length) return;
+      if (typeof PDFLib === 'undefined') {
+        alert('PDF 元件尚未載入完成，請稍候或檢查網絡。');
+        return;
+      }
+
+      if (state.mode === 'single') {
+        const f = pdfs[0];
+        try {
+          const bytes = await f.arrayBuffer();
+          const doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+          state.singleFile = {
+            file: f,
+            name: f.name,
+            baseName: f.name.replace(/\.pdf$/i, ''),
+            pageCount: doc.getPageCount(),
+            bytes
+          };
+          state.singleOverrides = {};
+          state.singleEditing = {};
+          el('singlePdfInfo').textContent = `已載入：${f.name}（共 ${doc.getPageCount()} 頁）`;
+        } catch (err) {
+          alert(`無法讀取 ${f.name}：${err.message}`);
+        }
+      } else {
+        for (const f of pdfs) {
+          try {
+            const bytes = await f.arrayBuffer();
+            const doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
+            state.files.push({
+              id: 'f-' + Math.random().toString(36).slice(2, 10),
+              file: f,
+              name: f.name,
+              baseName: f.name.replace(/\.pdf$/i, ''),
+              pageCount: doc.getPageCount(),
+              bytes,
+              overrides: null,
+              editingOverride: false
+            });
+          } catch (err) {
+            alert(`無法讀取 ${f.name}：${err.message}`);
+          }
+        }
+        // Natural sort (1, 2, ... 10 instead of 1, 10, 2)
+        state.files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+      }
+      renderPreview();
+    }
+
+    // ---------- Page Range Parsing ----------
+    // Returns 0-based page indices array, or { error: string }
+    function parsePageRange(rangeStr, totalPages) {
+      const s = (rangeStr || '').trim().toLowerCase();
+      if (!s) return { error: '未填頁數' };
+      const tokens = s.split(',').map((t) => t.trim()).filter(Boolean);
+      const pages = [];
+      for (const tok of tokens) {
+        if (tok.includes('-')) {
+          const pieces = tok.split('-').map((x) => x.trim());
+          if (pieces.length !== 2) return { error: `格式錯誤：${tok}` };
+          const start = pieces[0] === 'end' ? totalPages : parseInt(pieces[0], 10);
+          const end = pieces[1] === 'end' ? totalPages : parseInt(pieces[1], 10);
+          if (isNaN(start) || isNaN(end) || start < 1 || end < 1) return { error: `頁碼無效：${tok}` };
+          if (start > totalPages) return { error: `超出總頁數（只有 ${totalPages} 頁）` };
+          const clampedEnd = Math.min(end, totalPages);
+          if (start > clampedEnd) return { error: `起始頁大於結束頁：${tok}` };
+          for (let p = start; p <= clampedEnd; p++) pages.push(p - 1);
+        } else {
+          const num = tok === 'end' ? totalPages : parseInt(tok, 10);
+          if (isNaN(num) || num < 1) return { error: `頁碼無效：${tok}` };
+          if (num > totalPages) return { error: `超出總頁數（只有 ${totalPages} 頁）` };
+          pages.push(num - 1);
+        }
+      }
+      if (!pages.length) return { error: '沒有符合的頁面' };
+      return pages;
+    }
+
+    function formatPageList(zeroBasedPages) {
+      if (!zeroBasedPages.length) return '';
+      const nums = zeroBasedPages.map((p) => p + 1);
+      const ranges = [];
+      let start = nums[0], prev = nums[0];
+      for (let i = 1; i < nums.length; i++) {
+        if (nums[i] === prev + 1) {
+          prev = nums[i];
+        } else {
+          ranges.push(start === prev ? `${start}` : `${start}-${prev}`);
+          start = prev = nums[i];
+        }
+      }
+      ranges.push(start === prev ? `${start}` : `${start}-${prev}`);
+      return 'p.' + ranges.join(',');
+    }
+
+    // ---------- Filename Builder ----------
+    function sanitizeFilename(name) {
+      return name
+        .replace(/[\\/:*?"<>|]/g, '_')
+        .replace(/_{2,}/g, '_')
+        .replace(/^[_.\-\s]+|[_.\-\s]+$/g, '');
+    }
+
+    function buildOutputName({ prefix, numStr, studentName, origBase, partName }) {
+      const tpl = el('nameTemplate').value || '{num}_{name}_{part}';
+      let out = tpl
+        .replace(/\{prefix\}/g, prefix || '')
+        .replace(/\{num\}/g, numStr || '')
+        .replace(/\{name\}/g, studentName || '')
+        .replace(/\{orig\}/g, origBase || '')
+        .replace(/\{part\}/g, partName || '');
+      out = sanitizeFilename(out);
+      if (!out) out = `${numStr}_${partName || 'output'}`;
+      return out + '.pdf';
+    }
+
+    function getStudentNamesList() {
+      return el('studentNames').value
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter((s, idx, arr) => !(idx === arr.length - 1 && s === ''));
+    }
+
+    // ---------- Build Plan ----------
+    function buildPlan() {
+      const prefix = el('prefixInput').value.trim();
+      const startNum = parseInt(el('startNumInput').value, 10) || 0;
+      const padDigits = parseInt(el('padDigitsInput').value, 10) || 2;
+      const namesList = getStudentNamesList();
+      const expected = el('expectedPages').value ? parseInt(el('expectedPages').value, 10) : null;
+      const folderMode = el('folderMode').value;
+
+      const items = []; // each represents 1 student
+      let anomalyCount = 0;
+      let errorCount = 0;
+
+      if (state.mode === 'batch') {
+        state.files.forEach((f, idx) => {
+          const numStr = String(startNum + idx).padStart(padDigits, '0');
+          const studentName = namesList[idx] || '';
+          const isAnomaly = expected && f.pageCount !== expected;
+          if (isAnomaly) anomalyCount++;
+
+          const outputs = state.parts.map((part, pIdx) => {
+            const rangeStr = (f.overrides && f.overrides[pIdx] !== undefined) ? f.overrides[pIdx] : part.range;
+            const parsed = parsePageRange(rangeStr, f.pageCount);
+            const hasError = !Array.isArray(parsed);
+            if (hasError) errorCount++;
+            const fileName = buildOutputName({
+              prefix,
+              numStr,
+              studentName,
+              origBase: f.baseName,
+              partName: part.name.trim() || `部分${pIdx + 1}`
+            });
+            const folder = getFolderName(folderMode, part.name.trim() || `部分${pIdx + 1}`, numStr, studentName, f.baseName);
+            return {
+              partIdx: pIdx,
+              partName: part.name.trim() || `部分${pIdx + 1}`,
+              rangeStr,
+              pages: hasError ? null : parsed,
+              error: hasError ? parsed.error : null,
+              fileName,
+              folder
+            };
+          });
+
+          items.push({
+            kind: 'batch',
+            idx,
+            id: f.id,
+            numStr,
+            studentName,
+            sourceLabel: f.name,
+            pageCount: f.pageCount,
+            pageOffset: 0,
+            bytes: f.bytes,
+            isAnomaly,
+            anomalyText: isAnomaly
+              ? (f.pageCount < expected ? `少 ${expected - f.pageCount} 頁` : `多 ${f.pageCount - expected} 頁`)
+              : '',
+            hasOverride: !!f.overrides,
+            editingOverride: f.editingOverride,
+            outputs
+          });
+        });
+      } else if (state.singleFile) {
+        const pps = Math.max(1, parseInt(el('pagesPerStudent').value, 10) || 11);
+        const total = state.singleFile.pageCount;
+        const studentCount = Math.ceil(total / pps);
+
+        for (let idx = 0; idx < studentCount; idx++) {
+          const startPage = idx * pps; // 0-based
+          const chunkPages = Math.min(pps, total - startPage);
+          const numStr = String(startNum + idx).padStart(padDigits, '0');
+          const studentName = namesList[idx] || '';
+          const isAnomaly = chunkPages !== pps;
+          if (isAnomaly) anomalyCount++;
+          const overrides = state.singleOverrides[idx] || null;
+
+          const outputs = state.parts.map((part, pIdx) => {
+            const rangeStr = (overrides && overrides[pIdx] !== undefined) ? overrides[pIdx] : part.range;
+            const parsed = parsePageRange(rangeStr, chunkPages);
+            const hasError = !Array.isArray(parsed);
+            if (hasError) errorCount++;
+            const fileName = buildOutputName({
+              prefix,
+              numStr,
+              studentName,
+              origBase: `${state.singleFile.baseName}_${numStr}`,
+              partName: part.name.trim() || `部分${pIdx + 1}`
+            });
+            const folder = getFolderName(folderMode, part.name.trim() || `部分${pIdx + 1}`, numStr, studentName, `${state.singleFile.baseName}_${numStr}`);
+            return {
+              partIdx: pIdx,
+              partName: part.name.trim() || `部分${pIdx + 1}`,
+              rangeStr,
+              pages: hasError ? null : parsed.map((p) => p + startPage),
+              localPages: hasError ? null : parsed,
+              error: hasError ? parsed.error : null,
+              fileName,
+              folder
+            };
+          });
+
+          items.push({
+            kind: 'single',
+            idx,
+            id: `s-${idx}`,
+            numStr,
+            studentName,
+            sourceLabel: `原檔第 ${startPage + 1}–${startPage + chunkPages} 頁`,
+            pageCount: chunkPages,
+            pageOffset: startPage,
+            bytes: state.singleFile.bytes,
+            isAnomaly,
+            anomalyText: isAnomaly ? `不足 ${pps} 頁（得 ${chunkPages} 頁）` : '',
+            hasOverride: !!overrides,
+            editingOverride: !!state.singleEditing[idx],
+            outputs
+          });
+        }
+      }
+
+      return { items, anomalyCount, errorCount };
+    }
+
+    function getFolderName(folderMode, partName, numStr, studentName, origBase) {
+      if (folderMode === 'byPart') return sanitizeFilename(partName) || '未分類';
+      if (folderMode === 'byStudent') {
+        const label = sanitizeFilename([numStr, studentName || origBase].filter(Boolean).join('_'));
+        return label || numStr;
+      }
+      return '';
+    }
+
+    // ---------- Render Preview ----------
+    function renderPreview() {
+      const hasInput = state.mode === 'batch' ? state.files.length > 0 : !!state.singleFile;
+      el('clearFilesBtn').style.display = hasInput ? 'inline-flex' : 'none';
+
+      if (!hasInput) {
+        previewBody.innerHTML = `<tr><td colspan="4" class="empty-state">請先喺上方拖入 PDF 檔案，呢度會即時顯示每個學生嘅頁數同埋拆出嚟嘅檔名。</td></tr>`;
+        el('statsBadge').textContent = '尚未載入檔案';
+        el('anomalyAlert').style.display = 'none';
+        el('validationAlert').style.display = 'none';
+        el('outputSummary').textContent = '準備就緒';
+        downloadZipBtn.disabled = true;
+        saveFolderBtn.disabled = true;
+        return;
+      }
+
+      const plan = buildPlan();
+      const totalOutputs = plan.items.reduce((sum, it) => sum + it.outputs.length, 0);
+
+      el('statsBadge').textContent = `共 ${plan.items.length} 位學生 → 將產生 ${totalOutputs} 個 PDF`;
+
+      if (plan.anomalyCount > 0) {
+        el('anomalyAlert').style.display = 'flex';
+        el('anomalyAlert').innerHTML = `⚠️ 偵測到 <strong>${plan.anomalyCount}</strong> 位學生頁數同預期唔同（已用黃底標示）。如果漏頁係喺「甲部」，可以按嗰一行右邊嘅「自訂分頁」單獨調整該學生嘅頁數範圍。`;
+      } else {
+        el('anomalyAlert').style.display = 'none';
+      }
+
+      if (plan.errorCount > 0) {
+        el('validationAlert').style.display = 'flex';
+        el('validationAlert').innerHTML = `❌ 有 ${plan.errorCount} 個輸出項目的頁數範圍設定有誤或超出總頁數，請先修正（紅字標示）再匯出。`;
+      } else {
+        el('validationAlert').style.display = 'none';
+      }
+
+      previewBody.innerHTML = '';
+      plan.items.forEach((item) => {
+        const tr = document.createElement('tr');
+        if (item.isAnomaly) tr.className = 'row-warn';
+
+        const pageBadge = item.isAnomaly
+          ? `<span class="badge badge-warn">⚠️ ${item.pageCount} 頁（${item.anomalyText}）</span>`
+          : `<span class="badge badge-ok">${item.pageCount} 頁</span>`;
+
+        const chipsHtml = item.outputs.map((o) => {
+          const pathLabel = o.folder ? `${o.folder}/${o.fileName}` : o.fileName;
+          if (o.error) {
+            return `<div class="output-chip" style="background:var(--danger-soft); color:var(--danger);">❌ ${escapeHtml(o.partName)}：${escapeHtml(o.error)}</div>`;
+          }
+          const displayPages = formatPageList(item.kind === 'single' ? o.localPages : o.pages);
+          return `<div class="output-chip">📄 ${escapeHtml(pathLabel)} <span class="pg">(${displayPages})</span></div>`;
+        }).join('');
+
+        let overrideHtml = '';
+        if (item.editingOverride) {
+          const inputs = item.outputs.map((o) => `
+            <label style="display:inline-flex; align-items:center; gap:4px; margin:0; font-size:12px;">
+              ${escapeHtml(o.partName)}:
+              <input type="text" data-ov-id="${item.id}" data-ov-part="${o.partIdx}" value="${escapeHtml(o.rangeStr)}" />
+            </label>
+          `).join('');
+          overrideHtml = `
+            <div class="override-box">
+              <strong style="font-size:12px; color:var(--warn);">單獨設定此學生頁數：</strong>
+              ${inputs}
+              <button type="button" class="btn btn-secondary btn-sm" data-ov-reset="${item.id}">重設</button>
+              <button type="button" class="btn btn-primary btn-sm" data-ov-done="${item.id}">完成</button>
+            </div>
+          `;
+        }
+
+        const moveButtons = item.kind === 'batch' ? `
+          <button type="button" class="btn btn-ghost btn-sm" data-move-up="${item.idx}" title="上移" ${item.idx === 0 ? 'disabled' : ''}>↑</button>
+          <button type="button" class="btn btn-ghost btn-sm" data-move-down="${item.idx}" title="下移" ${item.idx === plan.items.length - 1 ? 'disabled' : ''}>↓</button>
+          <button type="button" class="btn btn-danger-ghost btn-sm" data-del-file="${item.idx}" title="移除">✕</button>
+        ` : '';
+
+        tr.innerHTML = `
+          <td>
+            <strong>${escapeHtml(item.numStr)}</strong>
+            ${item.studentName ? `<div style="font-size:12px; color:var(--muted);">${escapeHtml(item.studentName)}</div>` : ''}
+          </td>
+          <td>
+            <div style="font-weight:600; word-break:break-all;">${escapeHtml(item.sourceLabel)}</div>
+            <div style="margin-top:4px;">${pageBadge} ${item.hasOverride ? '<span class="badge" style="background:var(--primary-soft);color:var(--primary);">已自訂分頁</span>' : ''}</div>
+          </td>
+          <td>
+            <div>${chipsHtml}</div>
+            ${overrideHtml}
+          </td>
+          <td style="white-space:nowrap;">
+            <button type="button" class="btn btn-secondary btn-sm" data-ov-toggle="${item.id}">自訂分頁</button>
+            <div style="margin-top:4px;">${moveButtons}</div>
+          </td>
+        `;
+        previewBody.appendChild(tr);
+      });
+
+      // Bind row actions
+      previewBody.querySelectorAll('[data-ov-toggle]').forEach((btn) => {
+        btn.addEventListener('click', () => toggleOverrideEditor(btn.dataset.ovToggle));
+      });
+      previewBody.querySelectorAll('[data-ov-done]').forEach((btn) => {
+        btn.addEventListener('click', () => toggleOverrideEditor(btn.dataset.ovDone, false));
+      });
+      previewBody.querySelectorAll('[data-ov-reset]').forEach((btn) => {
+        btn.addEventListener('click', () => resetOverride(btn.dataset.ovReset));
+      });
+      previewBody.querySelectorAll('[data-ov-id]').forEach((inp) => {
+        inp.addEventListener('change', (e) => {
+          updateOverride(e.target.dataset.ovId, Number(e.target.dataset.ovPart), e.target.value);
+        });
+      });
+      previewBody.querySelectorAll('[data-move-up]').forEach((btn) => {
+        btn.addEventListener('click', () => moveFile(Number(btn.dataset.moveUp), -1));
+      });
+      previewBody.querySelectorAll('[data-move-down]').forEach((btn) => {
+        btn.addEventListener('click', () => moveFile(Number(btn.dataset.moveDown), 1));
+      });
+      previewBody.querySelectorAll('[data-del-file]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.files.splice(Number(btn.dataset.delFile), 1);
+          renderPreview();
+        });
+      });
+
+      const canRun = plan.items.length > 0 && plan.errorCount === 0;
+      downloadZipBtn.disabled = !canRun;
+      saveFolderBtn.disabled = !canRun;
+      el('outputSummary').textContent = canRun
+        ? `將生成 ${totalOutputs} 個 PDF 檔案`
+        : '請先修正紅字錯誤再匯出';
+    }
+
+    function toggleOverrideEditor(id, forceVal) {
+      if (state.mode === 'batch') {
+        const f = state.files.find((x) => x.id === id);
+        if (f) f.editingOverride = forceVal !== undefined ? forceVal : !f.editingOverride;
+      } else {
+        const idx = Number(id.replace('s-', ''));
+        state.singleEditing[idx] = forceVal !== undefined ? forceVal : !state.singleEditing[idx];
+      }
+      renderPreview();
+    }
+
+    function updateOverride(id, partIdx, val) {
+      if (state.mode === 'batch') {
+        const f = state.files.find((x) => x.id === id);
+        if (f) {
+          if (!f.overrides) f.overrides = {};
+          f.overrides[partIdx] = val;
+        }
+      } else {
+        const idx = Number(id.replace('s-', ''));
+        if (!state.singleOverrides[idx]) state.singleOverrides[idx] = {};
+        state.singleOverrides[idx][partIdx] = val;
+      }
+      renderPreview();
+    }
+
+    function resetOverride(id) {
+      if (state.mode === 'batch') {
+        const f = state.files.find((x) => x.id === id);
+        if (f) { f.overrides = null; f.editingOverride = false; }
+      } else {
+        const idx = Number(id.replace('s-', ''));
+        delete state.singleOverrides[idx];
+        state.singleEditing[idx] = false;
+      }
+      renderPreview();
+    }
+
+    function moveFile(idx, dir) {
+      const target = idx + dir;
+      if (target < 0 || target >= state.files.length) return;
+      const tmp = state.files[idx];
+      state.files[idx] = state.files[target];
+      state.files[target] = tmp;
+      renderPreview();
+    }
+
+    // ---------- Processing & Export ----------
+    async function generateAllPdfs(onFileGenerated) {
+      const plan = buildPlan();
+      const totalOutputs = plan.items.reduce((s, it) => s + it.outputs.length, 0);
+      let done = 0;
+
+      const progressWrap = el('progressWrap');
+      const progressFill = el('progressFill');
+      const progressText = el('progressText');
+      progressWrap.style.display = 'block';
+      progressFill.style.width = '0%';
+      downloadZipBtn.disabled = true;
+      saveFolderBtn.disabled = true;
+
+      try {
+        // Cache loaded single PDF doc if in single mode
+        let cachedSingleDoc = null;
+        if (state.mode === 'single' && state.singleFile) {
+          cachedSingleDoc = await PDFLib.PDFDocument.load(state.singleFile.bytes, { ignoreEncryption: true });
+        }
+
+        const usedPaths = new Set();
+
+        for (const item of plan.items) {
+          const srcDoc = cachedSingleDoc || await PDFLib.PDFDocument.load(item.bytes, { ignoreEncryption: true });
+
+          for (const out of item.outputs) {
+            const newDoc = await PDFLib.PDFDocument.create();
+            const copiedPages = await newDoc.copyPages(srcDoc, out.pages);
+            copiedPages.forEach((p) => newDoc.addPage(p));
+            const pdfBytes = await newDoc.save();
+
+            // Prevent duplicate filenames overwriting each other
+            let finalName = out.fileName;
+            let fullKey = (out.folder ? out.folder + '/' : '') + finalName;
+            let dupIdx = 2;
+            while (usedPaths.has(fullKey.toLowerCase())) {
+              finalName = out.fileName.replace(/\.pdf$/i, `_${dupIdx}.pdf`);
+              fullKey = (out.folder ? out.folder + '/' : '') + finalName;
+              dupIdx++;
+            }
+            usedPaths.add(fullKey.toLowerCase());
+
+            await onFileGenerated({ folder: out.folder, fileName: finalName, bytes: pdfBytes });
+
+            done++;
+            const pct = Math.round((done / totalOutputs) * 100);
+            progressFill.style.width = pct + '%';
+            progressText.textContent = `正在處理 (${done} / ${totalOutputs})：${fullKey}`;
+          }
+        }
+        progressText.textContent = `✅ 完成！已成功拆出 ${done} 個 PDF 檔案。`;
+      } catch (err) {
+        progressText.textContent = `❌ 處理出錯：${err.message}`;
+        alert('處理時發生錯誤：' + err.message);
+      } finally {
+        downloadZipBtn.disabled = false;
+        saveFolderBtn.disabled = false;
+      }
+    }
+
+    downloadZipBtn.addEventListener('click', async () => {
+      const zip = new JSZip();
+      await generateAllPdfs(async ({ folder, fileName, bytes }) => {
+        const path = folder ? `${folder}/${fileName}` : fileName;
+        zip.file(path, bytes);
+      });
+
+      el('progressText').textContent = '正在打包 ZIP 檔案...';
+      const blob = await zip.generateAsync({ type: 'blob' });
+      const prefix = sanitizeFilename(el('prefixInput').value.trim());
+      const dateStr = new Date().toISOString().slice(0, 10);
+      const zipName = `${prefix ? prefix + '_' : ''}拆卷結果_${dateStr}.zip`;
+
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = zipName;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 3000);
+      el('progressText').textContent = `✅ 完成！已下載 ${zipName}`;
+    });
+
+    saveFolderBtn.addEventListener('click', async () => {
+      try {
+        const dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+        const subDirCache = {};
+
+        await generateAllPdfs(async ({ folder, fileName, bytes }) => {
+          let targetDir = dirHandle;
+          if (folder) {
+            if (!subDirCache[folder]) {
+              subDirCache[folder] = await dirHandle.getDirectoryHandle(folder, { create: true });
+            }
+            targetDir = subDirCache[folder];
+          }
+          const fileHandle = await targetDir.getFileHandle(fileName, { create: true });
+          const writable = await fileHandle.createWritable();
+          await writable.write(bytes);
+          await writable.close();
+        });
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          alert('無法寫入資料夾：' + err.message);
+        }
+      }
+    });
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // ---------- Init ----------
+    loadPresets();
+    renderParts();
+    renderPreview();
+  </script>
+</body>
+</html>
