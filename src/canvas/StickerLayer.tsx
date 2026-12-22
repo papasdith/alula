@@ -48,6 +48,7 @@ interface StickerLayerProps {
   onMoveCommit: (prev: StickerItem[], next: StickerItem[]) => void;
   onDeleteSticker: (stickerId: string) => void;
   getPaperRect: () => DOMRect | null;
+  paperWidthPx?: number;
 }
 
 /**
@@ -70,6 +71,7 @@ export function StickerLayer({
   onMoveCommit,
   onDeleteSticker,
   getPaperRect,
+  paperWidthPx = 800,
 }: StickerLayerProps) {
   const [draggingItem, setDraggingItem] = useState<StickerItem | null>(null);
   const [openReadPinId, setOpenReadPinId] = useState<string | null>(null);
@@ -271,6 +273,7 @@ export function StickerLayer({
     onUpdatePinComment,
   ]);
   const dragRef = useRef<{
+    mode: 'move' | 'resize';
     origin: StickerItem;
     startX: number;
     startY: number;
@@ -318,6 +321,22 @@ export function StickerLayer({
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     onSelect(item.id);
     dragRef.current = {
+      mode: 'move',
+      origin: { ...item },
+      startX: e.clientX,
+      startY: e.clientY,
+      moved: false,
+    };
+    setDraggingItem({ ...item });
+  };
+
+  const handleResizePointerDown = (e: React.PointerEvent, item: StickerItem) => {
+    if (!editable) return;
+    e.stopPropagation();
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    onSelect(item.id);
+    dragRef.current = {
+      mode: 'resize',
       origin: { ...item },
       startX: e.clientX,
       startY: e.clientY,
@@ -331,6 +350,7 @@ export function StickerLayer({
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     dragRef.current = {
+      mode: 'move',
       origin: { ...item },
       startX: e.clientX,
       startY: e.clientY,
@@ -346,11 +366,31 @@ export function StickerLayer({
     if (!rect || rect.width <= 0 || rect.height <= 0) return;
     e.stopPropagation();
 
-    const dx = (e.clientX - drag.startX) / rect.width;
-    const dy = (e.clientY - drag.startY) / rect.height;
-    if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 4) {
+    if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 3) {
       drag.moved = true;
     }
+
+    if (drag.mode === 'resize') {
+      const dxPx = e.clientX - drag.startX;
+      const dyPx = e.clientY - drag.startY;
+      const deltaPx = (dxPx + dyPx) * 0.5;
+      if (drag.origin.presetId === 'sym_typo_box' || drag.origin.imageUrl) {
+        const baseRatio =
+          drag.origin.widthRatio ?? (drag.origin.presetId === 'sym_typo_box' ? 0.036 : 0.14);
+        const minR = drag.origin.presetId === 'sym_typo_box' ? 0.015 : 0.05;
+        const maxR = drag.origin.presetId === 'sym_typo_box' ? 0.25 : 0.75;
+        const nextW = Math.max(minR, Math.min(maxR, baseRatio + (deltaPx * 2) / rect.width));
+        setDraggingItem({ ...drag.origin, widthRatio: nextW });
+      } else {
+        const baseScale = drag.origin.scale ?? 1;
+        const nextScale = Math.max(0.55, Math.min(2.8, Math.round((baseScale + deltaPx / 90) * 100) / 100));
+        setDraggingItem({ ...drag.origin, scale: nextScale });
+      }
+      return;
+    }
+
+    const dx = (e.clientX - drag.startX) / rect.width;
+    const dy = (e.clientY - drag.startY) / rect.height;
     setDraggingItem({
       ...drag.origin,
       x: clamp01(drag.origin.x + dx),
@@ -673,10 +713,214 @@ export function StickerLayer({
           );
         }
 
+        // 特殊貼紙 1：錯別字正方框（精準 1:1 紅框，內部透明不遮字，可自由移位與右下角放大縮細）
+        if (item.presetId === 'sym_typo_box') {
+          const boxPx = Math.max(14, Math.round((item.widthRatio ?? 0.036) * paperWidthPx));
+          return (
+            <div
+              key={item.id}
+              data-sticker-id={item.id}
+              onPointerDown={(e) => handlePointerDown(e, item)}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onDoubleClick={(e) => {
+                if (!editable) return;
+                e.stopPropagation();
+                deleteOnce(item.id);
+              }}
+              title={editable ? '錯別字正方框（點選可移位／右下角調整大小 · 雙擊即刪）' : '錯別字框'}
+              style={{
+                left: `${item.x * 100}%`,
+                top: `${item.y * 100}%`,
+                width: `${boxPx}px`,
+                height: `${boxPx}px`,
+              }}
+              className={`no-touch-select absolute -translate-x-1/2 -translate-y-1/2 rounded-[2px] border-[2.5px] border-[#D9381E] bg-transparent ${
+                editable && allowDrag
+                  ? 'pointer-events-auto cursor-grab active:cursor-grabbing'
+                  : 'pointer-events-none'
+              } ${isSelected ? 'z-30 ring-2 ring-[#1E3A5F] ring-offset-1' : ''}`}
+            >
+              {isSingleSelected && (
+                <>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteOnce(item.id);
+                    }}
+                    title="刪除此正方框"
+                    className="pointer-events-auto absolute -top-3 -right-3 flex h-5 w-5 items-center justify-center rounded-full bg-[#D9381E] text-white shadow-md hover:bg-[#B82D16]"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                  <div
+                    onPointerDown={(e) => handleResizePointerDown(e, item)}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    title="拖曳調整正方框大小（保持 1:1 正方形）"
+                    className="pointer-events-auto absolute -right-2.5 -bottom-2.5 flex h-5 w-5 cursor-nwse-resize items-center justify-center rounded-full border border-white bg-[#1E3A5F] text-[9px] font-bold text-white shadow-md"
+                  >
+                    ⤢
+                  </div>
+                </>
+              )}
+            </div>
+          );
+        }
+
+        // 特殊貼紙 2：查簿日期戳（支援即時修改日期、自由移位與縮放）
+        if (item.presetId === 'sym_date_stamp') {
+          const dateStr = item.customDate || item.label.replace(/^已閱\s*/, '').trim() || new Date().toISOString().slice(0, 10);
+          const scale = item.scale ?? 1;
+          return (
+            <div
+              key={item.id}
+              data-sticker-id={item.id}
+              onPointerDown={(e) => handlePointerDown(e, item)}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onDoubleClick={(e) => {
+                if (!editable) return;
+                e.stopPropagation();
+                deleteOnce(item.id);
+              }}
+              title={editable ? `查簿日期戳（${dateStr}）· 點選可改日期／移位／縮放` : `已閱 ${dateStr}`}
+              style={{
+                left: `${item.x * 100}%`,
+                top: `${item.y * 100}%`,
+                transform: `translate(-50%, -50%) scale(${scale})`,
+              }}
+              className={`no-touch-select absolute rounded-lg border-2 border-[#DC2626] bg-[#FFF5F5]/92 px-2.5 py-1 text-center text-[#B91C1C] shadow-sm ${
+                editable && allowDrag
+                  ? 'pointer-events-auto cursor-grab active:cursor-grabbing'
+                  : 'pointer-events-none'
+              } ${isSelected ? 'z-30 ring-2 ring-[#1E3A5F] ring-offset-1' : ''}`}
+            >
+              <div className="rounded border border-[#DC2626]/40 px-1.5 py-0.5 leading-tight">
+                <div className="text-[9px] font-extrabold tracking-widest">已 閱</div>
+                <div className="font-mono text-[11px] font-black tabular-nums whitespace-nowrap">
+                  {dateStr}
+                </div>
+              </div>
+              {isSingleSelected && (
+                <>
+                  <div
+                    onPointerDown={(e) => e.stopPropagation()}
+                    className="pointer-events-auto absolute bottom-full left-1/2 z-40 mb-2 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-[#E6E5DF] bg-white px-2 py-1 shadow-lg"
+                    style={{ transform: `translateX(-50%) scale(${1 / scale})`, transformOrigin: 'bottom center' }}
+                  >
+                    <span className="text-[10px] font-bold text-[#57534E] whitespace-nowrap">改日期</span>
+                    <input
+                      type="date"
+                      value={/^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr : ''}
+                      onChange={(e) => {
+                        const nextDate = e.target.value;
+                        if (!nextDate) return;
+                        const next = stickers.map((s) =>
+                          s.id === item.id ? { ...s, customDate: nextDate, label: `已閱 ${nextDate}` } : s,
+                        );
+                        onMoveCommit(stickers, next);
+                      }}
+                      className="rounded border border-[#DCDCD5] px-1 py-0.5 text-[11px] font-bold text-[#1C1917] outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteOnce(item.id);
+                    }}
+                    title="刪除此日期戳"
+                    className="pointer-events-auto absolute -top-2.5 -right-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#D9381E] text-white shadow-md hover:bg-[#B82D16]"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                  <div
+                    onPointerDown={(e) => handleResizePointerDown(e, item)}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    title="拖曳放大／縮細日期戳"
+                    className="pointer-events-auto absolute -right-2.5 -bottom-2.5 flex h-5 w-5 cursor-nwse-resize items-center justify-center rounded-full border border-white bg-[#1E3A5F] text-[9px] font-bold text-white shadow-md"
+                  >
+                    ⤢
+                  </div>
+                </>
+              )}
+            </div>
+          );
+        }
+
+        // 特殊貼紙 3：老師自訂上載讚賞圖片貼紙（保留 PNG 透明底，支援自由移位與等比縮放）
+        if (item.imageUrl) {
+          const imgW = Math.max(36, Math.round((item.widthRatio ?? 0.14) * paperWidthPx));
+          return (
+            <div
+              key={item.id}
+              data-sticker-id={item.id}
+              onPointerDown={(e) => handlePointerDown(e, item)}
+              onPointerMove={handlePointerMove}
+              onPointerUp={handlePointerUp}
+              onDoubleClick={(e) => {
+                if (!editable) return;
+                e.stopPropagation();
+                deleteOnce(item.id);
+              }}
+              title={editable ? `${item.label}（點選可移位／右下角放大縮細 · 雙擊即刪）` : item.label}
+              style={{
+                left: `${item.x * 100}%`,
+                top: `${item.y * 100}%`,
+                width: `${imgW}px`,
+              }}
+              className={`no-touch-select absolute -translate-x-1/2 -translate-y-1/2 rounded-lg ${
+                editable && allowDrag
+                  ? 'pointer-events-auto cursor-grab active:cursor-grabbing'
+                  : 'pointer-events-none'
+              } ${isSelected ? 'z-30 ring-2 ring-[#1E3A5F] ring-offset-1' : ''}`}
+            >
+              <img
+                src={item.imageUrl}
+                alt={item.label}
+                draggable={false}
+                className="pointer-events-none block h-auto w-full rounded-md select-none"
+              />
+              {isSingleSelected && (
+                <>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteOnce(item.id);
+                    }}
+                    title="刪除此貼紙"
+                    className="pointer-events-auto absolute -top-2.5 -right-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#D9381E] text-white shadow-md hover:bg-[#B82D16]"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                  <div
+                    onPointerDown={(e) => handleResizePointerDown(e, item)}
+                    onPointerMove={handlePointerMove}
+                    onPointerUp={handlePointerUp}
+                    title="拖曳放大／縮細貼紙"
+                    className="pointer-events-auto absolute -right-2.5 -bottom-2.5 flex h-5 w-5 cursor-nwse-resize items-center justify-center rounded-full border border-white bg-[#1E3A5F] text-[9px] font-bold text-white shadow-md"
+                  >
+                    ⤢
+                  </div>
+                </>
+              )}
+            </div>
+          );
+        }
+
         const def = getStickerDefinition(item.presetId);
+        const isPraise = item.presetId.startsWith('praise_');
         const isTag = item.category === 'tag';
         const isComment = item.category === 'comment';
         const isScore = item.category === 'score';
+        const itemScale = item.scale ?? 1;
 
         // 紙面四類貼紙視覺明確區分（Paper & Ink 風格）：
         // 1. 書籤標籤（tag）：圓角膠囊＋按語意分色（佳句綠／錯別字紅／需跟進琥珀／自訂墨藍）＋小圓點
@@ -736,6 +980,15 @@ export function StickerLayer({
               ...(isTransparent
                 ? { textShadow: '0 0 3px rgba(255,255,255,0.92), 0 0 1px rgba(255,255,255,0.95)' }
                 : {}),
+              ...(itemScale !== 1
+                ? {
+                    transform: `${
+                      item.anchor === 'bottom-right'
+                        ? 'translate(-100%, -100%)'
+                        : 'translate(-50%, -50%)'
+                    } scale(${itemScale})`,
+                  }
+                : {}),
             }}
             className={`no-touch-select absolute border transition-transform ${
               isTransparent
@@ -746,24 +999,28 @@ export function StickerLayer({
                   ? 'font-semibold shadow-xs'
                   : 'font-bold shadow-md'
             } ${
-              item.anchor === 'bottom-right'
-                ? '-translate-x-full -translate-y-full'
-                : '-translate-x-1/2 -translate-y-1/2'
+              itemScale === 1
+                ? item.anchor === 'bottom-right'
+                  ? '-translate-x-full -translate-y-full'
+                  : '-translate-x-1/2 -translate-y-1/2'
+                : ''
             } ${
               editable && allowDrag
                 ? 'pointer-events-auto cursor-grab active:cursor-grabbing'
                 : 'pointer-events-none'
             } ${
-              isComment
-                ? `rounded-md px-2 py-0.5 text-left text-[11px] leading-snug ${
-                    isLongComment ? 'max-w-[200px] whitespace-normal' : 'whitespace-nowrap'
-                  }`
-                : isTag
-                  ? 'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] tracking-wide whitespace-nowrap'
-                  : isScore
-                    ? 'flex min-w-9 items-center justify-center rounded-lg px-2 py-0.5 text-sm font-extrabold leading-none'
-                    : 'flex min-w-8 items-center justify-center rounded-xl px-2 py-1 text-base font-extrabold leading-none'
-            } ${isSelected ? 'z-30 scale-105 ring-2 ring-[#1E3A5F] ring-offset-1' : ''}`}
+              isPraise
+                ? 'inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-extrabold tracking-wide whitespace-nowrap shadow-md'
+                : isComment
+                  ? `rounded-md px-2 py-0.5 text-left text-[11px] leading-snug ${
+                      isLongComment ? 'max-w-[200px] whitespace-normal' : 'whitespace-nowrap'
+                    }`
+                  : isTag
+                    ? 'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] tracking-wide whitespace-nowrap'
+                    : isScore
+                      ? 'flex min-w-9 items-center justify-center rounded-lg px-2 py-0.5 text-sm font-extrabold leading-none'
+                      : 'flex min-w-8 items-center justify-center rounded-xl px-2 py-1 text-base font-extrabold leading-none'
+            } ${isSelected ? 'z-30 ring-2 ring-[#1E3A5F] ring-offset-1' : ''}`}
           >
             {isTag && (
               <span
@@ -773,20 +1030,31 @@ export function StickerLayer({
             )}
             {item.label}
 
-            {/* 單選狀態顯示明確「× 刪除」掣（任何模式下點中貼紙皆可一按即刪） */}
+            {/* 單選狀態顯示明確「× 刪除」掣與右下角「⤢ 縮放」把手 */}
             {isSingleSelected && (
-              <button
-                type="button"
-                onPointerDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  deleteOnce(item.id);
-                }}
-                title="刪除此貼紙"
-                className="pointer-events-auto absolute -top-2.5 -right-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#D9381E] text-white shadow-md hover:bg-[#B82D16]"
-              >
-                <X className="h-3 w-3" />
-              </button>
+              <>
+                <button
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    deleteOnce(item.id);
+                  }}
+                  title="刪除此貼紙"
+                  className="pointer-events-auto absolute -top-2.5 -right-2.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#D9381E] text-white shadow-md hover:bg-[#B82D16]"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+                <div
+                  onPointerDown={(e) => handleResizePointerDown(e, item)}
+                  onPointerMove={handlePointerMove}
+                  onPointerUp={handlePointerUp}
+                  title="拖曳放大／縮細貼紙"
+                  className="pointer-events-auto absolute -right-2.5 -bottom-2.5 flex h-5 w-5 cursor-nwse-resize items-center justify-center rounded-full border border-white bg-[#1E3A5F] text-[9px] font-bold text-white shadow-md"
+                >
+                  ⤢
+                </div>
+              </>
             )}
           </div>
         );

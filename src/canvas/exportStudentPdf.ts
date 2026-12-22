@@ -56,15 +56,30 @@ function drawRoundedRect(
   ctx.closePath();
 }
 
-function drawTextBoxesOnCanvas(
+async function drawTextBoxesOnCanvas(
   ctx: CanvasRenderingContext2D,
   texts: readonly TextBox[],
   offsetX: number,
   offsetY: number,
   width: number,
   height: number,
-): void {
+  imageCache: Map<string, HTMLImageElement>,
+): Promise<void> {
   for (const tb of texts) {
+    if (tb.imageUrl) {
+      try {
+        const img = await loadCachedImage(tb.imageUrl, imageCache);
+        const imgW = Math.max(24, tb.w * width);
+        const ratio = tb.aspectRatio ?? img.naturalHeight / Math.max(1, img.naturalWidth);
+        const imgH = Math.max(24, imgW * ratio);
+        ctx.save();
+        ctx.drawImage(img, offsetX + tb.x * width, offsetY + tb.y * height, imgW, imgH);
+        ctx.restore();
+      } catch {
+        // 忽略單張圖片載入失敗，避免中斷整份 PDF
+      }
+      continue;
+    }
     if (!tb.text.trim()) continue;
     ctx.save();
     const fontSize = Math.max(12, tb.fontSizeRatio * width);
@@ -108,14 +123,15 @@ function drawTextBoxesOnCanvas(
   }
 }
 
-function drawStickersOnCanvas(
+async function drawStickersOnCanvas(
   ctx: CanvasRenderingContext2D,
   stickers: readonly StickerItem[],
   offsetX: number,
   offsetY: number,
   width: number,
   height: number,
-): void {
+  imageCache: Map<string, HTMLImageElement>,
+): Promise<void> {
   let pinCounter = 0;
   for (const st of stickers) {
     if (isRubricMetaSticker(st)) continue;
@@ -143,6 +159,76 @@ function drawStickersOnCanvas(
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(String(pinCounter), cx, cy + 1);
+      ctx.restore();
+      continue;
+    }
+
+    // 錯別字正方框（精準 1:1 紅框）
+    if (st.presetId === 'sym_typo_box') {
+      const boxSize = Math.max(16, (st.widthRatio ?? 0.036) * width);
+      const cx = offsetX + st.x * width;
+      const cy = offsetY + st.y * height;
+      ctx.strokeStyle = '#D9381E';
+      ctx.lineWidth = Math.max(3, width * 0.0028);
+      ctx.strokeRect(cx - boxSize / 2, cy - boxSize / 2, boxSize, boxSize);
+      ctx.restore();
+      continue;
+    }
+
+    // 查簿日期戳（雙線紅章＋自訂日期）
+    if (st.presetId === 'sym_date_stamp') {
+      const dateStr = st.customDate || st.label.replace(/^已閱\s*/, '').trim() || '';
+      const sc = st.scale ?? 1;
+      const cx = offsetX + st.x * width;
+      const cy = offsetY + st.y * height;
+      const dateFont = Math.max(18, width * 0.016 * sc);
+      const titleFont = Math.max(13, dateFont * 0.72);
+      ctx.font = `900 ${dateFont}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+      const tw = Math.max(ctx.measureText(dateStr).width, titleFont * 4);
+      const padX = dateFont * 0.8;
+      const padY = dateFont * 0.45;
+      const boxW = tw + padX * 2;
+      const boxH = titleFont + dateFont + padY * 2.4;
+      const bx = cx - boxW / 2;
+      const by = cy - boxH / 2;
+
+      drawRoundedRect(ctx, bx, by, boxW, boxH, boxH * 0.18);
+      ctx.fillStyle = 'rgba(255, 245, 245, 0.94)';
+      ctx.fill();
+      ctx.lineWidth = Math.max(2.5, width * 0.0022 * sc);
+      ctx.strokeStyle = '#DC2626';
+      ctx.stroke();
+
+      const inset = Math.max(4, width * 0.003 * sc);
+      drawRoundedRect(ctx, bx + inset, by + inset, boxW - inset * 2, boxH - inset * 2, boxH * 0.12);
+      ctx.lineWidth = Math.max(1.2, width * 0.001 * sc);
+      ctx.strokeStyle = 'rgba(220, 38, 38, 0.45)';
+      ctx.stroke();
+
+      ctx.fillStyle = '#B91C1C';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `800 ${titleFont}px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif`;
+      ctx.fillText('已 閱', cx, by + padY + titleFont * 0.5);
+      ctx.font = `900 ${dateFont}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+      ctx.fillText(dateStr, cx, by + boxH - padY - dateFont * 0.45);
+      ctx.restore();
+      continue;
+    }
+
+    // 老師自訂上載讚賞圖片貼紙
+    if (st.imageUrl) {
+      try {
+        const img = await loadCachedImage(st.imageUrl, imageCache);
+        const imgW = Math.max(36, (st.widthRatio ?? 0.14) * width);
+        const ratio = st.aspectRatio ?? img.naturalHeight / Math.max(1, img.naturalWidth);
+        const imgH = Math.max(36, imgW * ratio);
+        const cx = offsetX + st.x * width;
+        const cy = offsetY + st.y * height;
+        ctx.drawImage(img, cx - imgW / 2, cy - imgH / 2, imgW, imgH);
+      } catch {
+        // 忽略單張貼紙圖片載入失敗
+      }
       ctx.restore();
       continue;
     }
@@ -516,21 +602,21 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
 
       if (options.includeMasterLayer) {
         drawLayerWithOffset(page.masterStrokes);
-        drawTextBoxesOnCanvas(ctx, page.masterTexts, 0, headerH, paperW, paperH);
+        await drawTextBoxesOnCanvas(ctx, page.masterTexts, 0, headerH, paperW, paperH, imageCache);
       }
 
       if (pd && options.includeStudentLayer) {
         drawLayerWithOffset(pd.studentStrokes);
-        drawTextBoxesOnCanvas(ctx, pd.studentTexts, 0, headerH, paperW, paperH);
+        await drawTextBoxesOnCanvas(ctx, pd.studentTexts, 0, headerH, paperW, paperH, imageCache);
       }
 
       if (pd && options.includeFeedbackLayer) {
         drawLayerWithOffset(pd.feedbackStrokes);
-        drawTextBoxesOnCanvas(ctx, pd.feedbackTexts, 0, headerH, paperW, paperH);
+        await drawTextBoxesOnCanvas(ctx, pd.feedbackTexts, 0, headerH, paperW, paperH, imageCache);
       }
 
       if (pd && options.includeStickers) {
-        drawStickersOnCanvas(ctx, pd.stickers, 0, headerH, paperW, paperH);
+        await drawStickersOnCanvas(ctx, pd.stickers, 0, headerH, paperW, paperH, imageCache);
       }
 
       if (options.includeScoreBoxes && pageZones.length > 0) {

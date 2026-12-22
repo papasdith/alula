@@ -11,6 +11,42 @@ const PEN_WIDTH_STORAGE_KEY = 'alula_pen_width_ratio';
 const HIGHLIGHTER_WIDTH_STORAGE_KEY = 'alula_highlighter_width_ratio';
 const PEN_COLOR_STORAGE_KEY = 'alula_pen_color';
 const HIGHLIGHTER_COLOR_STORAGE_KEY = 'alula_highlighter_color';
+const TYPO_BOX_SIZE_STORAGE_KEY = 'alula_typo_box_size_ratio';
+const CUSTOM_IMAGE_STICKERS_STORAGE_KEY = 'alula_custom_image_stickers_v1';
+
+export interface CustomImageSticker {
+  id: string;
+  label: string;
+  imageUrl: string;
+  aspectRatio: number;
+}
+
+export function getTodayIsoDate(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function loadCustomImageStickers(): CustomImageSticker[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_IMAGE_STICKERS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (it): it is CustomImageSticker =>
+        Boolean(it) &&
+        typeof it.id === 'string' &&
+        typeof it.imageUrl === 'string' &&
+        typeof it.aspectRatio === 'number',
+    );
+  } catch {
+    return [];
+  }
+}
 
 function loadSavedNumber(key: string, fallback: number, min: number, max: number): number {
   if (typeof window === 'undefined') return fallback;
@@ -100,6 +136,12 @@ export interface ToolState {
   highlighterWidthRatio: number;
   activeStampId: string;
   stickerBgStyle: 'solid' | 'transparent';
+  /** 查簿日期戳預設日期（YYYY-MM-DD，老師可自由修改） */
+  stampDate: string;
+  /** 錯別字正方框預設歸一化闊度（預設 0.036 ≈ 原稿紙標準單格大細） */
+  typoBoxSizeRatio: number;
+  /** 老師自訂上載讚賞貼紙庫（跨功課本機持久化） */
+  customImageStickers: CustomImageSticker[];
   applePencilOnly: boolean;
   doubleTapSwitchEnabled: boolean;
   dockPosition: DockPosition;
@@ -117,6 +159,10 @@ export interface ToolState {
   setHighlighterWidthRatio: (ratio: number) => void;
   selectStamp: (stampId: string) => void;
   setStickerBgStyle: (style: 'solid' | 'transparent') => void;
+  setStampDate: (isoDate: string) => void;
+  setTypoBoxSizeRatio: (ratio: number) => void;
+  addCustomImageSticker: (sticker: Omit<CustomImageSticker, 'id'>) => CustomImageSticker;
+  removeCustomImageSticker: (id: string) => void;
   toggleApplePencilOnly: () => void;
   toggleDoubleTapSwitch: () => void;
   quickSwitchPenEraser: () => ToolType;
@@ -138,6 +184,9 @@ export const useToolStore = create<ToolState>((set) => ({
   highlighterWidthRatio: loadSavedNumber(HIGHLIGHTER_WIDTH_STORAGE_KEY, 0.02, 0.005, 0.08),
   activeStampId: STICKER_PALETTE[0].id,
   stickerBgStyle: loadSavedStickerBgStyle(),
+  stampDate: getTodayIsoDate(),
+  typoBoxSizeRatio: loadSavedNumber(TYPO_BOX_SIZE_STORAGE_KEY, 0.036, 0.016, 0.14),
+  customImageStickers: loadCustomImageStickers(),
   applePencilOnly: loadSavedApplePencilOnly(),
   doubleTapSwitchEnabled: loadSavedDoubleTapSwitch(),
   dockPosition: loadSavedDockPosition(),
@@ -193,6 +242,43 @@ export const useToolStore = create<ToolState>((set) => ({
       // 忽略
     }
     set({ stickerBgStyle });
+  },
+  setStampDate: (stampDate) => set({ stampDate: stampDate.trim() || getTodayIsoDate() }),
+  setTypoBoxSizeRatio: (typoBoxSizeRatio) => {
+    const clamped = Math.max(0.016, Math.min(0.14, typoBoxSizeRatio));
+    try {
+      window.localStorage.setItem(TYPO_BOX_SIZE_STORAGE_KEY, String(clamped));
+    } catch {
+      // 忽略
+    }
+    set({ typoBoxSizeRatio: clamped });
+  },
+  addCustomImageSticker: (sticker) => {
+    const created: CustomImageSticker = {
+      ...sticker,
+      id: `cust_img_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+    };
+    set((state) => {
+      const next = [...state.customImageStickers, created].slice(-24);
+      try {
+        window.localStorage.setItem(CUSTOM_IMAGE_STICKERS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // 忽略容量上限
+      }
+      return { customImageStickers: next };
+    });
+    return created;
+  },
+  removeCustomImageSticker: (id) => {
+    set((state) => {
+      const next = state.customImageStickers.filter((it) => it.id !== id);
+      try {
+        window.localStorage.setItem(CUSTOM_IMAGE_STICKERS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // 忽略
+      }
+      return { customImageStickers: next };
+    });
   },
   selectStamp: (stampId) =>
     set((state) => {

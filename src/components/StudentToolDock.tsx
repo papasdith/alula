@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Eraser,
   Hand,
   Highlighter,
+  ImagePlus,
   PenTool,
   Redo2,
   Shield,
@@ -46,6 +47,7 @@ export interface StudentToolDockProps {
   onChangePenWidth: (ratio: number) => void;
   onChangeHighlighterWidth: (ratio: number) => void;
   onToggleApplePencilOnly: () => void;
+  onUploadImage?: (file: File) => Promise<void>;
   onClearPage?: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -71,11 +73,14 @@ export function StudentToolDock({
   onChangePenWidth,
   onChangeHighlighterWidth,
   onToggleApplePencilOnly,
+  onUploadImage,
   onClearPage,
   onUndo,
   onRedo,
 }: StudentToolDockProps) {
   const [openMenu, setOpenMenu] = useState<'pen' | 'highlighter' | null>(null);
+  const [uploadingImg, setUploadingImg] = useState(false);
+  const imgInputRef = useRef<HTMLInputElement>(null);
 
   const handlePenClick = () => {
     if (activeTool === 'pen') {
@@ -317,6 +322,39 @@ export function StudentToolDock({
           <Type className="h-4 w-4" />
           <span className="hidden sm:inline">文字</span>
         </button>
+
+        {/* 上載圖片貼紙（學生可拍功課照或貼圖作答，並自由移位與放大縮細） */}
+        {onUploadImage && (
+          <>
+            <button
+              type="button"
+              disabled={uploadingImg}
+              onClick={() => imgInputRef.current?.click()}
+              title="上載圖片貼上紙面（貼上後可拖曳移位及放大縮細）"
+              className="flex h-10 items-center gap-1.5 rounded-full px-3 text-xs font-bold text-[#44403C] transition hover:bg-[#EFE8DB] disabled:opacity-50"
+            >
+              <ImagePlus className="h-4 w-4" />
+              <span className="hidden sm:inline">{uploadingImg ? '上載中…' : '貼圖'}</span>
+            </button>
+            <input
+              ref={imgInputRef}
+              type="file"
+              accept="image/*"
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file) return;
+                setUploadingImg(true);
+                try {
+                  await onUploadImage(file);
+                } finally {
+                  setUploadingImg(false);
+                }
+              }}
+              className="hidden"
+            />
+          </>
+        )}
 
         {/* 橡皮擦 */}
         <button

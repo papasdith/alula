@@ -18,6 +18,7 @@ import {
   createCommand,
   type Stroke,
   extractStudentRubricBreakdown,
+  prepareCanvasImageUpload,
   type StudentDoc,
   type StudentPageData,
   type TextBox,
@@ -1257,6 +1258,32 @@ export function StudentWorkPage({
         onChangePenWidth={setPenWidthRatio}
         onChangeHighlighterWidth={setHighlighterWidthRatio}
         onToggleApplePencilOnly={toggleApplePencilOnly}
+        onUploadImage={async (file) => {
+          if (!activePage) return;
+          try {
+            const prepared = await prepareCanvasImageUpload(file, { maxDimPx: 960 });
+            const now = Date.now();
+            const prevTexts = activeStudentPageData?.studentTexts ?? [];
+            const imgBox: TextBox = {
+              id: `stu_img_${now}_${Math.random().toString(36).slice(2, 6)}`,
+              x: 0.25,
+              y: 0.25,
+              w: 0.42,
+              text: '',
+              fontSizeRatio: 0.02,
+              color: '#111827',
+              imageUrl: prepared.dataUrl,
+              aspectRatio: prepared.aspectRatio,
+              createdAt: now,
+              updatedAt: now,
+            };
+            handleCommitTexts(prevTexts, [...prevTexts, imgBox], 'text:add', '貼上作答圖片');
+            setActiveTool('text');
+            showToast('已貼上圖片（可拖曳移位或拉右下角放大縮細）', 'success');
+          } catch (err) {
+            showToast(err instanceof Error ? err.message : '上載圖片失敗', 'error');
+          }
+        }}
         onClearPage={handleClearStudentPage}
         onUndo={() => runScopedUndo(historyScopeKey)}
         onRedo={() => runScopedRedo(historyScopeKey)}

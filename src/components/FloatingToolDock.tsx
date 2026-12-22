@@ -80,6 +80,7 @@ export interface FloatingToolDockProps {
   onRemoveCustomScoreStamp?: (stampId: string) => Promise<void>;
   onAddCustomBookmarkTag?: (label: string) => Promise<void>;
   onRemoveCustomBookmarkTag?: (tagId: string) => Promise<void>;
+  onInsertCanvasImage?: (file: File) => Promise<void>;
   onToggleApplePencilOnly: () => void;
   onToggleDoubleTapSwitch?: () => void;
   onChangeDockPosition?: (pos: DockPosition) => void;
@@ -130,6 +131,7 @@ export function FloatingToolDock({
   onRemoveCustomScoreStamp,
   onAddCustomBookmarkTag,
   onRemoveCustomBookmarkTag,
+  onInsertCanvasImage,
   onToggleApplePencilOnly,
   onToggleDoubleTapSwitch,
   onChangeDockPosition,
@@ -650,6 +652,7 @@ export function FloatingToolDock({
           onRemoveCustomScoreStamp={onRemoveCustomScoreStamp}
           onAddCustomBookmarkTag={onAddCustomBookmarkTag}
           onRemoveCustomBookmarkTag={onRemoveCustomBookmarkTag}
+          onInsertCanvasImage={onInsertCanvasImage}
         />
       )}
 

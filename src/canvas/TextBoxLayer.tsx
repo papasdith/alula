@@ -206,6 +206,69 @@ export function TextBoxLayer({
       {texts.map((raw) => {
         const tb = draftBox && draftBox.id === raw.id ? draftBox : raw;
         const isEditing = editable && editingTextId === tb.id;
+        // 圖片貼紙（師生皆可上載）：獨立渲染為可拖曳移位、右下角等比縮放、一按即刪的清晰圖片框
+        if (tb.imageUrl) {
+          const isSingleSelectedImg = editable && selectedTextId === tb.id;
+          const isMultiSelectedImg = editable && selectedTextIds.includes(tb.id);
+          const isSelectedImg = isSingleSelectedImg || isMultiSelectedImg;
+          return (
+            <div
+              key={tb.id}
+              onPointerDown={(e) => {
+                if (!editable) return;
+                startDrag(e, tb, 'move');
+              }}
+              onPointerMove={handleDragMove}
+              onPointerUp={handleDragEnd}
+              style={{
+                left: `${tb.x * 100}%`,
+                top: `${tb.y * 100}%`,
+                width: `${tb.w * 100}%`,
+              }}
+              className={`no-touch-select absolute rounded-xl transition-shadow ${
+                editable ? 'pointer-events-auto cursor-move' : 'pointer-events-none'
+              } ${
+                isSelectedImg
+                  ? 'z-30 ring-2 ring-[#1E3A5F] ring-offset-1 shadow-lg'
+                  : editable
+                    ? 'hover:ring-1 hover:ring-[#1E3A5F]/40'
+                    : ''
+              }`}
+            >
+              <img
+                src={tb.imageUrl}
+                alt={tb.text || '上載圖片'}
+                draggable={false}
+                className="pointer-events-none block h-auto w-full rounded-lg select-none"
+              />
+              {isSingleSelectedImg && (
+                <>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      deleteBox(tb.id);
+                    }}
+                    title="刪除此圖片"
+                    className="pointer-events-auto absolute -top-2.5 -right-2.5 flex h-6 w-6 items-center justify-center rounded-full bg-[#D9381E] text-white shadow-md hover:bg-[#B82D16]"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                  <div
+                    onPointerDown={(e) => startDrag(e, tb, 'resize-right')}
+                    onPointerMove={handleDragMove}
+                    onPointerUp={handleDragEnd}
+                    title="拖曳放大／縮細圖片"
+                    className="pointer-events-auto absolute -right-2 -bottom-2 flex h-6 w-6 cursor-nwse-resize items-center justify-center rounded-full border-2 border-white bg-[#1E3A5F] text-[10px] font-bold text-white shadow-md"
+                  >
+                    ⤢
+                  </div>
+                </>
+              )}
+            </div>
+          );
+        }
         // 唯讀檢視端（例如學生看老師批改文字）絕不顯示未輸入完成的空白文字框
         if (!editable && !isEditing && tb.text.trim() === '') return null;
         const isSingleSelected = editable && selectedTextId === tb.id;

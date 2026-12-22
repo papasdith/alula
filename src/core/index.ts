@@ -14,3 +14,4 @@ export * from './uiFontScale';
 export * from './lessonBackup';
 export * from './storageRouting';
 export * from './rubricMeta';
+export * from './imageStickerUpload';

@@ -13,6 +13,7 @@ import {
   extractStudentRubricBreakdown,
   formatCleanStudentLabel,
   loadLessonScoringConfig,
+  prepareCanvasImageUpload,
   saveLessonScoringConfig,
   serializeLessonBackup,
   serializeLessonTemplateBackup,
@@ -2911,6 +2912,32 @@ export function GradingPage() {
             onRemoveCustomScoreStamp={handleRemoveCustomScoreStamp}
             onAddCustomBookmarkTag={handleAddCustomBookmarkTag}
             onRemoveCustomBookmarkTag={handleRemoveCustomBookmarkTag}
+            onInsertCanvasImage={async (file) => {
+              if (!activePage || !activeStudent) return;
+              try {
+                const prepared = await prepareCanvasImageUpload(file, { maxDimPx: 1100 });
+                const now = Date.now();
+                const imgBox: TextBox = {
+                  id: `img_${now}_${Math.random().toString(36).slice(2, 6)}`,
+                  x: 0.3,
+                  y: 0.28,
+                  w: 0.36,
+                  text: '',
+                  fontSizeRatio: 0.02,
+                  color: '#D9381E',
+                  imageUrl: prepared.dataUrl,
+                  aspectRatio: prepared.aspectRatio,
+                  createdAt: now,
+                  updatedAt: now,
+                };
+                handleCommitTexts(feedbackTexts, [...feedbackTexts, imgBox], 'text:add', '貼上批改圖片');
+                tool.forceTool('select');
+                tool.setOpenPopover(null);
+                store.showToast('已貼上圖片（可拖曳移位或拉右下角放大縮細）', 'success');
+              } catch (err) {
+                store.showToast(err instanceof Error ? err.message : '上載圖片失敗', 'error');
+              }
+            }}
             onToggleApplePencilOnly={tool.toggleApplePencilOnly}
             onToggleDoubleTapSwitch={tool.toggleDoubleTapSwitch}
             onChangeDockPosition={tool.setDockPosition}

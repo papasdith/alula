@@ -21,6 +21,7 @@ import {
   type ToolType,
 } from '@/core';
 import { AnswerZoneOverlay } from './AnswerZoneOverlay';
+import { useToolStore } from '@/store/useToolStore';
 import { renderLayerStrokes, renderLiveStrokeOnly } from './LayerRenderer';
 import { LiveStrokeSmoother } from './strokeSmoothing';
 import { isPdfPageRef, useResolvedPageImageUrl } from './pdfPageCache';
@@ -1197,20 +1198,42 @@ export function WorksheetBoard({
         return;
       }
 
+      // 老師自訂上載讚賞圖片貼紙
+      const toolState = useToolStore.getState();
+      const customImg = toolState.customImageStickers.find((img) => img.id === activeStampId);
+      if (customImg) {
+        const item: StickerItem = {
+          id: `st_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          presetId: customImg.id,
+          category: 'symbol',
+          label: customImg.label,
+          imageUrl: customImg.imageUrl,
+          aspectRatio: customImg.aspectRatio,
+          widthRatio: 0.14,
+          x: pt.x,
+          y: pt.y,
+          createdAt: Date.now(),
+        };
+        onCommitStickers(stickers, [...stickers, item], 'sticker:add', `蓋印圖片貼紙「${customImg.label}」`);
+        return;
+      }
+
       const def = getStickerDefinition(activeStampId);
       if (!def) return;
       const item: StickerItem = {
         id: `st_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         presetId: def.id,
         category: def.category,
-        label: def.label,
+        label: def.id === 'sym_date_stamp' ? `已閱 ${toolState.stampDate}` : def.label,
         ...(def.points !== undefined ? { points: def.points } : {}),
+        ...(def.id === 'sym_typo_box' ? { widthRatio: toolState.typoBoxSizeRatio } : {}),
+        ...(def.id === 'sym_date_stamp' ? { customDate: toolState.stampDate } : {}),
         x: pt.x,
         y: pt.y,
         bgStyle: stickerBgStyle,
         createdAt: Date.now(),
       };
-      onCommitStickers(stickers, [...stickers, item], 'sticker:add', `蓋印貼紙 ${def.label}`);
+      onCommitStickers(stickers, [...stickers, item], 'sticker:add', `蓋印貼紙 ${item.label}`);
       return;
     }
 
@@ -1886,6 +1909,7 @@ export function WorksheetBoard({
                   stickers={displayStickers}
                   editable={editableLayer === 'feedback'}
                   allowDrag={editableLayer === 'feedback' && activeTool === 'select'}
+                  paperWidthPx={actualPaperWidth}
                   selectedStickerId={editableLayer === 'feedback' ? selectedStickerId : null}
                   selectedStickerIds={editableLayer === 'feedback' ? multiSelectedStickerIds : []}
                   editingPinId={editableLayer === 'feedback' ? editingPinId : null}

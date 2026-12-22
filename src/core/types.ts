@@ -96,6 +96,10 @@ export interface TextBox {
   fontSizeRatio: number;
   color: string;
   backgroundColor?: string;
+  /** 可選圖片貼紙網址（老師與學生皆可上載圖片貼上紙面，支援拖曳移位與等比縮放，沿用 student_texts / feedback_texts 儲存） */
+  imageUrl?: string;
+  /** 圖片自然高寬比 (height / width)，供精準排版與 PDF 匯出使用 */
+  aspectRatio?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -141,6 +145,14 @@ export interface StickerItem {
   bgStyle?: 'solid' | 'transparent';
   /** 等比例預設縮放倍率（預設 1） */
   scale?: number;
+  /** 歸一化闊度比例 (0..1)，用於錯別字正方框（精準 1:1 格仔大細）與老師自訂圖片貼紙 */
+  widthRatio?: number;
+  /** 自訂圖片貼紙網址（例如老師上載的讚賞貼紙 PNG） */
+  imageUrl?: string;
+  /** 自訂圖片高寬比 (height / width) */
+  aspectRatio?: number;
+  /** 查簿日期戳的自訂日期文字（格式 YYYY-MM-DD，可隨時修改） */
+  customDate?: string;
   createdAt: number;
 }
 
