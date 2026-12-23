@@ -1,3 +1,4 @@
+import type { StudentDoc } from '../types';
 import { documentRepo } from './documentRepo';
 import { lessonRepo } from './lessonRepo';
 import { getPdfPageCount, loadWorksheetFiles, type LoadedPageImage } from './pdfLoader';
@@ -438,4 +439,323 @@ export async function appendBatchStudentsToExistingLesson(params: {
   const count = Math.min(UPLOAD_CONCURRENCY, Math.max(1, fileArr.length));
   await Promise.all(Array.from({ length: count }, () => worker()));
   return { addedCount, failedCount };
+}
+
+// ---------------------------------------------------------------------------
+// 批量附加每生個人報告（支援直接拖入「呼吸片語」ZIP 或多份 PDF／圖片，自動配對學生）
+// ---------------------------------------------------------------------------
+
+export interface MatchedStudentReportItem {
+  id: string;
+  file: File;
+  fileName: string;
+  matchedStudentId: string | null;
+  matchReason: '4位學號配對' | '姓名配對' | '班號配對' | '未配對';
+}
+
+const REPORT_STOPWORDS = [
+  '寫作評估',
+  '評估報告',
+  '呼吸片語',
+  '診斷報告',
+  '評分報告',
+  '個人報告',
+  '報告卡',
+  '報告',
+  '答卷',
+  '作文',
+  '甲部',
+  '乙部',
+  '匿名同學',
+  '同學',
+  '學生',
+  '老師',
+];
+
+function extractChineseTokens(raw: string): string[] {
+  let cleaned = raw;
+  for (const w of REPORT_STOPWORDS) {
+    cleaned = cleaned.split(w).join(' ');
+  }
+  const matches = cleaned.match(/[\u4e00-\u9fff]{2,5}/g) ?? [];
+  return matches.filter((m) => m.length >= 2);
+}
+
+function extractFourDigitIds(raw: string): string[] {
+  const m = raw.match(/(?<!\d)\d{4}(?!\d)/g) ?? [];
+  // 排除年份 2024–2030
+  return m.filter((n) => {
+    const num = Number(n);
+    return num < 2020 || num > 2035;
+  });
+}
+
+function extractTwoDigitSeatNo(raw: string): string | null {
+  // 支援 `5A_01號_陳憫華`、`01_陳憫華`、`01號`、`_01_`
+  const hao = raw.match(/(?<!\d)(\d{1,2})\s*號/);
+  if (hao) return hao[1].padStart(2, '0');
+  const classLead = raw.match(/^[1-6][A-Za-z][_\-\s]*(\d{1,2})(?!\d)/);
+  if (classLead) return classLead[1].padStart(2, '0');
+  const lead = raw.match(/^(\d{1,2})[_\-\s.]/);
+  if (lead) return lead[1].padStart(2, '0');
+  return null;
+}
+
+/**
+ * 從使用者選取的 ZIP（例如呼吸片語匯出包）或多份 PDF／圖片中抽取個別報告檔案：
+ * - 自動略過 `__MACOSX`、隱藏檔、非 PDF／圖片檔，以及 `全班評估合訂本` 合併檔
+ */
+export async function extractReportFilesFromUpload(
+  files: FileList | File[],
+): Promise<File[]> {
+  const inputArr = Array.from(files);
+  const extracted: File[] = [];
+
+  for (const file of inputArr) {
+    const lowerName = file.name.toLowerCase();
+    if (lowerName.endsWith('.zip') || file.type === 'application/zip' || file.type === 'application/x-zip-compressed') {
+      const { default: JSZip } = await import('jszip');
+      const zip = await JSZip.loadAsync(file);
+      const entries = Object.values(zip.files).sort((a, b) =>
+        a.name.localeCompare(b.name, 'zh-Hant', { numeric: true }),
+      );
+      for (const entry of entries) {
+        if (entry.dir) continue;
+        const baseName = entry.name.split('/').pop() ?? entry.name;
+        if (!baseName || baseName.startsWith('.') || entry.name.includes('__MACOSX/')) continue;
+        // 自動跳過呼吸片語的全班合訂本，只抽取個別學生報告
+        if (baseName.includes('全班評估合訂本') || baseName.includes('全班合訂')) continue;
+        const ext = baseName.split('.').pop()?.toLowerCase() ?? '';
+        const mime =
+          ext === 'pdf'
+            ? 'application/pdf'
+            : ext === 'png'
+              ? 'image/png'
+              : ext === 'webp'
+                ? 'image/webp'
+                : ext === 'jpg' || ext === 'jpeg'
+                  ? 'image/jpeg'
+                  : null;
+        if (!mime) continue;
+        const blob = await entry.async('blob');
+        extracted.push(new File([blob], baseName, { type: mime }));
+      }
+      continue;
+    }
+
+    const ext = lowerName.split('.').pop() ?? '';
+    if (['pdf', 'png', 'jpg', 'jpeg', 'webp'].includes(ext) || file.type.startsWith('image/') || file.type === 'application/pdf') {
+      extracted.push(file);
+    }
+  }
+
+  return extracted;
+}
+
+/**
+ * 三層智能自動配對（無需改動 TheFullCup 學號格式）：
+ * 1. 優先比對 4 位學號（如 5201）
+ * 2. 其次比對中文姓名（如 陳憫華）
+ * 3. 後備比對 2 位班號（如 01號 對 01 或 5201 尾兩位 01，僅於唯一命中時配對）
+ */
+export function matchReportFilesToStudents(
+  files: File[],
+  students: StudentDoc[],
+): MatchedStudentReportItem[] {
+  const usedStudentIds = new Set<string>();
+
+  const studentMeta = students.map((s) => {
+    const combined = `${s.studentNo ?? ''} ${s.displayName} ${s.studentKey}`;
+    const fourDigits = new Set(extractFourDigitIds(combined));
+    const names = extractChineseTokens(combined);
+    const seatCandidates = new Set<string>();
+    const rawNo = (s.studentNo ?? '').trim();
+    if (/^\d{1,2}$/.test(rawNo)) seatCandidates.add(rawNo.padStart(2, '0'));
+    const leadNo = s.studentKey.trim().match(/^(\d{1,2})(?!\d)/);
+    if (leadNo) seatCandidates.add(leadNo[1].padStart(2, '0'));
+    for (const fd of fourDigits) {
+      seatCandidates.add(fd.slice(-2));
+    }
+    return { student: s, combined, fourDigits, names, seatCandidates };
+  });
+
+  return files.map((file, idx) => {
+    const base = file.name.replace(/\.[^.]+$/, '').trim();
+    const id = `rep_${idx}_${file.name}_${file.size}`;
+
+    // 第 1 層：4 位學號精準配對
+    const fileFourDigits = extractFourDigitIds(base);
+    if (fileFourDigits.length > 0) {
+      const hit = studentMeta.find(
+        (m) =>
+          !usedStudentIds.has(m.student.id) &&
+          fileFourDigits.some((fd) => m.fourDigits.has(fd)),
+      );
+      if (hit) {
+        usedStudentIds.add(hit.student.id);
+        return {
+          id,
+          file,
+          fileName: file.name,
+          matchedStudentId: hit.student.id,
+          matchReason: '4位學號配對',
+        };
+      }
+    }
+
+    // 第 2 層：中文姓名配對（最穩陣，同時兼容 2 位與 4 位學號）
+    const fileNames = extractChineseTokens(base);
+    if (fileNames.length > 0) {
+      const hit = studentMeta.find(
+        (m) =>
+          !usedStudentIds.has(m.student.id) &&
+          fileNames.some((fn) => m.combined.includes(fn) || m.names.some((sn) => fn.includes(sn))),
+      );
+      if (hit) {
+        usedStudentIds.add(hit.student.id);
+        return {
+          id,
+          file,
+          fileName: file.name,
+          matchedStudentId: hit.student.id,
+          matchReason: '姓名配對',
+        };
+      }
+    }
+
+    // 第 3 層：2 位班號配對（如 `01號` 對 `01` 或 `5201` 尾兩位，僅在唯一候選時自動命中）
+    const fileSeat = extractTwoDigitSeatNo(base);
+    if (fileSeat) {
+      const hits = studentMeta.filter(
+        (m) => !usedStudentIds.has(m.student.id) && m.seatCandidates.has(fileSeat),
+      );
+      if (hits.length === 1) {
+        usedStudentIds.add(hits[0].student.id);
+        return {
+          id,
+          file,
+          fileName: file.name,
+          matchedStudentId: hits[0].student.id,
+          matchReason: '班號配對',
+        };
+      }
+    }
+
+    return {
+      id,
+      file,
+      fileName: file.name,
+      matchedStudentId: null,
+      matchReason: '未配對',
+    };
+  });
+}
+
+/**
+ * 將已配對好的「每生專屬個人報告（PDF／圖片）」附加為功課內的新文件分頁（例如「呼吸片語報告」）：
+ * - 自動於批改頁（支援左右並排）、查簿專頁、學生唯讀預覽頁及合併匯出 PDF 完整呈現
+ */
+export async function attachPerStudentReportsToLesson(params: {
+  lessonId: string;
+  documentTitle: string;
+  assignments: Array<{ studentDocId: string; file: File; label: string }>;
+  onProgress?: (completed: number, total: number, currentLabel: string) => void;
+}): Promise<{ documentId: string; attachedCount: number; failedCount: number }> {
+  const cleanAssignments = params.assignments.filter((a) => Boolean(a.studentDocId));
+  if (cleanAssignments.length === 0) {
+    throw new Error('請至少配對 1 位學生的個人報告後再匯入。');
+  }
+
+  const title = params.documentTitle.trim() || '呼吸片語報告';
+  const createdDoc = await documentRepo.addDocument(params.lessonId, title, [
+    createPlaceholderBlankImage(0),
+  ]);
+
+  const newDocId = createdDoc.id;
+  const initialWs = await lessonRepo.getLessonWorkspace(params.lessonId);
+  let docPages = (initialWs?.pages ?? [])
+    .filter((p) => p.documentId === newDocId)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+
+  let expandChain = Promise.resolve();
+  const ensurePages = async (needed: number) => {
+    if (needed <= docPages.length) return;
+    expandChain = expandChain.then(async () => {
+      if (needed <= docPages.length) return;
+      const extras: LoadedPageImage[] = [];
+      for (let i = docPages.length; i < needed; i++) {
+        extras.push(createPlaceholderBlankImage(i));
+      }
+      await documentRepo.appendPages(newDocId, extras);
+      const ws = await lessonRepo.getLessonWorkspace(params.lessonId);
+      docPages = (ws?.pages ?? [])
+        .filter((p) => p.documentId === newDocId)
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+    });
+    await expandChain;
+  };
+
+  let attachedCount = 0;
+  let failedCount = 0;
+  let cursor = 0;
+
+  const worker = async () => {
+    while (cursor < cleanAssignments.length) {
+      const idx = cursor++;
+      const item = cleanAssignments[idx];
+      params.onProgress?.(attachedCount, cleanAssignments.length, item.label);
+
+      try {
+        let savedViaDirectPdf = false;
+        if (isPdfFile(item.file) && item.file.size <= DIRECT_PDF_MAX_BYTES) {
+          try {
+            const numPages = await getPdfPageCount(item.file);
+            if (numPages > 0) {
+              await ensurePages(numPages);
+              const rawPdfUrl = isSupabaseConfigured()
+                ? await uploadRawFileToStorage(
+                    params.lessonId,
+                    `personal_report_${newDocId}_${item.studentDocId}_${Date.now()}`,
+                    item.file,
+                  )
+                : await fileToDataUrl(item.file);
+              const entries = Array.from({ length: numPages }, (_, pIdx) => ({
+                pageId: docPages[pIdx]?.id ?? '',
+                dataUrl: `${rawPdfUrl}#page=${pIdx + 1}`,
+              })).filter((e) => e.pageId !== '');
+              await studentRepo.saveStudentPagesBatchBaseImages({
+                lessonId: params.lessonId,
+                studentDocId: item.studentDocId,
+                entries,
+              });
+              savedViaDirectPdf = true;
+            }
+          } catch {
+            savedViaDirectPdf = false;
+          }
+        }
+
+        if (!savedViaDirectPdf) {
+          const imgs = await loadWorksheetFiles([item.file], undefined, BATCH_PDF_OPTIONS);
+          await ensurePages(imgs.length);
+          await studentRepo.saveStudentPagesBatchBaseImages({
+            lessonId: params.lessonId,
+            studentDocId: item.studentDocId,
+            entries: imgs
+              .map((img, pIdx) => ({ pageId: docPages[pIdx]?.id ?? '', dataUrl: img.dataUrl }))
+              .filter((e) => e.pageId !== ''),
+          });
+        }
+        attachedCount += 1;
+      } catch {
+        failedCount += 1;
+      } finally {
+        params.onProgress?.(attachedCount, cleanAssignments.length, item.label);
+      }
+    }
+  };
+
+  const count = Math.min(UPLOAD_CONCURRENCY, Math.max(1, cleanAssignments.length));
+  await Promise.all(Array.from({ length: count }, () => worker()));
+  return { documentId: newDocId, attachedCount, failedCount };
 }

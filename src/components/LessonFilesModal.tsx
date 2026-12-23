@@ -22,7 +22,12 @@ import {
   type StudentDoc,
   type StudentPageData,
 } from '@/core';
-import type { PdfLoadProgress } from '@/core/storage';
+import {
+  extractReportFilesFromUpload,
+  matchReportFilesToStudents,
+  type MatchedStudentReportItem,
+  type PdfLoadProgress,
+} from '@/core/storage';
 import { StudentJoinQrModal } from './StudentJoinQrModal';
 
 const PROD_ORIGIN = 'https://alula-hk.vercel.app';
@@ -52,6 +57,11 @@ export interface LessonFilesModalProps {
     files: FileList,
     onProgress: (done: number, total: number, label: string) => void,
   ) => Promise<void>;
+  onAttachPersonalReports?: (params: {
+    documentTitle: string;
+    assignments: Array<{ studentDocId: string; file: File; label: string }>;
+    onProgress: (done: number, total: number, label: string) => void;
+  }) => Promise<void>;
   onClose: () => void;
 }
 
@@ -69,6 +79,7 @@ export function LessonFilesModal({
   onReorderDocuments,
   onDeleteStudent,
   onAppendBatchStudents,
+  onAttachPersonalReports,
   onClose,
 }: LessonFilesModalProps) {
   const sortedDocs = useMemo(
@@ -101,6 +112,63 @@ export function LessonFilesModal({
     total: number;
     label: string;
   } | null>(null);
+  const [personalReportTitle, setPersonalReportTitle] = useState('呼吸片語報告');
+  const [matchedReports, setMatchedReports] = useState<MatchedStudentReportItem[]>([]);
+  const [extractingReports, setExtractingReports] = useState(false);
+  const [reportUploadProgress, setReportUploadProgress] = useState<{
+    done: number;
+    total: number;
+    label: string;
+  } | null>(null);
+  const personalReportInputRef = useRef<HTMLInputElement>(null);
+
+  const sortedStudents = useMemo(
+    () =>
+      [...students].sort((a, b) =>
+        a.studentKey.localeCompare(b.studentKey, 'zh-Hant', { numeric: true }),
+      ),
+    [students],
+  );
+
+  const handleSelectPersonalReports = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    setExtractingReports(true);
+    try {
+      const extracted = await extractReportFilesFromUpload(files);
+      const matched = matchReportFilesToStudents(extracted, sortedStudents);
+      setMatchedReports(matched);
+    } finally {
+      setExtractingReports(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleConfirmAttachPersonalReports = async () => {
+    if (!onAttachPersonalReports || reportUploadProgress) return;
+    const ready = matchedReports
+      .filter((r) => Boolean(r.matchedStudentId))
+      .map((r) => {
+        const stu = sortedStudents.find((s) => s.id === r.matchedStudentId);
+        return {
+          studentDocId: r.matchedStudentId as string,
+          file: r.file,
+          label: stu?.studentKey || r.fileName,
+        };
+      });
+    if (ready.length === 0) return;
+    setReportUploadProgress({ done: 0, total: ready.length, label: '準備上載…' });
+    try {
+      await onAttachPersonalReports({
+        documentTitle: personalReportTitle.trim() || '呼吸片語報告',
+        assignments: ready,
+        onProgress: (done, total, label) => setReportUploadProgress({ done, total, label }),
+      });
+      setMatchedReports([]);
+    } finally {
+      setReportUploadProgress(null);
+    }
+  };
   const [editingDocId, setEditingDocId] = useState<string | null>(null);
   const [editingDocTitle, setEditingDocTitle] = useState('');
   const [copiedLink, setCopiedLink] = useState(false);
@@ -403,6 +471,135 @@ export function LessonFilesModal({
                   </div>
                 )}
               </div>
+
+              {/* 卡 C：批量附加「每生專屬個人報告」（支援直接拖入呼吸片語 PDF ZIP，自動按 4 位學號／姓名／班號配對） */}
+              {onAttachPersonalReports && sortedStudents.length > 0 && (
+                <div className="rounded-2xl border border-[#C6DACB] bg-[#EDF3EF]/60 p-4">
+                  <h3 className="text-xs font-extrabold text-[#2F4A39]">
+                    批量附加「每生專屬個人報告」（如呼吸片語評估報告 ZIP / 多份 PDF）
+                  </h3>
+                  <p className="mt-0.5 mb-3 text-[11px] text-[#4E5E54]">
+                    直接選擇呼吸片語匯出的 PDF ZIP（免解壓）或多份個人 PDF，系統自動按「4 位學號／中文姓名／2 位班號」配對給每位學生；批改並排、查簿與匯出 PDF 皆會自動合併顯示。
+                  </p>
+                  <div className="flex flex-col gap-2.5 sm:flex-row">
+                    <input
+                      type="text"
+                      value={personalReportTitle}
+                      onChange={(e) => setPersonalReportTitle(e.target.value)}
+                      placeholder="分頁名稱（例如：呼吸片語報告、作文診斷報告）"
+                      className="flex-1 rounded-xl border border-[#C6DACB] bg-white px-3.5 py-2 text-sm outline-none focus:border-[#3F5F4B]"
+                    />
+                    <button
+                      type="button"
+                      disabled={extractingReports || reportUploadProgress !== null}
+                      onClick={() => personalReportInputRef.current?.click()}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#3F5F4B] px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#324D3C] disabled:opacity-50"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      {extractingReports ? '正在解壓配對…' : '選擇 ZIP / 多份報告 PDF'}
+                    </button>
+                    <input
+                      ref={personalReportInputRef}
+                      type="file"
+                      multiple
+                      accept=".zip,.pdf,image/jpeg,image/png,image/webp"
+                      onChange={(e) => void handleSelectPersonalReports(e)}
+                      className="hidden"
+                    />
+                  </div>
+
+                  {matchedReports.length > 0 && (
+                    <div className="mt-3 rounded-xl border border-[#C6DACB] bg-white p-3">
+                      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold text-[#1C1917]">
+                          配對預覽：共 {matchedReports.length} 份報告 · 已配對{' '}
+                          <span className="text-[#3F5F4B]">
+                            {matchedReports.filter((r) => Boolean(r.matchedStudentId)).length}
+                          </span>{' '}
+                          位學生
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={reportUploadProgress !== null}
+                            onClick={() => setMatchedReports([])}
+                            className="rounded-lg border border-[#DCDCD5] px-2.5 py-1 text-[11px] font-bold text-[#6E6259] hover:bg-[#F4F3EF]"
+                          >
+                            取消
+                          </button>
+                          <button
+                            type="button"
+                            disabled={
+                              reportUploadProgress !== null ||
+                              matchedReports.every((r) => !r.matchedStudentId)
+                            }
+                            onClick={() => void handleConfirmAttachPersonalReports()}
+                            className="rounded-lg bg-[#3F5F4B] px-3 py-1 text-[11px] font-extrabold text-white hover:bg-[#324D3C] disabled:opacity-40"
+                          >
+                            確認匯入（{matchedReports.filter((r) => Boolean(r.matchedStudentId)).length} 份）
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="max-h-56 divide-y divide-[#F0EFEA] overflow-y-auto rounded-lg border border-[#EFEFEA]">
+                        {matchedReports.map((item) => (
+                          <div
+                            key={item.id}
+                            className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 text-xs"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate font-semibold text-[#1C1917]">
+                                {item.fileName}
+                              </div>
+                              <span
+                                className={`inline-block rounded px-1.5 py-0.2 text-[10px] font-bold ${
+                                  item.matchedStudentId
+                                    ? 'bg-[#EDF3EF] text-[#3F5F4B]'
+                                    : 'bg-amber-50 text-amber-700'
+                                }`}
+                              >
+                                {item.matchedStudentId ? item.matchReason : '未自動配對（請手動選擇）'}
+                              </span>
+                            </div>
+                            <select
+                              value={item.matchedStudentId ?? ''}
+                              onChange={(e) => {
+                                const val = e.target.value || null;
+                                setMatchedReports((prev) =>
+                                  prev.map((r) =>
+                                    r.id === item.id
+                                      ? {
+                                          ...r,
+                                          matchedStudentId: val,
+                                          matchReason: val ? '姓名配對' : '未配對',
+                                        }
+                                      : r,
+                                  ),
+                                );
+                              }}
+                              className="max-w-48 rounded-lg border border-[#DCDCD5] bg-[#FAF9F6] px-2 py-1 text-xs font-bold text-[#1C1917] outline-none focus:border-[#3F5F4B]"
+                            >
+                              <option value="">— 略過不匯入 —</option>
+                              {sortedStudents.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  {s.studentKey}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {reportUploadProgress && (
+                    <div className="mt-3 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#3F5F4B] shadow-2xs">
+                      正在上載並配對個人報告：{reportUploadProgress.done} / {reportUploadProgress.total}（
+                      {reportUploadProgress.label}）…
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* 批次功課文件清單（區分「學生答卷」與「全班共用範本／評分紙」，並可上下調整匯出 PDF 次序） */}
               <div className="rounded-2xl border border-[#E6E5DF] bg-white p-3.5">

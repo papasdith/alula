@@ -16,6 +16,7 @@ import {
 } from '@/core';
 import {
   appendBatchStudentsToExistingLesson,
+  attachPerStudentReportsToLesson,
   broadcastLessonEvent,
   createBlankPageImage,
   documentRepo,
@@ -1174,6 +1175,21 @@ export function PrepPage() {
               res.failedCount > 0
                 ? `已補加 ${res.addedCount} 位學生答卷（失敗 ${res.failedCount} 份）`
                 : `已成功補加 ${res.addedCount} 位學生答卷！`,
+              'success',
+            );
+          }}
+          onAttachPersonalReports={async ({ documentTitle, assignments, onProgress }) => {
+            const res = await attachPerStudentReportsToLesson({
+              lessonId: lesson.id,
+              documentTitle,
+              assignments,
+              onProgress,
+            });
+            await reloadBundle();
+            store.showToast(
+              res.failedCount > 0
+                ? `已附加 ${res.attachedCount} 份個人報告至《${documentTitle}》（失敗 ${res.failedCount} 份）`
+                : `已成功附加 ${res.attachedCount} 份個人報告至《${documentTitle}》！可於批改頁並排檢視及合併匯出 PDF`,
               'success',
             );
           }}
