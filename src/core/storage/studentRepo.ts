@@ -341,6 +341,23 @@ export const studentRepo = {
     await saveLocalWorkspaceData(data);
   },
 
+  /** 清除單一學生在指定頁面的獨立掃描底圖／個人報告（保留該學生其他文件） */
+  async clearStudentDocumentBaseImages(studentDocId: string, pageIds: string[]): Promise<void> {
+    if (pageIds.length === 0) return;
+    if (isSupabaseConfigured()) {
+      return cloudStudentRepo.clearStudentDocumentBaseImages(studentDocId, pageIds);
+    }
+    const idSet = new Set(pageIds);
+    const data = await loadLocalWorkspaceData();
+    for (const pd of data.studentPageData) {
+      if (pd.studentDocId === studentDocId && idSet.has(pd.pageId)) {
+        pd.customBaseImageUrl = null;
+        pd.updatedAt = new Date().toISOString();
+      }
+    }
+    await saveLocalWorkspaceData(data);
+  },
+
   /** 刪除單一學生及其所有作答頁、批改層與得分紀錄 */
   async deleteStudentDoc(studentDocId: string): Promise<void> {
     if (isSupabaseConfigured()) {

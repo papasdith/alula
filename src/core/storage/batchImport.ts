@@ -759,3 +759,81 @@ export async function attachPerStudentReportsToLesson(params: {
   await Promise.all(Array.from({ length: count }, () => worker()));
   return { documentId: newDocId, attachedCount, failedCount };
 }
+
+/**
+ * 單一學生於指定文件分頁「重新上載／補傳」個人 PDF 或圖片（例如替某生重傳新版呼吸片語報告或補交答卷）
+ */
+export async function replaceStudentDocumentFile(params: {
+  lessonId: string;
+  documentId: string;
+  studentDocId: string;
+  file: File;
+}): Promise<{ pageCount: number }> {
+  let ws = await lessonRepo.getLessonWorkspace(params.lessonId);
+  if (!ws) throw new Error('找不到對應功課。');
+
+  let docPages = ws.pages
+    .filter((p) => p.documentId === params.documentId)
+    .sort((a, b) => a.sortOrder - b.sortOrder);
+
+  const ensurePages = async (needed: number) => {
+    if (needed <= docPages.length) return;
+    const extras: LoadedPageImage[] = [];
+    for (let i = docPages.length; i < needed; i++) {
+      extras.push(createPlaceholderBlankImage(i));
+    }
+    await documentRepo.appendPages(params.documentId, extras);
+    ws = await lessonRepo.getLessonWorkspace(params.lessonId);
+    docPages = (ws?.pages ?? [])
+      .filter((p) => p.documentId === params.documentId)
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+  };
+
+  // 先清除舊頁底圖，避免新檔案頁數比舊檔案少時殘留舊尾頁
+  if (docPages.length > 0) {
+    await studentRepo.clearStudentDocumentBaseImages(
+      params.studentDocId,
+      docPages.map((p) => p.id),
+    );
+  }
+
+  if (isPdfFile(params.file) && params.file.size <= DIRECT_PDF_MAX_BYTES) {
+    try {
+      const numPages = await getPdfPageCount(params.file);
+      if (numPages > 0) {
+        await ensurePages(numPages);
+        const rawPdfUrl = isSupabaseConfigured()
+          ? await uploadRawFileToStorage(
+              params.lessonId,
+              `stu_doc_${params.documentId}_${params.studentDocId}_${Date.now()}`,
+              params.file,
+            )
+          : await fileToDataUrl(params.file);
+        const entries = Array.from({ length: numPages }, (_, pIdx) => ({
+          pageId: docPages[pIdx]?.id ?? '',
+          dataUrl: `${rawPdfUrl}#page=${pIdx + 1}`,
+        })).filter((e) => e.pageId !== '');
+        await studentRepo.saveStudentPagesBatchBaseImages({
+          lessonId: params.lessonId,
+          studentDocId: params.studentDocId,
+          entries,
+        });
+        return { pageCount: entries.length };
+      }
+    } catch {
+      // 回退至逐頁轉圖
+    }
+  }
+
+  const imgs = await loadWorksheetFiles([params.file], undefined, BATCH_PDF_OPTIONS);
+  await ensurePages(imgs.length);
+  const entries = imgs
+    .map((img, pIdx) => ({ pageId: docPages[pIdx]?.id ?? '', dataUrl: img.dataUrl }))
+    .filter((e) => e.pageId !== '');
+  await studentRepo.saveStudentPagesBatchBaseImages({
+    lessonId: params.lessonId,
+    studentDocId: params.studentDocId,
+    entries,
+  });
+  return { pageCount: entries.length };
+}

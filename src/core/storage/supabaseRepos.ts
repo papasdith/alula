@@ -1551,6 +1551,20 @@ export const cloudStudentRepo = {
     const sb = requireSupabase();
     await sb.from('student_docs').update({ need_help: needHelp }).eq('id', studentDocId);
   },
+
+  /** 清除單一學生在指定頁面的獨立掃描底圖／個人報告（不刪除學生本身與其他文件） */
+  async clearStudentDocumentBaseImages(studentDocId: string, pageIds: string[]): Promise<void> {
+    if (pageIds.length === 0) return;
+    const sb = requireSupabase();
+    const { error } = await sb
+      .from('student_page_data')
+      .update({ custom_base_image_url: null })
+      .eq('student_doc_id', studentDocId)
+      .in('page_id', pageIds);
+    if (error) {
+      throw new Error(`清除學生該份文件失敗：${error.message}`);
+    }
+  },
 };
 
 // ---------------------------------------------------------------------------

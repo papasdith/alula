@@ -6,11 +6,17 @@ import {
   Copy,
   Download,
   FilePlus,
+  FileStack,
   FolderOpen,
+  Loader2,
   Pencil,
   QrCode,
+  RefreshCw,
+  Search,
+  Settings,
   Trash2,
   Upload,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -31,6 +37,9 @@ import {
 import { StudentJoinQrModal } from './StudentJoinQrModal';
 
 const PROD_ORIGIN = 'https://alula-hk.vercel.app';
+
+type ModalTab = 'documents' | 'students' | 'settings';
+type UploadDrawerKind = 'none' | 'batch_students' | 'template' | 'personal_reports';
 
 export interface LessonFilesModalProps {
   lesson: Lesson;
@@ -62,6 +71,20 @@ export interface LessonFilesModalProps {
     assignments: Array<{ studentDocId: string; file: File; label: string }>;
     onProgress: (done: number, total: number, label: string) => void;
   }) => Promise<void>;
+  onReplaceStudentDocFile?: (params: {
+    documentId: string;
+    studentDocId: string;
+    file: File;
+    studentLabel: string;
+    docTitle: string;
+  }) => Promise<void>;
+  onClearStudentDocFile?: (params: {
+    documentId: string;
+    studentDocId: string;
+    pageIds: string[];
+    studentLabel: string;
+    docTitle: string;
+  }) => Promise<void>;
   onClose: () => void;
 }
 
@@ -80,17 +103,80 @@ export function LessonFilesModal({
   onDeleteStudent,
   onAppendBatchStudents,
   onAttachPersonalReports,
+  onReplaceStudentDocFile,
+  onClearStudentDocFile,
   onClose,
 }: LessonFilesModalProps) {
+  const [activeTab, setActiveTab] = useState<ModalTab>('documents');
+  const [uploadDrawer, setUploadDrawer] = useState<UploadDrawerKind>('none');
+  const [studentSearch, setStudentSearch] = useState('');
+
   const sortedDocs = useMemo(
     () => [...documents].sort((a, b) => a.sortOrder - b.sortOrder),
     [documents],
   );
 
+  const sortedStudents = useMemo(
+    () =>
+      [...students].sort((a, b) =>
+        a.studentKey.localeCompare(b.studentKey, 'zh-Hant', { numeric: true }),
+      ),
+    [students],
+  );
+
+  const filteredStudents = useMemo(() => {
+    const q = studentSearch.trim().toLowerCase();
+    if (!q) return sortedStudents;
+    return sortedStudents.filter((s) =>
+      `${s.studentNo ?? ''} ${s.displayName} ${s.studentKey}`.toLowerCase().includes(q),
+    );
+  }, [sortedStudents, studentSearch]);
+
+  const docPagesMap = useMemo(() => {
+    const m = new Map<string, Page[]>();
+    for (const doc of sortedDocs) {
+      m.set(
+        doc.id,
+        pages.filter((p) => p.documentId === doc.id).sort((a, b) => a.sortOrder - b.sortOrder),
+      );
+    }
+    return m;
+  }, [sortedDocs, pages]);
+
   const customBasePageIds = useMemo(
-    () => new Set(studentPageData.filter((pd) => Boolean(pd.customBaseImageUrl)).map((pd) => pd.pageId)),
+    () =>
+      new Set(
+        studentPageData.filter((pd) => Boolean(pd.customBaseImageUrl)).map((pd) => pd.pageId),
+      ),
     [studentPageData],
   );
+
+  // 快速查表：(studentDocId + ':' + docId) -> 該學生在該文件已上載的獨立頁數
+  const studentDocCustomPageCountMap = useMemo(() => {
+    const pageToDoc = new Map<string, string>();
+    for (const p of pages) pageToDoc.set(p.id, p.documentId);
+    const counts = new Map<string, number>();
+    for (const pd of studentPageData) {
+      if (!pd.customBaseImageUrl) continue;
+      const did = pageToDoc.get(pd.pageId);
+      if (!did) continue;
+      const key = `${pd.studentDocId}:${did}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }, [pages, studentPageData]);
+
+  // 判斷每份文件是否屬於「每人獨立文件（答卷／個人報告）」或「全班共用範本」
+  const docKindMap = useMemo(() => {
+    const m = new Map<string, 'per_student' | 'template'>();
+    sortedDocs.forEach((doc, idx) => {
+      const dp = docPagesMap.get(doc.id) ?? [];
+      const hasCustom = dp.some((p) => customBasePageIds.has(p.id));
+      const isPerStudent = hasCustom || (lesson.mode === 'batch' && idx === 0);
+      m.set(doc.id, isPerStudent ? 'per_student' : 'template');
+    });
+    return m;
+  }, [sortedDocs, docPagesMap, customBasePageIds, lesson.mode]);
 
   const moveDocumentOrder = async (docId: string, delta: -1 | 1) => {
     if (!onReorderDocuments) return;
@@ -103,8 +189,35 @@ export function LessonFilesModal({
     await onReorderDocuments(next.map((d) => d.id));
   };
 
+  // ── 功課設定與 QR 狀態 ──
   const [lessonTitle, setLessonTitle] = useState(lesson.title);
   const [workCode, setWorkCode] = useState(lesson.workCode);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [showBigQr, setShowBigQr] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
+  const isLocalhost = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    const h = window.location.hostname;
+    return h === 'localhost' || h === '127.0.0.1';
+  }, []);
+  const activeWorkCode = normalizeWorkCode(workCode) || lesson.workCode;
+  const joinUrl = useMemo(() => {
+    const origin =
+      typeof window !== 'undefined' && !isLocalhost ? window.location.origin : PROD_ORIGIN;
+    return `${origin}/join?code=${encodeURIComponent(activeWorkCode)}`;
+  }, [activeWorkCode, isLocalhost]);
+
+  useEffect(() => {
+    let active = true;
+    void encodeQrDataUrl(joinUrl, 240).then((url) => {
+      if (active) setQrDataUrl(url);
+    });
+    return () => {
+      active = false;
+    };
+  }, [joinUrl]);
+
+  // ── 文件上載與改名狀態 ──
   const [newDocTitle, setNewDocTitle] = useState('');
   const [progress, setProgress] = useState<PdfLoadProgress | null>(null);
   const [batchAddProgress, setBatchAddProgress] = useState<{
@@ -112,6 +225,10 @@ export function LessonFilesModal({
     total: number;
     label: string;
   } | null>(null);
+  const [editingDocId, setEditingDocId] = useState<string | null>(null);
+  const [editingDocTitle, setEditingDocTitle] = useState('');
+
+  // ── 批量個人報告（呼吸片語 ZIP）狀態 ──
   const [personalReportTitle, setPersonalReportTitle] = useState('呼吸片語報告');
   const [matchedReports, setMatchedReports] = useState<MatchedStudentReportItem[]>([]);
   const [extractingReports, setExtractingReports] = useState(false);
@@ -120,15 +237,95 @@ export function LessonFilesModal({
     total: number;
     label: string;
   } | null>(null);
+
+  // ── 單生單文件重傳／補傳狀態 ──
+  const [cellBusyKey, setCellBusyKey] = useState<string | null>(null);
+  const cellReplaceTargetRef = useRef<{
+    documentId: string;
+    studentDocId: string;
+    studentLabel: string;
+    docTitle: string;
+  } | null>(null);
+  const cellFileInputRef = useRef<HTMLInputElement>(null);
+
+  const newDocFileInputRef = useRef<HTMLInputElement>(null);
+  const appendFileInputRef = useRef<HTMLInputElement>(null);
+  const appendTargetDocIdRef = useRef<string | null>(null);
+  const batchAddInputRef = useRef<HTMLInputElement>(null);
   const personalReportInputRef = useRef<HTMLInputElement>(null);
 
-  const sortedStudents = useMemo(
-    () =>
-      [...students].sort((a, b) =>
-        a.studentKey.localeCompare(b.studentKey, 'zh-Hant', { numeric: true }),
-      ),
-    [students],
-  );
+  const handleCopyJoinLink = async () => {
+    try {
+      await navigator.clipboard.writeText(joinUrl);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = joinUrl;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    }
+  };
+
+  const handleDownloadQrPng = () => {
+    if (!qrDataUrl) return;
+    const a = document.createElement('a');
+    a.href = qrDataUrl;
+    a.download = `Alula-QR-${activeWorkCode}.png`;
+    a.click();
+  };
+
+  const handleSaveMeta = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await onSaveLessonMeta({ title: lessonTitle, workCode });
+  };
+
+  const handleNewDocUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+    try {
+      const ok = await onUploadNewDocument(files, newDocTitle, (p) => setProgress(p));
+      if (ok) {
+        setNewDocTitle('');
+        setUploadDrawer('none');
+      }
+    } finally {
+      setProgress(null);
+      e.target.value = '';
+    }
+  };
+
+  const handleAppendUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    const targetId = appendTargetDocIdRef.current;
+    if (!files || files.length === 0 || !targetId) return;
+    try {
+      await onAppendFiles(targetId, files, (p) => setProgress(p));
+    } finally {
+      setProgress(null);
+      appendTargetDocIdRef.current = null;
+      e.target.value = '';
+    }
+  };
+
+  const handleBatchAddStudents = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0 || !onAppendBatchStudents) return;
+    setBatchAddProgress({ done: 0, total: files.length, label: '準備補加…' });
+    try {
+      await onAppendBatchStudents(files, (done, total, label) => {
+        setBatchAddProgress({ done, total, label });
+      });
+      setUploadDrawer('none');
+    } finally {
+      setBatchAddProgress(null);
+      e.target.value = '';
+    }
+  };
 
   const handleSelectPersonalReports = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -165,338 +362,294 @@ export function LessonFilesModal({
         onProgress: (done, total, label) => setReportUploadProgress({ done, total, label }),
       });
       setMatchedReports([]);
+      setUploadDrawer('none');
     } finally {
       setReportUploadProgress(null);
     }
   };
-  const [editingDocId, setEditingDocId] = useState<string | null>(null);
-  const [editingDocTitle, setEditingDocTitle] = useState('');
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [showBigQr, setShowBigQr] = useState(false);
-  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
-  const isLocalhost = useMemo(() => {
-    if (typeof window === 'undefined') return false;
-    const h = window.location.hostname;
-    return h === 'localhost' || h === '127.0.0.1';
-  }, []);
-  const activeWorkCode = normalizeWorkCode(workCode) || lesson.workCode;
-  const joinUrl = useMemo(() => {
-    const origin = isLocalhost
-      ? PROD_ORIGIN
-      : typeof window !== 'undefined'
-        ? window.location.origin
-        : PROD_ORIGIN;
-    return `${origin}/l/${encodeURIComponent(activeWorkCode)}`;
-  }, [activeWorkCode, isLocalhost]);
 
-  useEffect(() => {
-    let active = true;
-    void encodeQrDataUrl(joinUrl, 512)
-      .then((url) => {
-        if (active) setQrDataUrl(url);
-      })
-      .catch(() => {
-        if (active) setQrDataUrl(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [joinUrl]);
+  const handleCellFilePicked = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const target = cellReplaceTargetRef.current;
+    e.target.value = '';
+    cellReplaceTargetRef.current = null;
+    if (!file || !target || !onReplaceStudentDocFile) return;
 
-  const handleCopyJoinUrl = async () => {
+    const busyKey = `${target.studentDocId}:${target.documentId}`;
+    setCellBusyKey(busyKey);
     try {
-      if (navigator.clipboard?.writeText && window.isSecureContext) {
-        await navigator.clipboard.writeText(joinUrl);
-      } else {
-        const ta = document.createElement('textarea');
-        ta.value = joinUrl;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-      }
-      setCopiedLink(true);
-      window.setTimeout(() => setCopiedLink(false), 1800);
-    } catch {
-      // 忽略
-    }
-  };
-
-  const handleDownloadQrPng = () => {
-    if (!qrDataUrl) return;
-    const a = document.createElement('a');
-    a.href = qrDataUrl;
-    a.download = `Alula入座QR_${activeWorkCode}.png`;
-    a.click();
-  };
-
-  const newDocFileInputRef = useRef<HTMLInputElement>(null);
-  const batchAddInputRef = useRef<HTMLInputElement>(null);
-  const appendFileInputRef = useRef<HTMLInputElement>(null);
-  const appendTargetDocIdRef = useRef<string | null>(null);
-
-  const handleSaveMeta = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await onSaveLessonMeta({
-      title: lessonTitle.trim(),
-      workCode: normalizeWorkCode(workCode),
-    });
-  };
-
-  const handleNewDocUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-    try {
-      const ok = await onUploadNewDocument(files, newDocTitle, setProgress);
-      if (ok) {
-        setNewDocTitle('');
-      }
+      await onReplaceStudentDocFile({ ...target, file });
     } finally {
-      setProgress(null);
-      e.target.value = '';
-    }
-  };
-
-  const handleAppendUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    const targetId = appendTargetDocIdRef.current;
-    if (!files || files.length === 0 || !targetId) return;
-    try {
-      await onAppendFiles(targetId, files, setProgress);
-    } finally {
-      setProgress(null);
-      appendTargetDocIdRef.current = null;
-      e.target.value = '';
-    }
-  };
-
-  const handleBatchAddStudents = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0 || !onAppendBatchStudents) return;
-    setBatchAddProgress({ done: 0, total: files.length, label: '準備補加學生答卷…' });
-    try {
-      await onAppendBatchStudents(files, (done, total, label) => {
-        setBatchAddProgress({ done, total, label });
-      });
-    } finally {
-      setBatchAddProgress(null);
-      e.target.value = '';
+      setCellBusyKey(null);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#6C7278]/45 p-4 backdrop-blur-xs">
-      <div className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-[#E7DFD1] bg-white shadow-2xl">
-        <div className="flex items-center justify-between border-b border-[#EFE8DB] bg-[#FAF6EE] px-6 py-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/50 p-3 backdrop-blur-xs sm:p-4">
+      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl bg-[#FAF8F4] shadow-2xl ring-1 ring-[#E7DFD1]">
+        {/* 頂部標題列 */}
+        <div className="flex items-center justify-between border-b border-[#E7DFD1] bg-white px-5 py-3.5">
           <div className="flex items-center gap-2.5">
-            <FolderOpen className="h-5 w-5 text-[#CE8461]" />
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#FAF0EE] text-[#9A5B3E]">
+              <FolderOpen className="h-4 w-4" />
+            </span>
             <div>
-              <h2 className="text-base font-extrabold text-[#1C1917]">文件與功課設定管理</h2>
-              <p className="text-xs text-[#8C7A6B]">
-                多頁 PDF 將自動逐頁拆開成獨立頁面（Page 1, Page 2...），支援改名、追加、刪除與即場派發 QR Code
+              <h2 className="text-base font-extrabold text-[#1C1917]">
+                文件與學生檔案管理 · {lesson.title}
+              </h2>
+              <p className="text-[11px] font-medium text-[#8C7A6B]">
+                共 {sortedDocs.length} 份文件 · {sortedStudents.length} 位學生 · 支援單生補傳、重傳與刪除
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-xl p-1.5 text-[#8C7A6B] transition hover:bg-[#EFE8DB] hover:text-[#1C1917]"
+            className="rounded-xl p-1.5 text-[#8C7A6B] transition hover:bg-[#F3EDE2] hover:text-[#1C1917]"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex-1 space-y-5 overflow-y-auto p-6">
-          <form onSubmit={handleSaveMeta} className="rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE]/80 p-4">
-            <h3 className="mb-3 text-xs font-extrabold text-[#1C1917]">功課基本資料</h3>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
-              <div className="sm:col-span-6">
-                <label className="mb-1 block text-[11px] font-semibold text-[#6E6259]">功課名稱</label>
-                <input
-                  type="text"
-                  value={lessonTitle}
-                  onChange={(e) => setLessonTitle(e.target.value)}
-                  className="w-full rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 text-sm outline-none focus:border-[#6C7278]"
-                />
-              </div>
-              <div className="sm:col-span-4">
-                <label className="mb-1 block text-[11px] font-semibold text-[#6E6259]">Work Code</label>
-                <input
-                  type="text"
-                  value={workCode}
-                  onChange={(e) => setWorkCode(e.target.value.toUpperCase())}
-                  className="w-full rounded-xl border border-[#DDD3C3] bg-white px-3 py-2 font-mono text-sm font-bold text-[#1C1917] uppercase outline-none focus:border-[#6C7278]"
-                />
-              </div>
-              <div className="flex items-end sm:col-span-2">
-                <button
-                  type="submit"
-                  className="w-full rounded-xl bg-[#6C7278] px-3 py-2 text-xs font-bold text-white transition hover:bg-[#5B6167]"
-                >
-                  儲存
-                </button>
-              </div>
-            </div>
-          </form>
-
-          {/* 學生入座連結與 QR Code（直接於設定管理內取用，免退回總覽頁） */}
-          <div className="flex flex-col items-center gap-4 rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE]/55 p-4 sm:flex-row">
-            {qrDataUrl && (
-              <button
-                type="button"
-                onClick={() => setShowBigQr(true)}
-                title="點擊放大顯示特大 QR Code 與 Work Code（適合課堂投屏）"
-                className="group relative shrink-0 rounded-2xl border border-[#E7DFD1] bg-white p-2 shadow-2xs transition hover:scale-105 hover:border-[#CE8461] hover:shadow-md"
-              >
-                <img
-                  src={qrDataUrl}
-                  alt={`功課 ${activeWorkCode} 學生入座 QR Code`}
-                  className="h-28 w-28"
-                  style={{ imageRendering: 'pixelated' }}
-                />
-                <span className="mt-1 block text-center text-[10px] font-bold text-[#8C7A6B] group-hover:text-[#CE8461]">
-                  點擊放大投屏
-                </span>
-              </button>
-            )}
-            <div className="min-w-0 flex-1 space-y-2.5 text-center sm:text-left">
-              <div className="flex items-center justify-center gap-1.5 sm:justify-start">
-                <QrCode className="h-4 w-4 text-[#CE8461]" />
-                <h3 className="text-xs font-extrabold text-[#1C1917]">學生入座連結與 QR Code</h3>
-              </div>
-              <p className="truncate rounded-xl border border-[#E6E5DF] bg-white px-3 py-1.5 font-mono text-[11px] text-[#4A4D4A]">
-                {joinUrl}
-              </p>
-              <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
-                <button
-                  type="button"
-                  onClick={() => void handleCopyJoinUrl()}
-                  className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#537B9C] px-3 py-1.5 text-xs font-bold text-white transition hover:bg-[#456987]"
-                >
-                  {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copiedLink ? '已複製連結' : '複製入座連結'}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadQrPng}
-                  disabled={!qrDataUrl}
-                  className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#DCDCD5] bg-white px-3 py-1.5 text-xs font-bold text-[#272A27] transition hover:bg-[#F7F7F4] disabled:opacity-40"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  下載 QR PNG
-                </button>
-              </div>
-            </div>
+        {/* 3 分頁導覽列 */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7DFD1] bg-[#F5F1E8] px-5 py-2">
+          <div className="inline-flex rounded-xl bg-[#E8E2D5] p-0.5 text-xs font-extrabold">
+            <button
+              type="button"
+              onClick={() => setActiveTab('documents')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                activeTab === 'documents'
+                  ? 'bg-white text-[#1C1917] shadow-2xs'
+                  : 'text-[#6E6259] hover:text-[#1C1917]'
+              }`}
+            >
+              <FileStack className="h-3.5 w-3.5 text-[#355570]" />
+              <span>文件與次序</span>
+              <span className="rounded-full bg-[#EFECE4] px-1.5 py-0.2 text-[10px] text-[#57534E]">
+                {sortedDocs.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('students')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                activeTab === 'students'
+                  ? 'bg-white text-[#1C1917] shadow-2xs'
+                  : 'text-[#6E6259] hover:text-[#1C1917]'
+              }`}
+            >
+              <Users className="h-3.5 w-3.5 text-[#3F5F4B]" />
+              <span>學生文件對照表</span>
+              <span className="rounded-full bg-[#EDF3EF] px-1.5 py-0.2 text-[10px] text-[#3F5F4B]">
+                {sortedStudents.length} 人
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('settings')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                activeTab === 'settings'
+                  ? 'bg-white text-[#1C1917] shadow-2xs'
+                  : 'text-[#6E6259] hover:text-[#1C1917]'
+              }`}
+            >
+              <Settings className="h-3.5 w-3.5 text-[#8C7A6B]" />
+              <span>功課設定與 QR</span>
+            </button>
           </div>
+        </div>
 
-          {/* 模式 B（批次掃描卷）專屬：補加學生答卷（不會誤加去基準範本頁） */}
-          {lesson.mode === 'batch' ? (
+        {/* 隱藏共用檔案選擇器 */}
+        <input
+          ref={appendFileInputRef}
+          type="file"
+          multiple
+          accept=".pdf,image/jpeg,image/png,image/webp"
+          onChange={(e) => void handleAppendUpload(e)}
+          className="hidden"
+        />
+        <input
+          ref={cellFileInputRef}
+          type="file"
+          accept=".pdf,image/jpeg,image/png,image/webp"
+          onChange={(e) => void handleCellFilePicked(e)}
+          className="hidden"
+        />
+
+        {/* 主內容區 */}
+        <div className="flex-1 overflow-y-auto p-5">
+          {/* ══════════════════════════════════════════════════════════════════
+              分頁 1：文件與次序（清單＋可收合新增文件區）
+             ══════════════════════════════════════════════════════════════════ */}
+          {activeTab === 'documents' && (
             <div className="space-y-4">
-              {onAppendBatchStudents && (
-                <div className="rounded-2xl border border-[#383B38]/20 bg-[#F2F3F0]/60 p-4">
+              {/* 精簡新增文件快捷按鈕列（點邊個先展開邊個，畫面永不凌亂） */}
+              <div className="flex flex-wrap items-center gap-2">
+                {lesson.mode === 'batch' && onAppendBatchStudents && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setUploadDrawer((d) => (d === 'batch_students' ? 'none' : 'batch_students'))
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition ${
+                      uploadDrawer === 'batch_students'
+                        ? 'border-[#383B38] bg-[#383B38] text-white'
+                        : 'border-[#DCDCD5] bg-white text-[#1C1917] hover:bg-[#F3EDE2]'
+                    }`}
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    + 補加學生答卷
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setUploadDrawer((d) => (d === 'template' ? 'none' : 'template'))
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition ${
+                    uploadDrawer === 'template'
+                      ? 'border-[#355570] bg-[#355570] text-white'
+                      : 'border-[#C2D4E3] bg-[#EBF2F7] text-[#355570] hover:bg-[#DFEAF2]'
+                  }`}
+                >
+                  <FilePlus className="h-3.5 w-3.5" />
+                  {lesson.mode === 'batch'
+                    ? '+ 上載共用範本／評分紙'
+                    : '+ 上載新工作紙（PDF / 圖片）'}
+                </button>
+
+                {onAttachPersonalReports && sortedStudents.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setUploadDrawer((d) =>
+                        d === 'personal_reports' ? 'none' : 'personal_reports',
+                      )
+                    }
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-extrabold transition ${
+                      uploadDrawer === 'personal_reports'
+                        ? 'border-[#3F5F4B] bg-[#3F5F4B] text-white'
+                        : 'border-[#C6DACB] bg-[#EDF3EF] text-[#2F4A39] hover:bg-[#E1ECE5]'
+                    }`}
+                  >
+                    <Upload className="h-3.5 w-3.5" />
+                    + 批量附加個人報告（呼吸片語 ZIP / PDF）
+                  </button>
+                )}
+              </div>
+
+              {/* 展開抽屜 A：補加學生答卷 */}
+              {uploadDrawer === 'batch_students' && onAppendBatchStudents && (
+                <div className="rounded-2xl border border-[#383B38]/25 bg-white p-4 shadow-xs">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-xs font-extrabold text-[#383B38]">
+                      <h3 className="text-xs font-extrabold text-[#1C1917]">
                         補加更多學生答卷（PDF / 圖片）
                       </h3>
-                      <p className="mt-0.5 text-[11px] text-[#57534E]">
-                        多選學生掃描檔會直接新增為學生名單，唔會改動原本基準卷頁數
+                      <p className="mt-0.5 text-[11px] text-[#6E6259]">
+                        多選學生掃描檔會直接新增為學生名單，不會改動原本基準卷頁數
                       </p>
                     </div>
                     <button
                       type="button"
                       disabled={batchAddProgress !== null}
                       onClick={() => batchAddInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#6C7278] px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#5B6167] disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#383B38] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#272A27] disabled:opacity-50"
                     >
                       <Upload className="h-3.5 w-3.5" />
-                      選擇學生答卷補加
+                      選擇學生答卷
                     </button>
                     <input
                       ref={batchAddInputRef}
                       type="file"
                       multiple
                       accept=".pdf,image/jpeg,image/png,image/webp"
-                      onChange={handleBatchAddStudents}
+                      onChange={(e) => void handleBatchAddStudents(e)}
                       className="hidden"
                     />
                   </div>
                   {batchAddProgress && (
-                    <div className="mt-3 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#383B38] shadow-2xs">
-                      已補加 {batchAddProgress.done} / {batchAddProgress.total} 位學生（{batchAddProgress.label}）…
+                    <div className="mt-3 rounded-xl bg-[#F4F3EF] px-3.5 py-2 text-xs font-bold text-[#383B38]">
+                      已補加 {batchAddProgress.done} / {batchAddProgress.total} 位學生（
+                      {batchAddProgress.label}）…
                     </div>
                   )}
                 </div>
               )}
 
-              {/* 卡 B：上載「全班共用範本／評分紙」（上載 1 次，每人自動擁有一份可獨立圈改，並支援並排批改與合併匯出 PDF） */}
-              <div className="rounded-2xl border border-[#C2D4E3] bg-[#EBF2F7]/50 p-4">
-                <h3 className="text-xs font-extrabold text-[#355570]">
-                  新增「全班共用範本／評分紙」（上載 1 次，每人各有一份）
-                </h3>
-                <p className="mt-0.5 mb-3 text-[11px] text-[#57534E]">
-                  適合上載「甲部評分紙」、「乙部評分紙」、「評分量表」等：老師只需上載一次，每位學生都會獨立保存自己的圈改與分數，支援「雙文件並排」一邊睇作文一邊圈評分紙。
-                </p>
-                <div className="flex flex-col gap-2.5 sm:flex-row">
-                  <input
-                    type="text"
-                    value={newDocTitle}
-                    onChange={(e) => setNewDocTitle(e.target.value)}
-                    placeholder="名稱（留空則用檔名，例如：甲部評分紙、乙部評分紙）"
-                    className="flex-1 rounded-xl border border-[#C2D4E3] bg-white px-3.5 py-2 text-sm outline-none focus:border-[#355570]"
-                  />
-                  <button
-                    type="button"
-                    disabled={progress !== null}
-                    onClick={() => newDocFileInputRef.current?.click()}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#355570] px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#294359] disabled:opacity-50"
-                  >
-                    <Upload className="h-3.5 w-3.5" />
-                    上載共用範本／評分紙
-                  </button>
-                  <input
-                    ref={newDocFileInputRef}
-                    type="file"
-                    multiple
-                    accept=".pdf,image/jpeg,image/png,image/webp"
-                    onChange={handleNewDocUpload}
-                    className="hidden"
-                  />
-                </div>
-                {progress && (
-                  <div className="mt-3 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-[#355570] shadow-2xs">
-                    正在解析「{progress.fileName}」：第 {progress.current} / {progress.total} 頁…
+              {/* 展開抽屜 B：上載共用範本／評分紙 或 新工作紙 */}
+              {uploadDrawer === 'template' && (
+                <div className="rounded-2xl border border-[#C2D4E3] bg-white p-4 shadow-xs">
+                  <h3 className="text-xs font-extrabold text-[#355570]">
+                    {lesson.mode === 'batch'
+                      ? '上載「全班共用範本／評分紙」（上載 1 次，每人各有一份可獨立圈改）'
+                      : '上載新工作紙文件（PDF / 圖片）'}
+                  </h3>
+                  <p className="mt-0.5 mb-3 text-[11px] text-[#6E6259]">
+                    {lesson.mode === 'batch'
+                      ? '適合「甲部評分紙」、「乙部評分紙」、「評分量表」等：支援並排批改與合併匯出 PDF。'
+                      : '多頁 PDF 會自動逐頁拆開成獨立工作紙頁面。'}
+                  </p>
+                  <div className="flex flex-col gap-2.5 sm:flex-row">
+                    <input
+                      type="text"
+                      value={newDocTitle}
+                      onChange={(e) => setNewDocTitle(e.target.value)}
+                      placeholder="名稱（留空則用檔名，例如：乙部評分紙）"
+                      className="flex-1 rounded-xl border border-[#C2D4E3] bg-[#FAF9F6] px-3.5 py-2 text-sm outline-none focus:border-[#355570] focus:bg-white"
+                    />
+                    <button
+                      type="button"
+                      disabled={progress !== null}
+                      onClick={() => newDocFileInputRef.current?.click()}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#355570] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#294359] disabled:opacity-50"
+                    >
+                      <Upload className="h-3.5 w-3.5" />
+                      選擇檔案上載
+                    </button>
+                    <input
+                      ref={newDocFileInputRef}
+                      type="file"
+                      multiple
+                      accept=".pdf,image/jpeg,image/png,image/webp"
+                      onChange={(e) => void handleNewDocUpload(e)}
+                      className="hidden"
+                    />
                   </div>
-                )}
-              </div>
+                  {progress && (
+                    <div className="mt-3 rounded-xl bg-[#EBF2F7] px-3.5 py-2 text-xs font-semibold text-[#355570]">
+                      正在解析「{progress.fileName}」：第 {progress.current} / {progress.total} 頁…
+                    </div>
+                  )}
+                </div>
+              )}
 
-              {/* 卡 C：批量附加「每生專屬個人報告」（支援直接拖入呼吸片語 PDF ZIP，自動按 4 位學號／姓名／班號配對） */}
-              {onAttachPersonalReports && sortedStudents.length > 0 && (
-                <div className="rounded-2xl border border-[#C6DACB] bg-[#EDF3EF]/60 p-4">
+              {/* 展開抽屜 C：批量附加個人報告（呼吸片語 ZIP / 多份 PDF） */}
+              {uploadDrawer === 'personal_reports' && onAttachPersonalReports && (
+                <div className="rounded-2xl border border-[#C6DACB] bg-white p-4 shadow-xs">
                   <h3 className="text-xs font-extrabold text-[#2F4A39]">
-                    批量附加「每生專屬個人報告」（如呼吸片語評估報告 ZIP / 多份 PDF）
+                    批量附加「每生專屬個人報告」（支援直接選取呼吸片語 PDF ZIP 或多份 PDF）
                   </h3>
                   <p className="mt-0.5 mb-3 text-[11px] text-[#4E5E54]">
-                    直接選擇呼吸片語匯出的 PDF ZIP（免解壓）或多份個人 PDF，系統自動按「4 位學號／中文姓名／2 位班號」配對給每位學生；批改並排、查簿與匯出 PDF 皆會自動合併顯示。
+                    免解壓！系統自動按「4 位學號／中文姓名／2 位班號」配對給每位學生，確認配對表後一鍵匯入。
                   </p>
                   <div className="flex flex-col gap-2.5 sm:flex-row">
                     <input
                       type="text"
                       value={personalReportTitle}
                       onChange={(e) => setPersonalReportTitle(e.target.value)}
-                      placeholder="分頁名稱（例如：呼吸片語報告、作文診斷報告）"
-                      className="flex-1 rounded-xl border border-[#C6DACB] bg-white px-3.5 py-2 text-sm outline-none focus:border-[#3F5F4B]"
+                      placeholder="分頁名稱（例如：呼吸片語報告）"
+                      className="flex-1 rounded-xl border border-[#C6DACB] bg-[#FAF9F6] px-3.5 py-2 text-sm outline-none focus:border-[#3F5F4B] focus:bg-white"
                     />
                     <button
                       type="button"
                       disabled={extractingReports || reportUploadProgress !== null}
                       onClick={() => personalReportInputRef.current?.click()}
-                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#3F5F4B] px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#324D3C] disabled:opacity-50"
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#3F5F4B] px-4 py-2 text-xs font-extrabold text-white hover:bg-[#324D3C] disabled:opacity-50"
                     >
                       <Upload className="h-3.5 w-3.5" />
-                      {extractingReports ? '正在解壓配對…' : '選擇 ZIP / 多份報告 PDF'}
+                      {extractingReports ? '正在解壓配對…' : '選擇 ZIP / 多份 PDF'}
                     </button>
                     <input
                       ref={personalReportInputRef}
@@ -509,10 +662,10 @@ export function LessonFilesModal({
                   </div>
 
                   {matchedReports.length > 0 && (
-                    <div className="mt-3 rounded-xl border border-[#C6DACB] bg-white p-3">
+                    <div className="mt-3 rounded-xl border border-[#C6DACB] bg-[#FAFDFB] p-3">
                       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-extrabold text-[#1C1917]">
-                          配對預覽：共 {matchedReports.length} 份報告 · 已配對{' '}
+                          配對預覽：共 {matchedReports.length} 份 · 已配對{' '}
                           <span className="text-[#3F5F4B]">
                             {matchedReports.filter((r) => Boolean(r.matchedStudentId)).length}
                           </span>{' '}
@@ -523,9 +676,9 @@ export function LessonFilesModal({
                             type="button"
                             disabled={reportUploadProgress !== null}
                             onClick={() => setMatchedReports([])}
-                            className="rounded-lg border border-[#DCDCD5] px-2.5 py-1 text-[11px] font-bold text-[#6E6259] hover:bg-[#F4F3EF]"
+                            className="rounded-lg border border-[#DCDCD5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#6E6259]"
                           >
-                            取消
+                            清除
                           </button>
                           <button
                             type="button"
@@ -536,12 +689,12 @@ export function LessonFilesModal({
                             onClick={() => void handleConfirmAttachPersonalReports()}
                             className="rounded-lg bg-[#3F5F4B] px-3 py-1 text-[11px] font-extrabold text-white hover:bg-[#324D3C] disabled:opacity-40"
                           >
-                            確認匯入（{matchedReports.filter((r) => Boolean(r.matchedStudentId)).length} 份）
+                            確認匯入（
+                            {matchedReports.filter((r) => Boolean(r.matchedStudentId)).length} 份）
                           </button>
                         </div>
                       </div>
-
-                      <div className="max-h-56 divide-y divide-[#F0EFEA] overflow-y-auto rounded-lg border border-[#EFEFEA]">
+                      <div className="max-h-52 divide-y divide-[#ECEFEA] overflow-y-auto rounded-lg border border-[#E2EAE4] bg-white">
                         {matchedReports.map((item) => (
                           <div
                             key={item.id}
@@ -558,7 +711,9 @@ export function LessonFilesModal({
                                     : 'bg-amber-50 text-amber-700'
                                 }`}
                               >
-                                {item.matchedStudentId ? item.matchReason : '未自動配對（請手動選擇）'}
+                                {item.matchedStudentId
+                                  ? item.matchReason
+                                  : '未自動配對（請手動選擇）'}
                               </span>
                             </div>
                             <select
@@ -577,7 +732,7 @@ export function LessonFilesModal({
                                   ),
                                 );
                               }}
-                              className="max-w-48 rounded-lg border border-[#DCDCD5] bg-[#FAF9F6] px-2 py-1 text-xs font-bold text-[#1C1917] outline-none focus:border-[#3F5F4B]"
+                              className="max-w-48 rounded-lg border border-[#DCDCD5] bg-[#FAF9F6] px-2 py-1 text-xs font-bold text-[#1C1917]"
                             >
                               <option value="">— 略過不匯入 —</option>
                               {sortedStudents.map((s) => (
@@ -593,368 +748,495 @@ export function LessonFilesModal({
                   )}
 
                   {reportUploadProgress && (
-                    <div className="mt-3 rounded-xl bg-white px-3.5 py-2 text-xs font-bold text-[#3F5F4B] shadow-2xs">
-                      正在上載並配對個人報告：{reportUploadProgress.done} / {reportUploadProgress.total}（
-                      {reportUploadProgress.label}）…
+                    <div className="mt-3 rounded-xl bg-[#EDF3EF] px-3.5 py-2 text-xs font-bold text-[#2F4A39]">
+                      正在上載並配對個人報告：{reportUploadProgress.done} /{' '}
+                      {reportUploadProgress.total}（{reportUploadProgress.label}）…
                     </div>
                   )}
                 </div>
               )}
 
-              {/* 批次功課文件清單（區分「學生答卷」與「全班共用範本／評分紙」，並可上下調整匯出 PDF 次序） */}
-              <div className="rounded-2xl border border-[#E6E5DF] bg-white p-3.5">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-extrabold text-[#383B38]">
-                    本功課文件與匯出 PDF 次序（共 {sortedDocs.length} 份）
-                  </p>
-                  {sortedDocs.length > 1 && onReorderDocuments && (
-                    <span className="text-[11px] font-semibold text-[#6F6A62]">
-                      按 ↑ / ↓ 可調整匯出 PDF、學生查簿與批改頁分頁順序
-                    </span>
-                  )}
+              {/* 文件清單（可改名、↑↓ 調匯出 PDF 次序、一鍵刪除整份文件） */}
+              <div className="rounded-2xl border border-[#E7DFD1] bg-white p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-extrabold text-[#1C1917]">
+                      本功課文件與匯出 PDF 次序（共 {sortedDocs.length} 份）
+                    </h3>
+                    <p className="text-[11px] text-[#8C7A6B]">
+                      按 ↑ / ↓ 可調整批改分頁、查簿與合併匯出 PDF 的先後次序；需要對單一學生重傳或刪除報告請切去「學生文件對照表」。
+                    </p>
+                  </div>
                 </div>
-                <div className="space-y-1.5">
-                  {sortedDocs.map((doc, idx) => {
-                    const docPagesList = pages.filter((p) => p.documentId === doc.id);
-                    const pageCount = docPagesList.length;
-                    const isScannedStudentDoc =
-                      docPagesList.some((p) => customBasePageIds.has(p.id)) ||
-                      (customBasePageIds.size === 0 && idx === 0);
-                    return (
-                      <div
-                        key={doc.id}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-[#ECEBE5] bg-[#FAF9F6] px-3 py-2 text-xs"
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-[#E6E5DF] text-[10px] font-extrabold text-[#383B38]">
-                            {idx + 1}
-                          </span>
-                          <span className="truncate font-bold text-[#1C1917]">
-                            {doc.title}（{pageCount} 頁）
-                          </span>
-                          <span
-                            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                              isScannedStudentDoc
-                                ? 'bg-[#F2F3F0] text-[#57534E]'
-                                : 'bg-[#EBF2F7] text-[#355570]'
-                            }`}
-                          >
-                            {isScannedStudentDoc ? '每人獨立掃描答卷' : '全班共用範本／評分紙'}
-                          </span>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-1">
-                          {sortedDocs.length > 1 && onReorderDocuments && (
-                            <>
+
+                {sortedDocs.length === 0 ? (
+                  <div className="rounded-xl border border-dashed border-[#DCDCD5] py-8 text-center text-xs text-[#8C7A6B]">
+                    尚未上載任何文件，請點上方按鈕新增。
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {sortedDocs.map((doc, idx) => {
+                      const dPages = docPagesMap.get(doc.id) ?? [];
+                      const kind = docKindMap.get(doc.id) ?? 'template';
+                      const uploadedStudentCount =
+                        kind === 'per_student'
+                          ? sortedStudents.filter(
+                              (s) =>
+                                (studentDocCustomPageCountMap.get(`${s.id}:${doc.id}`) ?? 0) > 0,
+                            ).length
+                          : sortedStudents.length;
+                      const isEditing = editingDocId === doc.id;
+
+                      return (
+                        <div
+                          key={doc.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ECEAE3] bg-[#FAF9F6] px-3.5 py-2.5"
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-[#E8E2D5] text-xs font-extrabold text-[#44403C]">
+                              {idx + 1}
+                            </span>
+
+                            {isEditing ? (
+                              <form
+                                onSubmit={async (e) => {
+                                  e.preventDefault();
+                                  if (editingDocTitle.trim()) {
+                                    await onRenameDocument(doc.id, editingDocTitle.trim());
+                                  }
+                                  setEditingDocId(null);
+                                }}
+                                className="flex min-w-0 flex-1 items-center gap-1.5"
+                              >
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={editingDocTitle}
+                                  onChange={(e) => setEditingDocTitle(e.target.value)}
+                                  className="min-w-0 flex-1 rounded-lg border border-[#537B9C] bg-white px-2 py-1 text-xs font-bold outline-none"
+                                />
+                                <button
+                                  type="submit"
+                                  className="rounded-lg bg-[#3F5F4B] px-2.5 py-1 text-[11px] font-bold text-white"
+                                >
+                                  儲存
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingDocId(null)}
+                                  className="rounded-lg border border-[#DCDCD5] bg-white px-2 py-1 text-[11px] font-bold text-[#6E6259]"
+                                >
+                                  取消
+                                </button>
+                              </form>
+                            ) : (
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="truncate text-sm font-extrabold text-[#1C1917]">
+                                    {doc.title}
+                                  </span>
+                                  {kind === 'per_student' ? (
+                                    <span className="rounded-full bg-[#EDF3EF] px-2 py-0.5 text-[10px] font-extrabold text-[#2F4A39]">
+                                      每人獨立文件 · 已上載 {uploadedStudentCount}/
+                                      {sortedStudents.length} 人
+                                    </span>
+                                  ) : (
+                                    <span className="rounded-full bg-[#EBF2F7] px-2 py-0.5 text-[10px] font-extrabold text-[#355570]">
+                                      全班共用範本 · {dPages.length} 頁
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* 操作按鈕：追加頁（Live/範本）、改名、↑↓ 排序、刪除整份文件 */}
+                          <div className="flex items-center gap-1">
+                            {kind === 'template' && (
                               <button
                                 type="button"
-                                disabled={idx === 0}
-                                onClick={() => void moveDocumentOrder(doc.id, -1)}
-                                title="上移（匯出 PDF 排前一點）"
-                                className="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-[#DCDCD5] bg-white text-[#383B38] hover:bg-[#F2F3F0] disabled:opacity-30"
+                                onClick={() => {
+                                  appendTargetDocIdRef.current = doc.id;
+                                  appendFileInputRef.current?.click();
+                                }}
+                                title="追加頁面至此文件"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#DCDCD5] bg-white px-2 py-1 text-[11px] font-bold text-[#355570] hover:bg-[#EBF2F7]"
                               >
-                                <ArrowUp className="h-3 w-3" />
+                                <FilePlus className="h-3 w-3" />
+                                <span className="hidden sm:inline">追加頁</span>
                               </button>
-                              <button
-                                type="button"
-                                disabled={idx === sortedDocs.length - 1}
-                                onClick={() => void moveDocumentOrder(doc.id, 1)}
-                                title="下移（匯出 PDF 排後一點）"
-                                className="inline-flex h-6 w-6 items-center justify-center rounded-lg border border-[#DCDCD5] bg-white text-[#383B38] hover:bg-[#F2F3F0] disabled:opacity-30"
-                              >
-                                <ArrowDown className="h-3 w-3" />
-                              </button>
-                            </>
-                          )}
-                          {!isScannedStudentDoc && sortedDocs.length > 1 && (
+                            )}
+
                             <button
                               type="button"
                               onClick={() => {
-                                if (window.confirm(`確定刪除範本／評分紙「${doc.title}」嗎？`)) {
+                                setEditingDocId(doc.id);
+                                setEditingDocTitle(doc.title);
+                              }}
+                              title="更改文件名稱"
+                              className="rounded-lg border border-[#DCDCD5] bg-white p-1.5 text-[#6E6259] hover:bg-[#F3EDE2] hover:text-[#1C1917]"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+
+                            {onReorderDocuments && sortedDocs.length > 1 && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={idx === 0}
+                                  onClick={() => void moveDocumentOrder(doc.id, -1)}
+                                  title="往前移"
+                                  className="rounded-lg border border-[#DCDCD5] bg-white p-1.5 text-[#57534E] hover:bg-[#F3EDE2] disabled:opacity-30"
+                                >
+                                  <ArrowUp className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={idx === sortedDocs.length - 1}
+                                  onClick={() => void moveDocumentOrder(doc.id, 1)}
+                                  title="往後移"
+                                  className="rounded-lg border border-[#DCDCD5] bg-white p-1.5 text-[#57534E] hover:bg-[#F3EDE2] disabled:opacity-30"
+                                >
+                                  <ArrowDown className="h-3.5 w-3.5" />
+                                </button>
+                              </>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const msg =
+                                  idx === 0 && lesson.mode === 'batch'
+                                    ? `確定刪除基準文件《${doc.title}》？此操作會移除所有學生在此文件上的頁面與批改，且無法復原。`
+                                    : `確定刪除整份《${doc.title}》？（所有學生於此文件上的頁面／報告會一併移除，不影響其他文件）`;
+                                if (window.confirm(msg)) {
                                   void onDeleteDocument(doc.id);
                                 }
                               }}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-rose-50 px-2 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+                              title="刪除整份文件"
+                              className="rounded-lg border border-[#DCDCD5] bg-white p-1.5 text-[#8C7A6B] hover:border-rose-200 hover:bg-rose-50 hover:text-[#B55647]"
                             >
-                              <Trash2 className="h-3 w-3" />
-                              刪除
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-          ) : (
-            <>
-          <div className="rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE]/40 p-4">
-            <h3 className="mb-3 text-xs font-bold text-[#383B38]">上載新文件（PDF / JPG / PNG）</h3>
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <input
-                type="text"
-                value={newDocTitle}
-                onChange={(e) => setNewDocTitle(e.target.value)}
-                placeholder="文件名稱（留空則自動用檔名，例如：答題紙）"
-                className="flex-1 rounded-xl border border-[#383B38]/25 bg-white px-3.5 py-2 text-sm outline-none focus:border-[#383B38]"
-              />
-              <button
-                type="button"
-                disabled={progress !== null}
-                onClick={() => newDocFileInputRef.current?.click()}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#6C7278] px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-[#5B6167] disabled:opacity-50"
-              >
-                <Upload className="h-4 w-4" />
-                選擇檔案上載
-              </button>
-              <input
-                ref={newDocFileInputRef}
-                type="file"
-                multiple
-                accept=".pdf,image/jpeg,image/png,image/webp"
-                onChange={handleNewDocUpload}
-                className="hidden"
-              />
-            </div>
-
-            {progress && (
-              <div className="mt-3 rounded-xl bg-white px-3.5 py-2.5 text-xs font-semibold text-[#383B38] shadow-2xs">
-                正在獨立分頁解析「{progress.fileName}」：第 {progress.current} / {progress.total} 頁...
-              </div>
-            )}
-          </div>
-
-          <div>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-xs font-bold text-slate-600">
-                目前功課轄下文件與匯出 PDF 次序（共 {sortedDocs.length} 份）
-              </h3>
-              {sortedDocs.length > 1 && onReorderDocuments && (
-                <span className="text-[11px] font-semibold text-[#6F6A62]">
-                  按 ↑ / ↓ 可調整匯出 PDF 與分頁順序
-                </span>
-              )}
-            </div>
-            <input
-              ref={appendFileInputRef}
-              type="file"
-              multiple
-              accept=".pdf,image/jpeg,image/png,image/webp"
-              onChange={handleAppendUpload}
-              className="hidden"
-            />
-            {sortedDocs.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
-                尚未上載任何文件，請於上方選擇 PDF 或圖片。
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {sortedDocs.map((doc, idx) => {
-                  const pageCount = pages.filter((p) => p.documentId === doc.id).length;
-                  const isEditing = editingDocId === doc.id;
-                  return (
-                    <div
-                      key={doc.id}
-                      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3"
-                    >
-                      {sortedDocs.length > 1 && onReorderDocuments && (
-                        <div className="flex shrink-0 flex-col gap-0.5">
-                          <button
-                            type="button"
-                            disabled={idx === 0}
-                            onClick={() => void moveDocumentOrder(doc.id, -1)}
-                            title="上移（匯出 PDF 排前一點）"
-                            className="inline-flex h-5 w-6 items-center justify-center rounded border border-[#DCDCD5] bg-[#FAF9F6] text-[#383B38] hover:bg-[#EFE8DB] disabled:opacity-30"
-                          >
-                            <ArrowUp className="h-3 w-3" />
-                          </button>
-                          <button
-                            type="button"
-                            disabled={idx === sortedDocs.length - 1}
-                            onClick={() => void moveDocumentOrder(doc.id, 1)}
-                            title="下移（匯出 PDF 排後一點）"
-                            className="inline-flex h-5 w-6 items-center justify-center rounded border border-[#DCDCD5] bg-[#FAF9F6] text-[#383B38] hover:bg-[#EFE8DB] disabled:opacity-30"
-                          >
-                            <ArrowDown className="h-3 w-3" />
-                          </button>
-                        </div>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        {isEditing ? (
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              autoFocus
-                              value={editingDocTitle}
-                              onChange={(e) => setEditingDocTitle(e.target.value)}
-                              className="flex-1 rounded-lg border border-[#383B38] px-2.5 py-1 text-sm outline-none"
-                            />
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await onRenameDocument(doc.id, editingDocTitle);
-                                setEditingDocId(null);
-                              }}
-                              className="rounded-lg bg-[#6C7278] p-1.5 text-white hover:bg-[#5B6167]"
-                            >
-                              <Check className="h-3.5 w-3.5" />
+                              <Trash2 className="h-3.5 w-3.5" />
                             </button>
                           </div>
-                        ) : (
-                          <div>
-                            <p className="truncate text-sm font-bold text-[#1C2430]">{doc.title}</p>
-                            <p className="text-xs text-slate-500">共 {pageCount} 頁</p>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            appendTargetDocIdRef.current = doc.id;
-                            appendFileInputRef.current?.click();
-                          }}
-                          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-[#383B38] transition hover:bg-[#F2F2F7]"
-                        >
-                          <FilePlus className="h-3.5 w-3.5" />
-                          追加頁
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingDocId(doc.id);
-                            setEditingDocTitle(doc.title);
-                          }}
-                          title="修改文件名稱"
-                          className="rounded-xl p-1.5 text-slate-500 transition hover:bg-slate-100 hover:text-[#383B38]"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (window.confirm(`確定刪除整份文件「${doc.title}」（含 ${pageCount} 頁與答題區）嗎？`)) {
-                              void onDeleteDocument(doc.id);
-                            }
-                          }}
-                          title="刪除整份文件"
-                          className="rounded-xl p-1.5 text-slate-400 transition hover:bg-[#FDECE9] hover:text-[#B55647]"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-            </>
-          )}
-
-          {/* 若為模式 B 批次匯入（或已有學生入座），清楚列出已匯入學生人數與每人頁數 */}
-          {(lesson.mode === 'batch' || students.length > 0) && (
-            <div className="rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE]/55 p-4">
-              <div className="mb-2.5 flex items-center justify-between">
-                <h3 className="text-xs font-extrabold text-[#1C1917]">
-                  {lesson.mode === 'batch'
-                    ? `已匯入學生答卷名單（共 ${students.length} 位學生）`
-                    : `已入座學生名單（共 ${students.length} 位學生）`}
-                </h3>
-                {lesson.mode === 'batch' && (
-                  <span className="rounded-full bg-[#6C7278]/10 px-2 py-0.5 text-[10px] font-extrabold text-[#383B38]">
-                    批次掃描卷模式
-                  </span>
+                        </div>
+                      );
+                    })}
+                  </div>
                 )}
               </div>
-              {students.length === 0 ? (
-                <p className="text-xs text-[#8C7A6B]">目前未有學生答卷。</p>
+            </div>
+          )}
+
+          {/* ══════════════════════════════════════════════════════════════════
+              分頁 2：以學生為中心的文件對照表（每格可單獨補傳／重傳／清除）
+             ══════════════════════════════════════════════════════════════════ */}
+          {activeTab === 'students' && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="relative w-full max-w-xs">
+                  <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8C7A6B]" />
+                  <input
+                    type="text"
+                    value={studentSearch}
+                    onChange={(e) => setStudentSearch(e.target.value)}
+                    placeholder="搜尋學號或學生姓名…"
+                    className="w-full rounded-xl border border-[#DCDCD5] bg-white py-1.5 pr-3 pl-8 text-xs font-medium text-[#1C1917] outline-none focus:border-[#537B9C]"
+                  />
+                </div>
+                <p className="text-[11px] font-medium text-[#6E6259]">
+                  每一格對應一位學生的一份文件：可直接單獨「補傳／重傳 PDF」或「刪除此份報告」（不影響其他文件）。
+                </p>
+              </div>
+
+              {filteredStudents.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[#DCDCD5] bg-white py-10 text-center text-xs text-[#8C7A6B]">
+                  {sortedStudents.length === 0
+                    ? '此功課尚未有學生名單。'
+                    : '找不到符合搜尋條件的學生。'}
+                </div>
               ) : (
-                <div className="grid max-h-40 grid-cols-2 gap-1.5 overflow-y-auto sm:grid-cols-3">
-                  {students
-                    .slice()
-                    .sort((a, b) =>
-                      a.studentKey.localeCompare(b.studentKey, 'zh-Hant', { numeric: true }),
-                    )
-                    .map((stu) => {
-                      const uploadedPages = studentPageData.filter(
-                        (pd) => pd.studentDocId === stu.id && Boolean(pd.customBaseImageUrl),
-                      ).length;
-                      const label = `${stu.studentNo ? `${stu.studentNo} ` : ''}${stu.displayName}`.trim();
-                      return (
-                        <div
-                          key={stu.id}
-                          className="group flex items-center justify-between gap-1.5 rounded-xl border border-[#EFE8DB] bg-white px-2.5 py-1.5 text-xs"
-                        >
-                          <span className="truncate font-bold text-[#1C1917]" title={label}>
-                            {label}
-                          </span>
-                          <div className="flex shrink-0 items-center gap-1">
-                            {lesson.mode === 'batch' && (
-                              <span className="rounded-md bg-[#EDF3EF] px-1.5 py-0.5 text-[10px] font-extrabold text-[#4A6B57] tabular-nums">
-                                {uploadedPages} 頁
-                              </span>
-                            )}
-                            {onDeleteStudent && (
+                <div className="overflow-x-auto rounded-2xl border border-[#E7DFD1] bg-white">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E7DFD1] bg-[#F5F1E8] text-[11px] font-extrabold text-[#57534E]">
+                        <th className="sticky left-0 z-10 bg-[#F5F1E8] px-3.5 py-2.5">
+                          學生（{filteredStudents.length}）
+                        </th>
+                        {sortedDocs.map((doc) => {
+                          const kind = docKindMap.get(doc.id) ?? 'template';
+                          return (
+                            <th key={doc.id} className="min-w-40 px-3 py-2.5">
+                              <div className="truncate text-[#1C1917]">{doc.title}</div>
+                              <div className="text-[10px] font-semibold text-[#8C7A6B]">
+                                {kind === 'per_student' ? '每人獨立文件' : '全班共用範本'}
+                              </div>
+                            </th>
+                          );
+                        })}
+                        {onDeleteStudent && <th className="w-16 px-2 py-2.5 text-center">學生</th>}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F0ECE4]">
+                      {filteredStudents.map((stu) => (
+                        <tr key={stu.id} className="hover:bg-[#FAF8F4]">
+                          <td className="sticky left-0 z-10 bg-white px-3.5 py-2.5 font-extrabold text-[#1C1917] whitespace-nowrap">
+                            {stu.studentKey}
+                          </td>
+
+                          {sortedDocs.map((doc) => {
+                            const kind = docKindMap.get(doc.id) ?? 'template';
+                            const dPages = docPagesMap.get(doc.id) ?? [];
+                            const cellKey = `${stu.id}:${doc.id}`;
+                            const uploadedCount = studentDocCustomPageCountMap.get(cellKey) ?? 0;
+                            const isBusy = cellBusyKey === cellKey;
+
+                            if (kind === 'template') {
+                              return (
+                                <td key={doc.id} className="px-3 py-2">
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#EBF2F7] px-2.5 py-0.5 text-[11px] font-bold text-[#355570]">
+                                    <Check className="h-3 w-3" />
+                                    共用（{dPages.length} 頁）
+                                  </span>
+                                </td>
+                              );
+                            }
+
+                            return (
+                              <td key={doc.id} className="px-3 py-2">
+                                {isBusy ? (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#537B9C]">
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    處理中…
+                                  </span>
+                                ) : uploadedCount > 0 ? (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="inline-flex items-center gap-0.5 rounded-full bg-[#EDF3EF] px-2 py-0.5 text-[11px] font-extrabold text-[#2F4A39]">
+                                      <Check className="h-3 w-3" />
+                                      {uploadedCount} 頁
+                                    </span>
+                                    {onReplaceStudentDocFile && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          cellReplaceTargetRef.current = {
+                                            documentId: doc.id,
+                                            studentDocId: stu.id,
+                                            studentLabel: stu.studentKey,
+                                            docTitle: doc.title,
+                                          };
+                                          cellFileInputRef.current?.click();
+                                        }}
+                                        title={`重新上載「${stu.studentKey}」的《${doc.title}》`}
+                                        className="inline-flex items-center gap-0.5 rounded-lg border border-[#DCDCD5] bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#355570] hover:bg-[#EBF2F7]"
+                                      >
+                                        <RefreshCw className="h-2.5 w-2.5" />
+                                        重傳
+                                      </button>
+                                    )}
+                                    {onClearStudentDocFile && (
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          if (
+                                            !window.confirm(
+                                              `確定刪除「${stu.studentKey}」的《${doc.title}》？（不影響該學生其他文件）`,
+                                            )
+                                          ) {
+                                            return;
+                                          }
+                                          setCellBusyKey(cellKey);
+                                          try {
+                                            await onClearStudentDocFile({
+                                              documentId: doc.id,
+                                              studentDocId: stu.id,
+                                              pageIds: dPages.map((p) => p.id),
+                                              studentLabel: stu.studentKey,
+                                              docTitle: doc.title,
+                                            });
+                                          } finally {
+                                            setCellBusyKey(null);
+                                          }
+                                        }}
+                                        title={`刪除此學生的《${doc.title}》`}
+                                        className="rounded-lg border border-[#DCDCD5] bg-white p-1 text-[#8C7A6B] hover:border-rose-200 hover:bg-rose-50 hover:text-[#B55647]"
+                                      >
+                                        <Trash2 className="h-2.5 w-2.5" />
+                                      </button>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-[11px] font-semibold text-[#A8A095]">
+                                      未上載
+                                    </span>
+                                    {onReplaceStudentDocFile && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          cellReplaceTargetRef.current = {
+                                            documentId: doc.id,
+                                            studentDocId: stu.id,
+                                            studentLabel: stu.studentKey,
+                                            docTitle: doc.title,
+                                          };
+                                          cellFileInputRef.current?.click();
+                                        }}
+                                        className="inline-flex items-center gap-0.5 rounded-lg border border-[#C6DACB] bg-[#EDF3EF] px-2 py-0.5 text-[10px] font-extrabold text-[#2F4A39] hover:bg-[#DFECE4]"
+                                      >
+                                        <Upload className="h-2.5 w-2.5" />
+                                        補傳
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
+                              </td>
+                            );
+                          })}
+
+                          {onDeleteStudent && (
+                            <td className="px-2 py-2 text-center">
                               <button
                                 type="button"
                                 onClick={() => {
                                   if (
                                     window.confirm(
-                                      `確定刪除學生「${label}」的整份答卷、批改與分數紀錄嗎？此操作無法還原。`,
+                                      `確定刪除學生「${stu.studentKey}」整筆紀錄（包括所有答卷、報告與評分）？`,
                                     )
                                   ) {
-                                    void onDeleteStudent(stu.id, label);
+                                    void onDeleteStudent(stu.id, stu.studentKey);
                                   }
                                 }}
-                                title={`刪除 ${label} 的答卷`}
-                                className="rounded-md p-0.5 text-[#8C7A6B] transition hover:bg-rose-50 hover:text-[#B55647]"
+                                title={`刪除學生「${stu.studentKey}」`}
+                                className="rounded-lg p-1.5 text-[#8C7A6B] hover:bg-rose-50 hover:text-[#B55647]"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
+                            </td>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )}
             </div>
           )}
+
+          {/* ══════════════════════════════════════════════════════════════════
+              分頁 3：功課設定與學生 QR Code
+             ══════════════════════════════════════════════════════════════════ */}
+          {activeTab === 'settings' && (
+            <div className="space-y-4">
+              <form
+                onSubmit={(e) => void handleSaveMeta(e)}
+                className="rounded-2xl border border-[#E7DFD1] bg-white p-4"
+              >
+                <h3 className="mb-3 text-xs font-extrabold text-[#1C1917]">功課基本資料</h3>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div className="sm:col-span-2">
+                    <label className="mb-1 block text-[11px] font-bold text-[#57534E]">
+                      功課名稱
+                    </label>
+                    <input
+                      type="text"
+                      value={lessonTitle}
+                      onChange={(e) => setLessonTitle(e.target.value)}
+                      className="w-full rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] px-3 py-2 text-sm font-semibold text-[#1C1917] outline-none focus:border-[#537B9C] focus:bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[11px] font-bold text-[#57534E]">
+                      課堂代碼（Work Code）
+                    </label>
+                    <input
+                      type="text"
+                      value={workCode}
+                      onChange={(e) => setWorkCode(e.target.value.toUpperCase())}
+                      className="w-full rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] px-3 py-2 font-mono text-sm font-bold text-[#1C1917] outline-none focus:border-[#537B9C] focus:bg-white"
+                    />
+                  </div>
+                </div>
+                <div className="mt-3 flex justify-end">
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-[#383B38] px-4 py-1.5 text-xs font-extrabold text-white hover:bg-[#272A27]"
+                  >
+                    儲存名稱與代碼
+                  </button>
+                </div>
+              </form>
+
+              <div className="flex flex-col items-center gap-4 rounded-2xl border border-[#E7DFD1] bg-white p-4 sm:flex-row">
+                {qrDataUrl && (
+                  <img
+                    src={qrDataUrl}
+                    alt="學生入座 QR Code"
+                    className="h-32 w-32 shrink-0 rounded-2xl border border-[#E7DFD1] bg-white p-1.5"
+                  />
+                )}
+                <div className="min-w-0 flex-1 space-y-2 text-center sm:text-left">
+                  <div className="text-xs font-extrabold text-[#1C1917]">
+                    學生掃碼入座連結（Work Code：{activeWorkCode}）
+                  </div>
+                  <div className="truncate rounded-xl border border-[#EFECE4] bg-[#FAF9F6] px-3 py-1.5 font-mono text-xs text-[#57534E]">
+                    {joinUrl}
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-2 sm:justify-start">
+                    <button
+                      type="button"
+                      onClick={() => void handleCopyJoinLink()}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCDCD5] bg-white px-3 py-1.5 text-xs font-bold text-[#1C1917] hover:bg-[#F3EDE2]"
+                    >
+                      {copiedLink ? (
+                        <Check className="h-3.5 w-3.5 text-[#3F5F4B]" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" />
+                      )}
+                      {copiedLink ? '已複製連結' : '複製學生連結'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowBigQr(true)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#537B9C] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#456987]"
+                    >
+                      <QrCode className="h-3.5 w-3.5" />
+                      投屏大 QR Code
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDownloadQrPng}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCDCD5] bg-white px-3 py-1.5 text-xs font-bold text-[#57534E] hover:bg-[#F3EDE2]"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      下載 QR PNG
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* 底部確認列：上載／追加／刪除完文件後，由老師主動點擊「確定並進入工作紙」 */}
-        <div className="flex items-center justify-between border-t border-[#EFE8DB] bg-[#FAF6EE]/80 px-6 py-3.5">
-          <p className="text-xs font-semibold text-[#6E6259]">
-            {lesson.mode === 'batch' ? (
-              <>
-                已匯入 <span className="font-extrabold text-[#383B38]">{students.length}</span> 位學生 · 基準範本{' '}
-                <span className="font-extrabold text-[#1C1917]">{pages.length}</span> 頁
-              </>
-            ) : (
-              <>
-                已上載 <span className="font-extrabold text-[#1C1917]">{documents.length}</span> 份文件 · 共{' '}
-                <span className="font-extrabold text-[#1C1917]">{pages.length}</span> 頁
-                {progress ? '（正在上載解析中…）' : '（可繼續上載或刪改）'}
-              </>
-            )}
-          </p>
+        {/* 底部操作列 */}
+        <div className="flex items-center justify-between border-t border-[#E7DFD1] bg-white px-5 py-3">
+          <span className="text-xs font-semibold text-[#8C7A6B]">
+            共 {sortedStudents.length} 位學生 · {sortedDocs.length} 份文件
+          </span>
           <button
             type="button"
-            disabled={progress !== null}
             onClick={onClose}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-[#6C7278] px-5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#5B6167] disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-[#575A5E] px-5 py-2 text-xs font-extrabold text-white transition hover:bg-[#45484C]"
           >
             <Check className="h-3.5 w-3.5" />
-            確定並進入工作紙
+            完成並返回工作紙
           </button>
         </div>
       </div>
 
       {showBigQr && (
         <StudentJoinQrModal
-          lessonTitle={lessonTitle.trim() || lesson.title}
+          lessonTitle={lessonTitle || lesson.title}
           workCode={activeWorkCode}
           onClose={() => setShowBigQr(false)}
         />

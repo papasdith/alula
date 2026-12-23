@@ -17,6 +17,7 @@ import {
 import {
   appendBatchStudentsToExistingLesson,
   attachPerStudentReportsToLesson,
+  replaceStudentDocumentFile,
   broadcastLessonEvent,
   createBlankPageImage,
   documentRepo,
@@ -1192,6 +1193,35 @@ export function PrepPage() {
                 : `已成功附加 ${res.attachedCount} 份個人報告至《${documentTitle}》！可於批改頁並排檢視及合併匯出 PDF`,
               'success',
             );
+          }}
+          onReplaceStudentDocFile={async ({
+            documentId,
+            studentDocId,
+            file,
+            studentLabel,
+            docTitle,
+          }) => {
+            const res = await replaceStudentDocumentFile({
+              lessonId: lesson.id,
+              documentId,
+              studentDocId,
+              file,
+            });
+            await reloadBundle();
+            store.showToast(
+              `已更新「${studentLabel}」的《${docTitle}》（${res.pageCount} 頁）`,
+              'success',
+            );
+          }}
+          onClearStudentDocFile={async ({
+            studentDocId,
+            pageIds,
+            studentLabel,
+            docTitle,
+          }) => {
+            await studentRepo.clearStudentDocumentBaseImages(studentDocId, pageIds);
+            await reloadBundle();
+            store.showToast(`已刪除「${studentLabel}」的《${docTitle}》`, 'info');
           }}
           onClose={() => store.setFilesModalOpen(false)}
         />
