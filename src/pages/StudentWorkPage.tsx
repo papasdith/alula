@@ -45,6 +45,11 @@ import { WorksheetBoard } from '@/canvas/WorksheetBoard';
 import { exportStudentPdf } from '@/canvas/exportStudentPdf';
 import { formatRemainingSeconds } from '@/components/ClassroomControlPopover';
 import {
+  PageViewModeToggle,
+  ScrollPagesStack,
+  usePageViewMode,
+} from '@/components/ScrollPagesStack';
+import {
   STUDENT_HIGHLIGHTER_COLORS,
   STUDENT_INK_COLORS,
   StudentToolDock,
@@ -81,6 +86,8 @@ export function StudentWorkPage({
   const [activeDocId, setActiveDocId] = useState<string | null>(null);
   const [activePageId, setActivePageId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
+  const [pageViewMode, setPageViewMode] = usePageViewMode('alula_student_view_mode_v1');
+  const [scrollToPageNonce, setScrollToPageNonce] = useState(0);
 
   // 學生端獨立工具狀態（避免染紅老師端預設硃砂紅）
   const [activeTool, setActiveTool] = useState<ToolType>('pen');
@@ -1012,29 +1019,38 @@ export function StudentWorkPage({
               </div>
             )}
             {docPages.length > 1 && (
-              <div className="flex items-center rounded-xl border border-slate-200 bg-[#F2F2F7]/70 p-0.5 text-xs font-bold text-[#383B38]">
-                <button
-                  type="button"
-                  onClick={() => handleStepPage(-1)}
-                  disabled={activePageIndex <= 0}
-                  title="上一頁"
-                  className="rounded-lg p-1 transition hover:bg-white disabled:opacity-30"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <span className="min-w-12 px-1.5 text-center tabular-nums">
-                  {activePageIndex + 1} / {docPages.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => handleStepPage(1)}
-                  disabled={activePageIndex < 0 || activePageIndex >= docPages.length - 1}
-                  title="下一頁"
-                  className="rounded-lg p-1 transition hover:bg-white disabled:opacity-30"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
+              <>
+                <PageViewModeToggle mode={pageViewMode} onChange={setPageViewMode} compact />
+                <div className="flex items-center rounded-xl border border-slate-200 bg-[#F2F2F7]/70 p-0.5 text-xs font-bold text-[#383B38]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleStepPage(-1);
+                      setScrollToPageNonce((n) => n + 1);
+                    }}
+                    disabled={activePageIndex <= 0}
+                    title="上一頁"
+                    className="rounded-lg p-1 transition hover:bg-white disabled:opacity-30"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <span className="min-w-12 px-1.5 text-center tabular-nums">
+                    {activePageIndex + 1} / {docPages.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleStepPage(1);
+                      setScrollToPageNonce((n) => n + 1);
+                    }}
+                    disabled={activePageIndex < 0 || activePageIndex >= docPages.length - 1}
+                    title="下一頁"
+                    className="rounded-lg p-1 transition hover:bg-white disabled:opacity-30"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </>
             )}
 
             <button
@@ -1201,7 +1217,82 @@ export function StudentWorkPage({
       })()}
 
       {/* 主紙張作答畫布 */}
-      {activePage ? (
+      {docPages.length > 0 && pageViewMode === 'scroll' ? (
+        <ScrollPagesStack
+          pages={docPages}
+          activePageId={activePage?.id ?? null}
+          zoom={zoom}
+          onZoomChange={setZoom}
+          scrollToActiveNonce={scrollToPageNonce}
+          onVisiblePageChange={(pid) => setActivePageId(pid)}
+          renderPage={(p) => {
+            const pd = bundle.studentPageData.find(
+              (item) => item.studentDocId === student.id && item.pageId === p.id,
+            ) ?? null;
+            const pZones = bundle.zones
+              .filter((z) => z.pageId === p.id)
+              .sort((a, b) => a.sortOrder - b.sortOrder);
+            const pScopeKey = `${bundle.lesson.id}:${student.id}:${p.id}:student`;
+            return (
+              <WorksheetBoard
+                page={p}
+                embeddedInScrollStack
+                baseImageUrlOverride={pd?.customBaseImageUrl}
+                editableLayer="student"
+                activeTool={activeTool}
+                color={activeTool === 'highlighter' ? highlighterColor : inkColor}
+                penWidthRatio={penWidthRatio}
+                highlighterWidthRatio={highlighterWidthRatio}
+                activeStampId=""
+                applePencilOnly={applePencilOnly}
+                doubleTapSwitchEnabled={doubleTapSwitchEnabled}
+                studentStrokes={pd?.studentStrokes ?? []}
+                studentTexts={pd?.studentTexts ?? []}
+                feedbackStrokes={pd?.feedbackStrokes ?? []}
+                feedbackTexts={pd?.feedbackTexts ?? []}
+                stickers={pd?.stickers ?? []}
+                zones={pZones}
+                zoneScoreMap={studentZoneScoreMap}
+                selectedZoneId={null}
+                viewingSchemeZoneId={null}
+                zoom={zoom}
+                onZoomChange={setZoom}
+                onSelectZone={() => {}}
+                onToggleScheme={() => {}}
+                onCommitStrokes={(prev, next, kind, label) => {
+                  const curTexts = pd?.studentTexts ?? [];
+                  const cmd = createCommand({
+                    kind,
+                    label,
+                    scopeKey: pScopeKey,
+                    execute: () => applyStudentPagePatch(p.id, [...next], curTexts),
+                    undo: () => applyStudentPagePatch(p.id, [...prev], curTexts),
+                  });
+                  workspaceHistory.getStack(pScopeKey).push(cmd);
+                  setActivePageId(p.id);
+                  syncHistoryUi(pScopeKey);
+                }}
+                onCommitTexts={(prev, next, kind, label) => {
+                  const curStrokes = pd?.studentStrokes ?? [];
+                  const cmd = createCommand({
+                    kind,
+                    label,
+                    scopeKey: pScopeKey,
+                    execute: () => applyStudentPagePatch(p.id, curStrokes, [...next]),
+                    undo: () => applyStudentPagePatch(p.id, curStrokes, [...prev]),
+                  });
+                  workspaceHistory.getStack(pScopeKey).push(cmd);
+                  setActivePageId(p.id);
+                  syncHistoryUi(pScopeKey);
+                }}
+                onGestureUndo={() => runScopedUndo(pScopeKey)}
+                onGestureRedo={() => runScopedRedo(pScopeKey)}
+                onQuickSwitchPenEraser={handleQuickSwitchPenEraser}
+              />
+            );
+          }}
+        />
+      ) : activePage ? (
         <WorksheetBoard
           page={activePage}
           baseImageUrlOverride={activeStudentPageData?.customBaseImageUrl}

@@ -23,6 +23,11 @@ import {
 import { WorksheetBoard } from '@/canvas/WorksheetBoard';
 import { exportStudentPdf } from '@/canvas/exportStudentPdf';
 import { VoiceAudioPlayer } from '@/components/VoiceAudioPlayer';
+import {
+  PageViewModeToggle,
+  ScrollPagesStack,
+  usePageViewMode,
+} from '@/components/ScrollPagesStack';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
 export interface StudentReadOnlyPreviewPageProps {
@@ -47,6 +52,8 @@ export function StudentReadOnlyPreviewPage({
   const [activeDocId, setActiveDocId] = useState<string | null>(null);
   const [activePageId, setActivePageId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
+  const [pageViewMode, setPageViewMode] = usePageViewMode('alula_preview_view_mode_v1');
+  const [scrollToPageNonce, setScrollToPageNonce] = useState(0);
 
   // 檢視圖層開關
   const [showScores, setShowScores] = useState(true);
@@ -378,33 +385,40 @@ export function StudentReadOnlyPreviewPage({
             )}
 
             {docPages.length > 1 && (
-              <div className="flex items-center rounded-xl border border-[#E7DFD1] bg-white p-0.5 text-xs font-bold text-[#1C1917]">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (activePageIndex > 0) setActivePageId(docPages[activePageIndex - 1].id);
-                  }}
-                  disabled={activePageIndex <= 0}
-                  className="rounded-lg p-1 hover:bg-[#F6F2EA] disabled:opacity-30"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <span className="min-w-12 px-1.5 text-center tabular-nums">
-                  {activePageIndex + 1} / {docPages.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (activePageIndex < docPages.length - 1) {
-                      setActivePageId(docPages[activePageIndex + 1].id);
-                    }
-                  }}
-                  disabled={activePageIndex < 0 || activePageIndex >= docPages.length - 1}
-                  className="rounded-lg p-1 hover:bg-[#F6F2EA] disabled:opacity-30"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
+              <>
+                <PageViewModeToggle mode={pageViewMode} onChange={setPageViewMode} compact />
+                <div className="flex items-center rounded-xl border border-[#E7DFD1] bg-white p-0.5 text-xs font-bold text-[#1C1917]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (activePageIndex > 0) {
+                        setActivePageId(docPages[activePageIndex - 1].id);
+                        setScrollToPageNonce((n) => n + 1);
+                      }
+                    }}
+                    disabled={activePageIndex <= 0}
+                    className="rounded-lg p-1 hover:bg-[#F6F2EA] disabled:opacity-30"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <span className="min-w-12 px-1.5 text-center tabular-nums">
+                    {activePageIndex + 1} / {docPages.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (activePageIndex < docPages.length - 1) {
+                        setActivePageId(docPages[activePageIndex + 1].id);
+                        setScrollToPageNonce((n) => n + 1);
+                      }
+                    }}
+                    disabled={activePageIndex < 0 || activePageIndex >= docPages.length - 1}
+                    className="rounded-lg p-1 hover:bg-[#F6F2EA] disabled:opacity-30"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </>
             )}
 
             <button
@@ -481,7 +495,63 @@ export function StudentReadOnlyPreviewPage({
 
       {/* 主體：純唯讀紙張 + 可收合右側氣泡評語邊欄 */}
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        {displayPage ? (
+        {docPages.length > 0 && pageViewMode === 'scroll' ? (
+          <ScrollPagesStack
+            pages={docPages}
+            activePageId={activePage?.id ?? null}
+            zoom={zoom}
+            onZoomChange={setZoom}
+            scrollToActiveNonce={scrollToPageNonce}
+            onVisiblePageChange={(pid) => setActivePageId(pid)}
+            renderPage={(p) => {
+              const pd = bundle.studentPageData.find(
+                (item) => item.studentDocId === student.id && item.pageId === p.id,
+              ) ?? null;
+              const pZones = showScores
+                ? bundle.zones
+                    .filter((z) => z.pageId === p.id)
+                    .sort((a, b) => a.sortOrder - b.sortOrder)
+                : [];
+              const pDisplay = {
+                ...p,
+                masterStrokes: showMaster ? p.masterStrokes : [],
+                masterTexts: showMaster ? p.masterTexts : [],
+              };
+              return (
+                <WorksheetBoard
+                  page={pDisplay}
+                  embeddedInScrollStack
+                  baseImageUrlOverride={pd?.customBaseImageUrl}
+                  pageOffsetX={pd?.pageOffsetX ?? 0}
+                  pageOffsetY={pd?.pageOffsetY ?? 0}
+                  editableLayer="student"
+                  activeTool="hand"
+                  color="#1C1917"
+                  penWidthRatio={0.0034}
+                  highlighterWidthRatio={0.02}
+                  activeStampId=""
+                  applePencilOnly={false}
+                  doubleTapSwitchEnabled={false}
+                  studentStrokes={pd?.studentStrokes ?? []}
+                  studentTexts={pd?.studentTexts ?? []}
+                  feedbackStrokes={showFeedback ? (pd?.feedbackStrokes ?? []) : []}
+                  feedbackTexts={showFeedback ? (pd?.feedbackTexts ?? []) : []}
+                  stickers={showFeedback ? (pd?.stickers ?? []) : []}
+                  zones={pZones}
+                  zoneScoreMap={studentZoneScoreMap}
+                  selectedZoneId={null}
+                  viewingSchemeZoneId={null}
+                  zoom={zoom}
+                  onZoomChange={setZoom}
+                  onSelectZone={() => {}}
+                  onToggleScheme={() => {}}
+                  onCommitStrokes={() => {}}
+                  onCommitTexts={() => {}}
+                />
+              );
+            }}
+          />
+        ) : displayPage ? (
           <WorksheetBoard
             page={displayPage}
             baseImageUrlOverride={activeStudentPageData?.customBaseImageUrl}

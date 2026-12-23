@@ -63,6 +63,7 @@ import { RubricGradingPanel } from '@/components/RubricGradingPanel';
 import { StudentJoinQrModal } from '@/components/StudentJoinQrModal';
 import { MarkingSchemeCard } from '@/components/MarkingSchemeCard';
 import { MarkingSchemeFullscreenModal } from '@/components/MarkingSchemeFullscreenModal';
+import { ScrollPagesStack, usePageViewMode } from '@/components/ScrollPagesStack';
 import { PageGridModal } from '@/components/PageGridModal';
 import { ScoringFormulaModal } from '@/components/ScoringFormulaModal';
 import { TeacherExportPdfModal } from '@/components/TeacherExportPdfModal';
@@ -154,6 +155,8 @@ export function GradingPage() {
   const [secondaryPageId, setSecondaryPageId] = useState<string | null>(null);
   const [secondaryZoom, setSecondaryZoom] = useState(1);
   const [splitDocWideLeft, setSplitDocWideLeft] = useState(false);
+  const [pageViewMode, setPageViewMode] = usePageViewMode('alula_grading_view_mode_v1');
+  const [scrollToPageNonce, setScrollToPageNonce] = useState(0);
   const [activeUndoScopeKey, setActiveUndoScopeKey] = useState<string | null>(null);
   const [classroomControl, setClassroomControl] = useState<ClassroomControlState>({
     frozen: false,
@@ -2310,6 +2313,8 @@ export function GradingPage() {
             setIsExportModalOpen(true);
           }
         }}
+        pageViewMode={pageViewMode}
+        onChangePageViewMode={setPageViewMode}
         onToggleFullscreen={() => void toggleFullscreen()}
       />
 
@@ -2558,6 +2563,7 @@ export function GradingPage() {
               if (target) {
                 setFocusZoneState(null);
                 store.setActivePageId(target.id);
+                setScrollToPageNonce((n) => n + 1);
               }
             }}
             onStepQuestion={
@@ -2568,11 +2574,163 @@ export function GradingPage() {
             isFullscreen={isFullscreen}
             onSelectStudent={store.setActiveStudentId}
             onStepStudent={stepStudent}
-            onStepPage={stepPage}
+            onStepPage={(delta) => {
+              stepPage(delta);
+              setScrollToPageNonce((n) => n + 1);
+            }}
             onToggleFullscreen={() => void toggleFullscreen()}
           />
 
-          {activePage ? (
+          {docPages.length > 0 && pageViewMode === 'scroll' ? (
+            <ScrollPagesStack
+              pages={docPages}
+              activePageId={activePage?.id ?? null}
+              zoom={zoom}
+              onZoomChange={store.setZoom}
+              zoomPillSide="left"
+              isFullscreen={isFullscreen}
+              scrollToActiveNonce={scrollToPageNonce}
+              onVisiblePageChange={(pid) => {
+                if (pid !== activePage?.id) {
+                  store.setActivePageId(pid);
+                }
+              }}
+              renderPage={(p) => {
+                const pd =
+                  studentPageData.find(
+                    (item) => item.studentDocId === activeStudent.id && item.pageId === p.id,
+                  ) ?? null;
+                const pZones = zones
+                  .filter((z) => z.pageId === p.id)
+                  .sort((a, b) => a.sortOrder - b.sortOrder);
+                const pScopeKey = `${lesson.id}:${activeStudent.id}:${p.id}:grading`;
+                const pStrokes = pd?.feedbackStrokes ?? [];
+                const pTexts = pd?.feedbackTexts ?? [];
+                const pStickers = pd?.stickers ?? [];
+                return (
+                  <WorksheetBoard
+                    page={p}
+                    embeddedInScrollStack
+                    baseImageUrlOverride={pd?.customBaseImageUrl}
+                    pageOffsetX={pd?.pageOffsetX ?? 0}
+                    pageOffsetY={pd?.pageOffsetY ?? 0}
+                    editableLayer="feedback"
+                    activeTool={tool.activeTool === 'zone' ? 'pen' : tool.activeTool}
+                    color={tool.activeTool === 'highlighter' ? tool.highlighterColor : tool.color}
+                    penWidthRatio={tool.penWidthRatio}
+                    highlighterWidthRatio={tool.highlighterWidthRatio}
+                    activeStampId={tool.activeStampId}
+                    stickerBgStyle={tool.stickerBgStyle}
+                    customComments={customComments}
+                    customScoreStamps={customScoreStamps}
+                    customBookmarkTags={customBookmarkTags}
+                    applePencilOnly={tool.applePencilOnly}
+                    doubleTapSwitchEnabled={tool.doubleTapSwitchEnabled}
+                    studentStrokes={pd?.studentStrokes ?? []}
+                    studentTexts={pd?.studentTexts ?? []}
+                    feedbackStrokes={pStrokes}
+                    feedbackTexts={pTexts}
+                    stickers={pStickers}
+                    zones={pZones}
+                    zoneScoreMap={zoneScoreMap}
+                    onZoneScoreChange={(zoneId, score) => void handleZoneScoreChange(zoneId, score)}
+                    selectedZoneId={viewingSchemeZoneId}
+                    viewingSchemeZoneId={viewingSchemeZoneId}
+                    focusZoneId={focusZoneState?.zoneId ?? null}
+                    focusZoneNonce={focusZoneState?.nonce ?? 0}
+                    zoom={zoom}
+                    zoomPillSide="left"
+                    isFullscreen={isFullscreen}
+                    onZoomChange={store.setZoom}
+                    onToggleFullscreen={() => void toggleFullscreen()}
+                    onSelectZone={(id) => handleFocusZoneOnly(id)}
+                    onToggleScheme={(id) => handleSelectZoneForScheme(id, true, true)}
+                    onCommitStrokes={(prev, next, kind, label) => {
+                      const stuId = activeStudent.id;
+                      const pid = p.id;
+                      const curTexts = pd?.feedbackTexts ?? [];
+                      const curStickers = pd?.stickers ?? [];
+                      workspaceHistory.getStack(pScopeKey).push(
+                        createCommand({
+                          kind,
+                          label,
+                          scopeKey: pScopeKey,
+                          execute: () => applyFeedbackLocally(stuId, pid, [...next], curTexts, curStickers),
+                          undo: () => applyFeedbackLocally(stuId, pid, [...prev], curTexts, curStickers),
+                        }),
+                      );
+                      setActiveUndoScopeKey(pScopeKey);
+                      syncHistoryUi(pScopeKey);
+                    }}
+                    onCommitTexts={(prev, next, kind, label) => {
+                      const stuId = activeStudent.id;
+                      const pid = p.id;
+                      const curStrokes = pd?.feedbackStrokes ?? [];
+                      const curStickers = pd?.stickers ?? [];
+                      workspaceHistory.getStack(pScopeKey).push(
+                        createCommand({
+                          kind,
+                          label,
+                          scopeKey: pScopeKey,
+                          execute: () => applyFeedbackLocally(stuId, pid, curStrokes, [...next], curStickers),
+                          undo: () => applyFeedbackLocally(stuId, pid, curStrokes, [...prev], curStickers),
+                        }),
+                      );
+                      setActiveUndoScopeKey(pScopeKey);
+                      syncHistoryUi(pScopeKey);
+                    }}
+                    onCommitStickers={(prev, next, kind, label) => {
+                      const stuId = activeStudent.id;
+                      const pid = p.id;
+                      const curStrokes = pd?.feedbackStrokes ?? [];
+                      const curTexts = pd?.feedbackTexts ?? [];
+                      workspaceHistory.getStack(pScopeKey).push(
+                        createCommand({
+                          kind,
+                          label,
+                          scopeKey: pScopeKey,
+                          execute: () => applyFeedbackLocally(stuId, pid, curStrokes, curTexts, [...next]),
+                          undo: () => applyFeedbackLocally(stuId, pid, curStrokes, curTexts, [...prev]),
+                        }),
+                      );
+                      setActiveUndoScopeKey(pScopeKey);
+                      syncHistoryUi(pScopeKey);
+                    }}
+                    onUploadVoiceNote={(blob, ext) =>
+                      uploadVoiceNoteToStorage(lesson.id, `${activeStudent.id}_${Date.now()}`, blob, ext)
+                    }
+                    onBatchDeleteItems={({ strokeIds, textIds, stickerIds }) => {
+                      const stuId = activeStudent.id;
+                      const pid = p.id;
+                      const prevS = [...pStrokes];
+                      const prevT = [...pTexts];
+                      const prevSt = [...pStickers];
+                      const sSet = new Set(strokeIds);
+                      const tSet = new Set(textIds);
+                      const stSet = new Set(stickerIds);
+                      const nextS = prevS.filter((x) => !sSet.has(x.id));
+                      const nextT = prevT.filter((x) => !tSet.has(x.id));
+                      const nextSt = prevSt.filter((x) => !stSet.has(x.id));
+                      workspaceHistory.getStack(pScopeKey).push(
+                        createCommand({
+                          kind: 'stroke:erase',
+                          label: '框選刪除物件',
+                          scopeKey: pScopeKey,
+                          execute: () => applyFeedbackLocally(stuId, pid, nextS, nextT, nextSt),
+                          undo: () => applyFeedbackLocally(stuId, pid, prevS, prevT, prevSt),
+                        }),
+                      );
+                      setActiveUndoScopeKey(pScopeKey);
+                      syncHistoryUi(pScopeKey);
+                    }}
+                    onGestureUndo={() => runScopedUndo(pScopeKey)}
+                    onGestureRedo={() => runScopedRedo(pScopeKey)}
+                    onQuickSwitchPenEraser={handleQuickSwitchPenEraser}
+                  />
+                );
+              }}
+            />
+          ) : activePage ? (
             <WorksheetBoard
               page={activePage}
               baseImageUrlOverride={currentPageData?.customBaseImageUrl}

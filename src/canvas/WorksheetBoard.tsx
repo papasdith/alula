@@ -87,6 +87,8 @@ export interface WorksheetBoardProps {
   onGestureRedo?: () => void;
   onQuickSwitchPenEraser?: () => void;
   onSwipeHorizontal?: (delta: -1 | 1) => void;
+  /** 連續垂直捲動模式：嵌入於外層 ScrollPagesStack 時，不各自建立獨立捲軸與縮放浮球 */
+  embeddedInScrollStack?: boolean;
 }
 
 function rectsIntersect(a: NormalizedRect, b: NormalizedRect): boolean {
@@ -158,6 +160,7 @@ export function WorksheetBoard({
   onZoomChange,
   zoomPillSide = 'right',
   isFullscreen = false,
+  embeddedInScrollStack = false,
   onSelectZone,
   onToggleScheme,
   onCreateZone,
@@ -1699,7 +1702,13 @@ export function WorksheetBoard({
           : 'cursor-crosshair';
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#F6F2EA]">
+    <div
+      className={
+        embeddedInScrollStack
+          ? 'relative flex w-full flex-col'
+          : 'relative flex min-h-0 flex-1 flex-col overflow-hidden bg-[#F6F2EA]'
+      }
+    >
       <div
         ref={scrollerRef}
         onTouchStart={(e) => {
@@ -1715,7 +1724,7 @@ export function WorksheetBoard({
             return;
           }
           scrollerPinchRef.current = null;
-          if (!onSwipeHorizontal || e.touches.length !== 1 || zoom > 1.05) {
+          if (embeddedInScrollStack || !onSwipeHorizontal || e.touches.length !== 1 || zoom > 1.05) {
             touchSwipeRef.current = null;
             return;
           }
@@ -1780,9 +1789,13 @@ export function WorksheetBoard({
           touchSwipeRef.current = null;
           scrollerPinchRef.current = null;
         }}
-        className={`flex-1 select-none overflow-auto overscroll-none [-webkit-overflow-scrolling:touch] ${
-          isFullscreen ? 'px-1.5 pt-2 pb-24' : 'px-3 pt-7 pb-32'
-        }`}
+        className={
+          embeddedInScrollStack
+            ? 'w-full select-none overflow-visible px-1 py-1'
+            : `flex-1 select-none overflow-auto overscroll-none [-webkit-overflow-scrolling:touch] ${
+                isFullscreen ? 'px-1.5 pt-2 pb-24' : 'px-3 pt-7 pb-32'
+              }`
+        }
       >
         <div className="mx-auto w-fit">
           <div
@@ -2212,6 +2225,7 @@ export function WorksheetBoard({
         </div>
       </div>
 
+      {!embeddedInScrollStack && (
       <div
         className={`absolute bottom-2.5 z-25 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/88 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md ${
           zoomPillSide === 'left' ? 'left-2.5' : 'right-2.5'
@@ -2242,6 +2256,7 @@ export function WorksheetBoard({
           <ZoomIn className="h-3.5 w-3.5" />
         </button>
       </div>
+      )}
     </div>
   );
 }

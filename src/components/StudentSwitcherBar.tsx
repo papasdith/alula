@@ -21,6 +21,7 @@ import {
   type StudentDoc,
 } from '@/core';
 import { UiFontScalePicker } from './UiFontScalePicker';
+import { PageViewModeToggle, type PageViewMode } from './ScrollPagesStack';
 
 export type GradingViewMode = 'matrix' | 'single' | 'by_page' | 'by_question';
 
@@ -62,6 +63,8 @@ export interface StudentSwitcherBarProps {
   onOpenScoringFormula?: () => void;
   hasCustomScoringFormula?: boolean;
   classroomControlNode?: React.ReactNode;
+  pageViewMode?: PageViewMode;
+  onChangePageViewMode?: (mode: PageViewMode) => void;
   onToggleFullscreen: () => void;
 }
 
@@ -98,6 +101,8 @@ export function StudentSwitcherBar({
   onOpenScoringFormula,
   hasCustomScoringFormula = false,
   classroomControlNode,
+  pageViewMode = 'single',
+  onChangePageViewMode,
   onToggleFullscreen,
 }: StudentSwitcherBarProps) {
   const [showFullscreenMenu, setShowFullscreenMenu] = useState(false);
@@ -289,8 +294,30 @@ export function StudentSwitcherBar({
                   </div>
                 )}
 
+                {onChangePageViewMode && pageCount > 1 && (
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-[#7A7972]">閱讀／書寫方式</span>
+                    <PageViewModeToggle
+                      mode={pageViewMode}
+                      onChange={(m) => {
+                        onChangePageViewMode(m);
+                        setShowFullscreenMenu(false);
+                      }}
+                      compact
+                    />
+                  </div>
+                )}
+
                 <div className="grid grid-cols-2 gap-1.5 text-xs font-bold">
-                  {onToggleSplitMarking && (
+                  {onChangePageViewMode && pageCount > 1 && (
+              <PageViewModeToggle
+                mode={pageViewMode}
+                onChange={onChangePageViewMode}
+                compact
+              />
+            )}
+
+            {onToggleSplitMarking && (
                     <button
                       type="button"
                       onClick={() => {
@@ -649,6 +676,14 @@ export function StudentSwitcherBar({
                   );
                 })}
               </div>
+            )}
+
+            {onChangePageViewMode && pageCount > 1 && (
+              <PageViewModeToggle
+                mode={pageViewMode}
+                onChange={onChangePageViewMode}
+                compact
+              />
             )}
 
             {onToggleSplitMarking && (
