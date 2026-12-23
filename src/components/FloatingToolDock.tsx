@@ -246,8 +246,11 @@ export function FloatingToolDock({
       stampLongPressedRef.current = false;
       return;
     }
-    if (activeTool === 'stamp' && openPopover === 'stamp') {
-      onSelectTool('stamp'); // Untick 進入免誤觸瀏覽模式
+    // 從其他工具切回貼紙工具時，直接沿用上一次所選貼紙（activeStampId）立即蓋印，唔使重開貼紙庫重頭揀；
+    // 已處於貼紙工具時再點一下，才展開／收合完整貼紙庫換款。
+    if (activeTool !== 'stamp') {
+      onTogglePopover(null);
+      onSelectStamp(activeStampId);
       return;
     }
     onTogglePopover(openPopover === 'stamp' ? null : 'stamp');
@@ -984,7 +987,7 @@ export function FloatingToolDock({
               }}
               onClick={handleStampDockClick}
               aria-label="貼紙庫"
-              title={`短按：開啟完整貼紙庫（目前：${stampButtonLabel}）｜長按：展開同類貼紙速選條`}
+              title={`點一下：直接用上次貼紙（${stampButtonLabel}）｜已啟用時再點：開啟完整貼紙庫`}
               className={`no-touch-select inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-full transition ${
                 activeTool === 'stamp'
                   ? isSideDock

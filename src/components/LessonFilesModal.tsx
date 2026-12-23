@@ -204,7 +204,7 @@ export function LessonFilesModal({
   const joinUrl = useMemo(() => {
     const origin =
       typeof window !== 'undefined' && !isLocalhost ? window.location.origin : PROD_ORIGIN;
-    return `${origin}/join?code=${encodeURIComponent(activeWorkCode)}`;
+    return `${origin}/l/${encodeURIComponent(activeWorkCode)}`;
   }, [activeWorkCode, isLocalhost]);
 
   useEffect(() => {

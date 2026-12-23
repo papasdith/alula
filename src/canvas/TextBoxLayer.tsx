@@ -274,7 +274,9 @@ export function TextBoxLayer({
         const isSingleSelected = editable && selectedTextId === tb.id;
         const isMultiSelected = editable && selectedTextIds.includes(tb.id);
         const isSelected = isSingleSelected || isMultiSelected;
-        const fontSizePx = Math.max(13, Math.round(tb.fontSizeRatio * paperWidthPx));
+        // 文字大小嚴格按紙張寬度等比縮放（移除 13px 下限鎖死，避免 50%／200% 縮放時文字相對格仔變大變細或移位）
+        const fontSizePx = Math.max(4, tb.fontSizeRatio * paperWidthPx);
+        const editFontSizePx = Math.max(12, fontSizePx);
 
         return (
           <div
@@ -420,7 +422,7 @@ export function TextBoxLayer({
                       commitEdit(tb, editValue);
                     }
                   }}
-                  style={{ fontSize: `${fontSizePx}px`, color: tb.color }}
+                  style={{ fontSize: `${editFontSizePx}px`, color: tb.color }}
                   className="w-full resize-none bg-transparent font-medium leading-relaxed outline-none"
                 />
                 <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-slate-100 pt-1.5">
@@ -492,8 +494,12 @@ export function TextBoxLayer({
                   e.stopPropagation();
                   onStartEdit(tb.id);
                 }}
-                style={{ fontSize: `${fontSizePx}px`, color: tb.color }}
-                className={`select-none whitespace-pre-wrap break-words p-1.5 font-medium leading-relaxed ${
+                style={{
+                  fontSize: `${fontSizePx}px`,
+                  color: tb.color,
+                  padding: '0.16em 0.24em',
+                }}
+                className={`select-none whitespace-pre-wrap break-words font-medium leading-[1.45] ${
                   editable ? 'cursor-move' : ''
                 }`}
               >

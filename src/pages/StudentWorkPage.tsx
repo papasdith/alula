@@ -154,14 +154,7 @@ export function StudentWorkPage({
 
       const { bundle: loaded, student: foundStudent } = result;
 
-      // 模式 B（已做卷批次匯入批改）：學生掃碼登入核對身份後，自動導向個人純預覽唯讀查卷頁（/v/），避免誤改掃描卷
-      if (loaded.lesson.mode === 'batch') {
-        const previewPath = buildStudentPreviewPath(loaded.lesson.workCode, foundStudent.studentKey);
-        window.history.replaceState(null, '', previewPath);
-        window.dispatchEvent(new Event('alula:routechange'));
-        return;
-      }
-
+      // /l/:workCode/:studentKey（書寫連結）一律容許學生作答／改正；唯讀查卷請用 /v/:workCode/:studentKey
       setBundle(loaded);
       setStudent(foundStudent);
 
