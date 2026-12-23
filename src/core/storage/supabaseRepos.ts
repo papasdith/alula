@@ -50,8 +50,33 @@ interface LessonRow {
   custom_score_stamps?: CustomScoreSticker[] | null;
   custom_bookmark_tags?: CustomBookmarkTag[] | null;
   scheme_bank?: SchemeBankItem[] | null;
+  inspect_enabled?: boolean | null;
+  inspect_passcode?: string | null;
+  inspect_expires_at?: string | null;
+  inspect_allow_download?: boolean | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface LessonInspectionSettingsPatch {
+  inspectEnabled: boolean;
+  inspectPasscode?: string | null;
+  inspectExpiresAt?: string | null;
+  inspectAllowDownload?: boolean;
+}
+
+export interface ClassInspectionStatusResult {
+  status: 'ok' | 'requires_passcode' | 'disabled' | 'expired' | 'not_found';
+  lessonTitle?: string;
+  workCode?: string;
+  allowDownload?: boolean;
+  expiresAt?: string | null;
+}
+
+export interface ClassInspectionBundleResult {
+  bundle: LessonWorkspaceBundle | null;
+  allowDownload: boolean;
+  error?: 'DISABLED' | 'EXPIRED' | 'INVALID_PASSCODE' | 'NOT_FOUND';
 }
 
 interface DocumentRow {
@@ -137,6 +162,10 @@ function mapLesson(row: LessonRow): Lesson {
     customScoreStamps: Array.isArray(row.custom_score_stamps) ? row.custom_score_stamps : [],
     customBookmarkTags: Array.isArray(row.custom_bookmark_tags) ? row.custom_bookmark_tags : [],
     schemeBank: Array.isArray(row.scheme_bank) ? row.scheme_bank : [],
+    inspectEnabled: Boolean(row.inspect_enabled),
+    inspectPasscode: row.inspect_passcode ?? null,
+    inspectExpiresAt: row.inspect_expires_at ?? null,
+    inspectAllowDownload: Boolean(row.inspect_allow_download),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -427,20 +456,32 @@ export async function loadCloudStudentWorkspace(
 // ---------------------------------------------------------------------------
 
 export const cloudLessonRepo = {
-  async listLessonSummaries(): Promise<LessonSummary[]> {
+  async listLessonSummaries(options?: { includeArchived?: boolean }): Promise<LessonSummary[]> {
     const sb = requireSupabase();
     const teacherId = await getSignedInTeacherId();
 
-    // 僅選取首頁清單所需輕量欄位，避開 scheme_bank / custom_comments 等大型 JSONB
-    const { data: lessonsData, error } = await sb
-      .from('lessons')
-      .select('id, teacher_id, work_code, title, mode, archived, created_at, updated_at')
-      .eq('teacher_id', teacherId)
-      .eq('archived', false)
-      .order('updated_at', { ascending: false });
+    const fullCols =
+      'id, teacher_id, work_code, title, mode, archived, inspect_enabled, inspect_passcode, inspect_expires_at, inspect_allow_download, created_at, updated_at';
+    const legacyCols = 'id, teacher_id, work_code, title, mode, archived, created_at, updated_at';
+
+    const buildQuery = (cols: string) => {
+      let q = sb.from('lessons').select(cols).eq('teacher_id', teacherId);
+      if (!options?.includeArchived) {
+        q = q.eq('archived', false);
+      }
+      return q.order('updated_at', { ascending: false });
+    };
+
+    let { data: lessonsData, error } = await buildQuery(fullCols);
+    if (error && (error.code === '42703' || error.message.includes('inspect_'))) {
+      // 尚未在 Supabase 執行查簿安全欄位 SQL 時，自動平滑退回舊欄位查詢
+      const fallback = await buildQuery(legacyCols);
+      lessonsData = fallback.data;
+      error = fallback.error;
+    }
 
     if (error) throw new Error(`無法載入功課清單：${error.message}`);
-    const lessons = ((lessonsData ?? []) as LessonRow[]).map(mapLesson);
+    const lessons = ((lessonsData ?? []) as unknown as LessonRow[]).map(mapLesson);
     if (lessons.length === 0) return [];
 
     const lessonIds = lessons.map((l) => l.id);
@@ -539,23 +580,86 @@ export const cloudLessonRepo = {
     }
   },
 
-  /** 全班一條連結唯讀查簿專頁查詢（優先走安全 RPC 供未登入科主任檢視，若未安裝 RPC 則退回已登入老師查詢） */
+  /** 查詢全班查簿連結狀態（檢查是否已開放、是否過期、是否需輸入密碼） */
+  async getClassInspectionStatus(
+    rawWorkCode: string,
+    rawToken: string,
+  ): Promise<ClassInspectionStatusResult> {
+    const code = normalizeWorkCode(rawWorkCode);
+    const token = rawToken.trim().toLowerCase();
+    if (!code || !token) return { status: 'not_found' };
+
+    const sb = requireSupabase();
+    const { data, error } = await sb.rpc('get_class_inspection_status', {
+      p_work_code: code,
+      p_token: token,
+    });
+
+    if (!error && data && typeof data === 'object') {
+      const payload = data as ClassInspectionStatusResult;
+      if (payload.status) return payload;
+    }
+
+    // 若尚未於 Supabase 安裝新版查簿狀態 RPC，且目前為已登入老師帳號，回傳檢視狀態
+    const { data: lessonRow } = await sb
+      .from('lessons')
+      .select('id, title, work_code, archived, inspect_enabled, inspect_passcode, inspect_expires_at, inspect_allow_download')
+      .ilike('work_code', code)
+      .maybeSingle();
+    if (!lessonRow?.id) return { status: 'not_found' };
+    if (buildClassInspectToken(lessonRow.id as string) !== token) return { status: 'not_found' };
+
+    const row = lessonRow as Partial<LessonRow>;
+    if (row.archived || !row.inspect_enabled) {
+      return { status: 'disabled', lessonTitle: row.title, workCode: row.work_code };
+    }
+    if (row.inspect_expires_at && new Date(row.inspect_expires_at).getTime() <= Date.now()) {
+      return {
+        status: 'expired',
+        lessonTitle: row.title,
+        workCode: row.work_code,
+        expiresAt: row.inspect_expires_at,
+      };
+    }
+    if (row.inspect_passcode && row.inspect_passcode.trim().length > 0) {
+      return {
+        status: 'requires_passcode',
+        lessonTitle: row.title,
+        workCode: row.work_code,
+        allowDownload: Boolean(row.inspect_allow_download),
+        expiresAt: row.inspect_expires_at ?? null,
+      };
+    }
+    return {
+      status: 'ok',
+      lessonTitle: row.title,
+      workCode: row.work_code,
+      allowDownload: Boolean(row.inspect_allow_download),
+      expiresAt: row.inspect_expires_at ?? null,
+    };
+  },
+
+  /** 全班一條連結唯讀查簿專頁查詢（由 Supabase RPC 伺服器端驗證開關、過期日與密碼） */
   async getClassInspectionBundle(
     rawWorkCode: string,
     rawToken: string,
-  ): Promise<LessonWorkspaceBundle | null> {
+    passcode?: string,
+  ): Promise<ClassInspectionBundleResult> {
     const code = normalizeWorkCode(rawWorkCode);
     const token = rawToken.trim().toLowerCase();
-    if (!code || !token) return null;
+    if (!code || !token) return { bundle: null, allowDownload: false, error: 'NOT_FOUND' };
 
     const sb = requireSupabase();
     const { data: rpcData, error: rpcError } = await sb.rpc('get_class_inspection_bundle', {
       p_work_code: code,
       p_token: token,
+      p_passcode: passcode?.trim() ?? null,
     });
 
     if (!rpcError && rpcData && typeof rpcData === 'object') {
       const payload = rpcData as {
+        error?: 'DISABLED' | 'EXPIRED' | 'INVALID_PASSCODE' | 'NOT_FOUND';
+        allowDownload?: boolean;
         lesson?: LessonRow;
         documents?: DocumentRow[];
         pages?: PageRow[];
@@ -564,32 +668,79 @@ export const cloudLessonRepo = {
         studentPageData?: StudentPageDataRow[];
         scoreRecords?: ScoreRow[];
       };
+      if (payload.error) {
+        return { bundle: null, allowDownload: false, error: payload.error };
+      }
       if (payload.lesson) {
         const documents = (payload.documents ?? []).map(mapDocument);
         const pages = (payload.pages ?? []).map(mapPage);
         const pageDocMap = new Map(pages.map((p) => [p.id, p.documentId]));
         const zones = (payload.zones ?? []).map((z) => mapZone(z, pageDocMap));
         return {
-          lesson: mapLesson(payload.lesson),
-          documents,
-          pages,
-          zones,
-          students: (payload.students ?? []).map(mapStudentDoc),
-          studentPageData: (payload.studentPageData ?? []).map(mapStudentPageData),
-          scoreRecords: (payload.scoreRecords ?? []).map(mapScoreRecord),
+          bundle: {
+            lesson: mapLesson(payload.lesson),
+            documents,
+            pages,
+            zones,
+            students: (payload.students ?? []).map(mapStudentDoc),
+            studentPageData: (payload.studentPageData ?? []).map(mapStudentPageData),
+            scoreRecords: (payload.scoreRecords ?? []).map(mapScoreRecord),
+          },
+          allowDownload: Boolean(payload.allowDownload ?? payload.lesson.inspect_allow_download),
         };
       }
     }
 
-    // 保底：若目前為已登入老師帳號，直接查閱並核對安全碼
-    const { data: lessonRow } = await sb
+    return { bundle: null, allowDownload: false, error: 'DISABLED' };
+  },
+
+  /** 封存或解除封存單份功課（封存後會自動停用學生 Code 與查簿連結） */
+  async setLessonArchived(lessonId: string, archived: boolean): Promise<void> {
+    const sb = requireSupabase();
+    const { error } = await sb
       .from('lessons')
-      .select('id')
-      .ilike('work_code', code)
-      .maybeSingle();
-    if (!lessonRow?.id) return null;
-    if (buildClassInspectToken(lessonRow.id as string) !== token) return null;
-    return this.getLessonWorkspace(lessonRow.id as string);
+      .update({ archived })
+      .eq('id', lessonId);
+    if (error) throw new Error(`${archived ? '封存' : '解除封存'}功課失敗：${error.message}`);
+    workspaceBundleCache.delete(lessonId);
+  },
+
+  /** 9¾ 月台批量更新多份功課的查簿開放狀態、密碼、過期日與下載權限 */
+  async batchUpdateInspectionSettings(
+    lessonIds: string[],
+    patch: LessonInspectionSettingsPatch,
+  ): Promise<void> {
+    if (lessonIds.length === 0) return;
+    const sb = requireSupabase();
+    const payload: Record<string, unknown> = {
+      inspect_enabled: patch.inspectEnabled,
+    };
+    if (patch.inspectPasscode !== undefined) {
+      payload.inspect_passcode = patch.inspectPasscode?.trim() || null;
+    }
+    if (patch.inspectExpiresAt !== undefined) {
+      payload.inspect_expires_at = patch.inspectExpiresAt || null;
+    }
+    if (patch.inspectAllowDownload !== undefined) {
+      payload.inspect_allow_download = patch.inspectAllowDownload;
+    }
+
+    const { error } = await sb
+      .from('lessons')
+      .update(payload)
+      .in('id', lessonIds);
+
+    if (error) {
+      if (error.code === '42703' || error.message.includes('inspect_')) {
+        throw new Error(
+          '請先於 Supabase SQL Editor 執行一次最新的 supabase/class_inspection_rpc.sql，以啟用查簿安全鎖欄位。',
+        );
+      }
+      throw new Error(`更新查簿權限失敗：${error.message}`);
+    }
+    for (const id of lessonIds) {
+      workspaceBundleCache.delete(id);
+    }
   },
 
   async suggestUniqueWorkCode(prefix = 'CHI'): Promise<string> {

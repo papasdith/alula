@@ -21,8 +21,17 @@ import { isSupabaseConfigured } from './supabaseClient';
 import {
   cloudLessonRepo,
   getCloudLessonPublicInfo,
+  type ClassInspectionBundleResult,
+  type ClassInspectionStatusResult,
+  type LessonInspectionSettingsPatch,
   type PublicLessonInfo,
 } from './supabaseRepos';
+
+export type {
+  ClassInspectionBundleResult,
+  ClassInspectionStatusResult,
+  LessonInspectionSettingsPatch,
+};
 
 function assertUniqueWorkCode(
   lessons: readonly Lesson[],
@@ -51,11 +60,11 @@ export interface LessonWorkspaceBundle {
 }
 
 export const lessonRepo = {
-  async listLessonSummaries(): Promise<LessonSummary[]> {
-    if (isSupabaseConfigured()) return cloudLessonRepo.listLessonSummaries();
+  async listLessonSummaries(options?: { includeArchived?: boolean }): Promise<LessonSummary[]> {
+    if (isSupabaseConfigured()) return cloudLessonRepo.listLessonSummaries(options);
     const data = await loadLocalWorkspaceData();
     return [...data.lessons]
-      .filter((l) => !l.archived)
+      .filter((l) => (options?.includeArchived ? true : !l.archived))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .map((lesson) => {
         const docs = data.documents.filter((d) => d.lessonId === lesson.id);
@@ -71,6 +80,41 @@ export const lessonRepo = {
           lastUpdatedAt: lesson.updatedAt,
         };
       });
+  },
+
+  async setLessonArchived(lessonId: string, archived: boolean): Promise<void> {
+    if (isSupabaseConfigured()) return cloudLessonRepo.setLessonArchived(lessonId, archived);
+    const data = await loadLocalWorkspaceData();
+    const target = data.lessons.find((l) => l.id === lessonId);
+    if (!target) throw new Error('找不到該功課。');
+    target.archived = archived;
+    target.updatedAt = new Date().toISOString();
+    await saveLocalWorkspaceData(data);
+  },
+
+  async batchUpdateInspectionSettings(
+    lessonIds: string[],
+    patch: LessonInspectionSettingsPatch,
+  ): Promise<void> {
+    if (isSupabaseConfigured()) {
+      return cloudLessonRepo.batchUpdateInspectionSettings(lessonIds, patch);
+    }
+    const idSet = new Set(lessonIds);
+    const data = await loadLocalWorkspaceData();
+    for (const l of data.lessons) {
+      if (!idSet.has(l.id)) continue;
+      l.inspectEnabled = patch.inspectEnabled;
+      if (patch.inspectPasscode !== undefined) {
+        l.inspectPasscode = patch.inspectPasscode?.trim() || null;
+      }
+      if (patch.inspectExpiresAt !== undefined) {
+        l.inspectExpiresAt = patch.inspectExpiresAt || null;
+      }
+      if (patch.inspectAllowDownload !== undefined) {
+        l.inspectAllowDownload = patch.inspectAllowDownload;
+      }
+    }
+    await saveLocalWorkspaceData(data);
   },
 
   async getLessonWorkspace(lessonId: string): Promise<LessonWorkspaceBundle | null> {
@@ -144,20 +188,69 @@ export const lessonRepo = {
     return { lesson, documents, pages, zones, students, studentPageData, scoreRecords };
   },
 
-  /** 全班一條連結唯讀查簿專頁查詢（核對 Work Code ＋ 8 碼安全存取碼） */
+  /** 查詢全班查簿連結狀態（檢查是否已開放、過期或需密碼） */
+  async getClassInspectionStatus(
+    rawWorkCode: string,
+    rawToken: string,
+  ): Promise<ClassInspectionStatusResult> {
+    if (isSupabaseConfigured()) {
+      return cloudLessonRepo.getClassInspectionStatus(rawWorkCode, rawToken);
+    }
+    const bundle = await this.getLessonWorkspaceByWorkCode(rawWorkCode);
+    if (!bundle || buildClassInspectToken(bundle.lesson.id) !== rawToken.trim().toLowerCase()) {
+      return { status: 'not_found' };
+    }
+    const l = bundle.lesson;
+    if (l.archived || !l.inspectEnabled) {
+      return { status: 'disabled', lessonTitle: l.title, workCode: l.workCode };
+    }
+    if (l.inspectExpiresAt && new Date(l.inspectExpiresAt).getTime() <= Date.now()) {
+      return { status: 'expired', lessonTitle: l.title, workCode: l.workCode, expiresAt: l.inspectExpiresAt };
+    }
+    if (l.inspectPasscode && l.inspectPasscode.trim()) {
+      return {
+        status: 'requires_passcode',
+        lessonTitle: l.title,
+        workCode: l.workCode,
+        allowDownload: Boolean(l.inspectAllowDownload),
+        expiresAt: l.inspectExpiresAt ?? null,
+      };
+    }
+    return {
+      status: 'ok',
+      lessonTitle: l.title,
+      workCode: l.workCode,
+      allowDownload: Boolean(l.inspectAllowDownload),
+      expiresAt: l.inspectExpiresAt ?? null,
+    };
+  },
+
+  /** 全班一條連結唯讀查簿專頁查詢（核對 Work Code ＋ 安全碼 ＋ 開關 ＋ 過期日 ＋ 密碼） */
   async getClassInspectionBundle(
     rawWorkCode: string,
     rawToken: string,
-  ): Promise<LessonWorkspaceBundle | null> {
+    passcode?: string,
+  ): Promise<ClassInspectionBundleResult> {
     if (isSupabaseConfigured()) {
-      return cloudLessonRepo.getClassInspectionBundle(rawWorkCode, rawToken);
+      return cloudLessonRepo.getClassInspectionBundle(rawWorkCode, rawToken, passcode);
     }
     const bundle = await this.getLessonWorkspaceByWorkCode(rawWorkCode);
-    if (!bundle) return null;
-    if (buildClassInspectToken(bundle.lesson.id) !== rawToken.trim().toLowerCase()) {
-      return null;
+    if (!bundle || buildClassInspectToken(bundle.lesson.id) !== rawToken.trim().toLowerCase()) {
+      return { bundle: null, allowDownload: false, error: 'NOT_FOUND' };
     }
-    return bundle;
+    const l = bundle.lesson;
+    if (l.archived || !l.inspectEnabled) {
+      return { bundle: null, allowDownload: false, error: 'DISABLED' };
+    }
+    if (l.inspectExpiresAt && new Date(l.inspectExpiresAt).getTime() <= Date.now()) {
+      return { bundle: null, allowDownload: false, error: 'EXPIRED' };
+    }
+    if (l.inspectPasscode && l.inspectPasscode.trim()) {
+      if ((passcode ?? '').trim().toLowerCase() !== l.inspectPasscode.trim().toLowerCase()) {
+        return { bundle: null, allowDownload: false, error: 'INVALID_PASSCODE' };
+      }
+    }
+    return { bundle, allowDownload: Boolean(l.inspectAllowDownload) };
   },
 
   /** 學生入座頁公開資訊查詢（雲端走 RPC、本機讀 IndexedDB，皆不暴露全班名單） */

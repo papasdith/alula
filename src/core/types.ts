@@ -213,6 +213,14 @@ export interface Lesson {
   customBookmarkTags?: CustomBookmarkTag[];
   /** 先匯入之 AI 評分準則庫（供備課頁拉框自動順序配對及隨時改配） */
   schemeBank?: SchemeBankItem[];
+  /** 查簿連結安全設定（由 9¾ 月台統一控管，預設關閉） */
+  inspectEnabled?: boolean;
+  /** 查簿密碼（留空＝免密碼；由 Supabase RPC 伺服器端驗證） */
+  inspectPasscode?: string | null;
+  /** 查簿自動過期時間 ISO 字串（null＝不限期） */
+  inspectExpiresAt?: string | null;
+  /** 是否允許查簿者下載 PDF（預設關閉，僅供網上翻閱） */
+  inspectAllowDownload?: boolean;
 }
 
 /** 老師總管理頁面（Teacher Dashboard）列表摘要 */

@@ -253,6 +253,8 @@ export function DashboardPage() {
     }
   }, []);
   const [showArchivedRosters, setShowArchivedRosters] = useState(false);
+  const [archivedSummaries, setArchivedSummaries] = useState<LessonSummary[]>([]);
+  const [showArchivedLessons, setShowArchivedLessons] = useState(false);
   const [isAddingRoster, setIsAddingRoster] = useState(false);
   const [newRosterYear, setNewRosterYear] = useState('26-27');
   const [newRosterClass, setNewRosterClass] = useState('');
@@ -287,8 +289,9 @@ export function DashboardPage() {
       const silent = opts?.silent ?? false;
       if (!silent) setLoading(true);
       try {
-        const list = await lessonRepo.listLessonSummaries();
-        setLessonSummaries(list);
+        const allList = await lessonRepo.listLessonSummaries({ includeArchived: true });
+        setLessonSummaries(allList.filter((s) => !s.lesson.archived));
+        setArchivedSummaries(allList.filter((s) => s.lesson.archived));
         lastRefreshAtRef.current = Date.now();
       } finally {
         if (!silent) setLoading(false);
@@ -296,6 +299,21 @@ export function DashboardPage() {
     },
     [setLoading, setLessonSummaries],
   );
+
+  const handleToggleArchiveLesson = async (summary: LessonSummary, nextArchived: boolean) => {
+    try {
+      await lessonRepo.setLessonArchived(summary.lesson.id, nextArchived);
+      await refreshSummaries({ silent: true });
+      showToast(
+        nextArchived
+          ? `已封存《${summary.lesson.title}》（已自動停用學生 Code 與查簿連結，可於下方「已封存功課」隨時解除封存）`
+          : `已解除封存《${summary.lesson.title}》並還原至功課清單`,
+        'success',
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '更新封存狀態失敗', 'error');
+    }
+  };
 
   useEffect(() => {
     void refreshSummaries({ silent: summaries.length > 0 });
@@ -879,6 +897,8 @@ export function DashboardPage() {
       {isAdminStorageOpen && (
         <AdminStorageModal
           summaries={summaries}
+          rosterRegistry={rosterRegistry}
+          onRefreshSummaries={() => refreshSummaries({ silent: true })}
           onClose={() => setIsAdminStorageOpen(false)}
         />
       )}
@@ -1257,7 +1277,7 @@ export function DashboardPage() {
                           showToast(`已封存「${formatRosterLabel(roster)}」（可於下方已封存學年隨時翻查）`, 'info');
                         }}
                         title="封存此學年班別"
-                        className="hidden rounded p-0.5 text-[#8C7A6B] hover:bg-white hover:text-[#1C1917] group-hover:inline-flex"
+                        className="inline-flex rounded p-0.5 text-[#8C7A6B] opacity-65 hover:bg-white hover:text-[#1C1917] hover:opacity-100"
                       >
                         <Archive className="h-3 w-3" />
                       </button>
@@ -1330,10 +1350,10 @@ export function DashboardPage() {
                                   setRosterRegistry((prev) => toggleRosterArchived(prev, roster.id));
                                   showToast(`已還原「${formatRosterLabel(roster)}」至活躍班別`, 'success');
                                 }}
-                                title="還原至活躍班別"
-                                className="hidden rounded p-0.5 hover:bg-white hover:text-[#1C1917] group-hover:inline-flex"
+                                title="還原至活躍班別（解除封存）"
+                                className="inline-flex rounded p-1 text-[#537B9C] hover:bg-white hover:text-[#1C1917]"
                               >
-                                <ArchiveRestore className="h-3 w-3" />
+                                <ArchiveRestore className="h-3.5 w-3.5" />
                               </button>
                               <button
                                 type="button"
@@ -1856,6 +1876,14 @@ export function DashboardPage() {
                           </button>
                           <button
                             type="button"
+                            onClick={() => void handleToggleArchiveLesson(summary, true)}
+                            title="封存功課（收起並自動停用學生 Code 與查簿連結，隨時可解除封存）"
+                            className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#8C7A6B] transition hover:bg-[#FAF6EE] hover:text-[#1C1917]"
+                          >
+                            <Archive className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => void handleDelete(summary)}
                             title="刪除功課"
                             className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#8C7A6B] transition hover:bg-rose-50 hover:text-[#B55647]"
@@ -1887,6 +1915,67 @@ export function DashboardPage() {
                   onExportExcelPlaceholder={() => void handleExportSingleLessonExcel(summary.lesson.id)}
                 />
               ))}
+            </div>
+          )}
+
+          {/* 已封存功課摺疊區：隨時查看並一鍵解除封存 */}
+          {archivedSummaries.length > 0 && (
+            <div className="mt-5 rounded-2xl border border-[#E7DFD1] bg-[#FAF7F2]">
+              <button
+                type="button"
+                onClick={() => setShowArchivedLessons((v) => !v)}
+                className="flex w-full items-center justify-between px-4 py-3 text-left text-xs font-extrabold text-[#6E6259] hover:text-[#1C1917]"
+              >
+                <span className="inline-flex items-center gap-2">
+                  {showArchivedLessons ? (
+                    <ChevronDown className="h-4 w-4" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4" />
+                  )}
+                  <Archive className="h-3.5 w-3.5" />
+                  <span>已封存功課（{archivedSummaries.length} 份 · 已自動停用學生 Code 與查簿連結）</span>
+                </span>
+                <span className="text-[11px] font-semibold text-[#8C7A6B]">
+                  {showArchivedLessons ? '收起' : '展開查看／解除封存'}
+                </span>
+              </button>
+              {showArchivedLessons && (
+                <div className="divide-y divide-[#ECE6DC] border-t border-[#E7DFD1] px-4 py-1">
+                  {archivedSummaries.map((s) => (
+                    <div
+                      key={s.lesson.id}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate font-bold text-[#44403C]">{s.lesson.title}</div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[#8C7A6B]">
+                          <span className="font-mono">{s.lesson.workCode}</span>
+                          <span>{s.studentCount} 位學生</span>
+                          <span>{s.pageCount} 頁</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleToggleArchiveLesson(s, false)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-[#C2D4E3] bg-[#EBF2F7] px-2.5 py-1.5 text-xs font-bold text-[#355570] transition hover:bg-[#DFEAF2]"
+                        >
+                          <ArchiveRestore className="h-3.5 w-3.5" />
+                          解除封存
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDelete(s)}
+                          title="永久刪除功課"
+                          className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#8C7A6B] transition hover:bg-rose-50 hover:text-[#B55647]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </main>

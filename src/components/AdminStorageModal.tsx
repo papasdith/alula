@@ -1,50 +1,112 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Check,
+  CheckSquare,
   Cloud,
+  Copy,
+  Download,
   Eye,
   EyeOff,
   HardDrive,
+  KeyRound,
   Loader2,
   Lock,
+  RefreshCw,
   Shield,
+  ShieldAlert,
+  ShieldCheck,
+  Square,
   X,
 } from 'lucide-react';
 import {
-  getAdminMasterPasscode,
+  buildClassInspectPath,
+  formatRosterLabel,
   loadAdminStorageConfig,
   normalizeAppsScriptUrl,
   pullAdminStorageConfigFromCloud,
   saveAdminStorageConfig,
+  verifyAdminPasscode,
   type AdminStorageConfig,
   type LessonSummary,
+  type RosterRegistry,
   type StorageProviderKind,
 } from '@/core';
+import { lessonRepo } from '@/core/storage';
 
 export interface AdminStorageModalProps {
   summaries: LessonSummary[];
+  rosterRegistry?: RosterRegistry;
+  onRefreshSummaries?: () => Promise<void>;
   onClose: () => void;
 }
 
+type AdminTab = 'inspection' | 'storage';
+type ExpiryPreset = '3d' | '7d' | '14d' | '30d' | 'never';
+
+function generateInspectPasscode(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 6; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+function computeExpiryIso(preset: ExpiryPreset): string | null {
+  if (preset === 'never') return null;
+  const days = preset === '3d' ? 3 : preset === '7d' ? 7 : preset === '14d' ? 14 : 30;
+  return new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+function isLessonInspectActive(summary: LessonSummary): 'open' | 'expired' | 'closed' {
+  const l = summary.lesson;
+  if (!l.inspectEnabled || l.archived) return 'closed';
+  if (l.inspectExpiresAt && new Date(l.inspectExpiresAt).getTime() <= Date.now()) {
+    return 'expired';
+  }
+  return 'open';
+}
+
 /**
- * 🚉 9¾ 月台 — 管理員進階儲存路由模式：
- * - 連點左上角 Alula 字樣 5 下或按 Cmd/Ctrl + Shift + 9 進入
- * - 設定自動跟隨老師登入帳號雲端同步（Mac ↔ iPad ↔ 學校電腦，換機免重貼 `/exec`）
- * - 支援自訂開門密碼鎖與 `/exec` 網址預設遮罩，防止課堂投屏或借機時外洩
+ * 🚉 9¾ 月台 — 管理員安全與進階控制台：
+ * - 開門密碼由 Vercel 後端 `/api/verify-admin`（讀取伺服器 `ADMIN_PASSCODE`）驗證，前端不含明文密碼
+ * - 分頁 1「查簿權限」：預設全部功課關閉查簿連結；支援按班別篩選、全選／取消全選、批量設定查簿密碼、過期日、允許下載 PDF 開關與一鍵複製交簿清單
+ * - 分頁 2「儲存與連線」：私人 Google Drive Apps Script `/exec` 與個別功課儲存路由
  */
-export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps) {
+export function AdminStorageModal({
+  summaries,
+  rosterRegistry,
+  onRefreshSummaries,
+  onClose,
+}: AdminStorageModalProps) {
   const [config, setConfig] = useState<AdminStorageConfig>(() => loadAdminStorageConfig());
-  // 一律以系統擁有者主密碼（VITE_ADMIN_PASSCODE）保護，非管理員老師無法進入或自訂密碼
   const [unlocked, setUnlocked] = useState<boolean>(false);
   const [unlockInput, setUnlockInput] = useState('');
-  const [unlockError, setUnlockError] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
+  const [unlockError, setUnlockError] = useState<string | null>(null);
+  const [securityHint, setSecurityHint] = useState<string | null>(null);
 
+  const [activeTab, setActiveTab] = useState<AdminTab>('inspection');
+
+  // ── 分頁 1：查簿權限批量管理狀態 ──
+  const [rosterFilter, setRosterFilter] = useState<string>('all');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [batchPasscode, setBatchPasscode] = useState<string>(() => generateInspectPasscode());
+  const [showBatchPasscode, setShowBatchPasscode] = useState(true);
+  const [batchExpiry, setBatchExpiry] = useState<ExpiryPreset>('7d');
+  const [batchAllowDownload, setBatchAllowDownload] = useState(false);
+  const [inspectBusy, setInspectBusy] = useState(false);
+  const [inspectBanner, setInspectBanner] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  // ── 分頁 2：儲存與連線狀態 ──
   const [showScriptUrl, setShowScriptUrl] = useState(false);
   const [testState, setTestState] = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle');
   const [testMsg, setTestMsg] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
 
-  // 開啟時順手向帳號雲端拉取最新設定，確保跨裝置同步
   useEffect(() => {
     void pullAdminStorageConfigFromCloud().then((fresh) => {
       setConfig(fresh);
@@ -58,13 +120,152 @@ export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps
     window.setTimeout(() => setSavedNotice(false), 1800);
   };
 
-  const handleTryUnlock = (e: React.FormEvent) => {
+  const handleTryUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (unlockInput.trim() === getAdminMasterPasscode()) {
-      setUnlocked(true);
-      setUnlockError(false);
-    } else {
-      setUnlockError(true);
+    if (unlocking) return;
+    setUnlocking(true);
+    setUnlockError(null);
+    try {
+      const res = await verifyAdminPasscode(unlockInput);
+      if (res.ok) {
+        setUnlocked(true);
+        if (res.usingLegacyEnv) {
+          setSecurityHint(
+            '目前仍使用舊的 VITE_ADMIN_PASSCODE，建議到 Vercel 新增不帶 VITE_ 前綴的 ADMIN_PASSCODE 並刪除舊變數，密碼就不會出現在網頁前端。',
+          );
+        } else if (res.usingDefault) {
+          setSecurityHint(
+            '目前使用預設密碼 9340，建議到 Vercel Environment Variables 設定伺服器變數 ADMIN_PASSCODE。',
+          );
+        } else {
+          setSecurityHint(null);
+        }
+      } else {
+        setUnlockError(res.error || '密碼不正確，請重試。');
+      }
+    } finally {
+      setUnlocking(false);
+    }
+  };
+
+  // ── 查簿列表篩選與統計 ──
+  const activeRosters = useMemo(
+    () => (rosterRegistry?.rosters ?? []).filter((r) => !r.archived),
+    [rosterRegistry],
+  );
+
+  const rosterMap = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const r of rosterRegistry?.rosters ?? []) {
+      m.set(r.id, formatRosterLabel(r));
+    }
+    return m;
+  }, [rosterRegistry]);
+
+  const activeLessonSummaries = useMemo(
+    () => summaries.filter((s) => !s.lesson.archived),
+    [summaries],
+  );
+
+  const filteredSummaries = useMemo(() => {
+    if (rosterFilter === 'all') return activeLessonSummaries;
+    if (rosterFilter === 'unassigned') {
+      return activeLessonSummaries.filter(
+        (s) => !rosterRegistry?.lessonRosterMap[s.lesson.id],
+      );
+    }
+    return activeLessonSummaries.filter(
+      (s) => rosterRegistry?.lessonRosterMap[s.lesson.id] === rosterFilter,
+    );
+  }, [activeLessonSummaries, rosterFilter, rosterRegistry]);
+
+  const openCount = useMemo(
+    () => activeLessonSummaries.filter((s) => isLessonInspectActive(s) === 'open').length,
+    [activeLessonSummaries],
+  );
+
+  const allFilteredSelected =
+    filteredSummaries.length > 0 &&
+    filteredSummaries.every((s) => selectedIds.has(s.lesson.id));
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAllFiltered = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allFilteredSelected) {
+        for (const s of filteredSummaries) next.delete(s.lesson.id);
+      } else {
+        for (const s of filteredSummaries) next.add(s.lesson.id);
+      }
+      return next;
+    });
+  };
+
+  const runBatchInspectionUpdate = async (
+    targetIds: string[],
+    opts: { enable: boolean; label: string },
+  ) => {
+    if (targetIds.length === 0 || inspectBusy) return;
+    setInspectBusy(true);
+    setInspectBanner(null);
+    try {
+      await lessonRepo.batchUpdateInspectionSettings(
+        targetIds,
+        opts.enable
+          ? {
+              inspectEnabled: true,
+              inspectPasscode: batchPasscode.trim() || null,
+              inspectExpiresAt: computeExpiryIso(batchExpiry),
+              inspectAllowDownload: batchAllowDownload,
+            }
+          : {
+              inspectEnabled: false,
+            },
+      );
+      if (onRefreshSummaries) {
+        await onRefreshSummaries();
+      }
+      setInspectBanner({ kind: 'ok', text: opts.label });
+    } catch (err) {
+      setInspectBanner({
+        kind: 'err',
+        text: err instanceof Error ? err.message : '更新查簿權限失敗',
+      });
+    } finally {
+      setInspectBusy(false);
+    }
+  };
+
+  const copyInspectionLinks = async (targetSummaries: LessonSummary[]) => {
+    if (targetSummaries.length === 0) return;
+    const origin = window.location.origin;
+    const lines: string[] = ['【Alula 全班唯讀查簿連結】'];
+    for (const s of targetSummaries) {
+      const url = `${origin}${buildClassInspectPath(s.lesson.workCode, s.lesson.id)}`;
+      const pass = s.lesson.inspectPasscode?.trim();
+      const exp = s.lesson.inspectExpiresAt
+        ? `（有效至 ${new Date(s.lesson.inspectExpiresAt).toLocaleDateString('zh-HK')}）`
+        : '';
+      lines.push(
+        `• ${s.lesson.title}（${s.lesson.workCode}）${exp}\n  連結：${url}${pass ? `\n  密碼：${pass}` : ''}`,
+      );
+    }
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setInspectBanner({
+        kind: 'ok',
+        text: `已複製 ${targetSummaries.length} 份功課的查簿連結${targetSummaries.some((s) => s.lesson.inspectPasscode) ? '與密碼' : ''}！`,
+      });
+    } catch {
+      setInspectBanner({ kind: 'err', text: '無法存取剪貼簿，請手動複製。' });
     }
   };
 
@@ -110,27 +311,29 @@ export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps
     handleSave({ ...config, lessonOverrides: nextOverrides });
   };
 
+  const selectedSummaries = activeLessonSummaries.filter((s) => selectedIds.has(s.lesson.id));
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/50 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/50 p-3 backdrop-blur-xs sm:p-4"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[#E6E5DF] bg-[#F4F3EF] shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-[#E6E5DF] bg-[#F4F3EF] shadow-2xl"
       >
         {/* 頂部 9¾ 月台標題列 */}
-        <div className="flex items-center justify-between border-b border-[#E6E5DF] bg-white px-5 py-4">
+        <div className="flex items-center justify-between border-b border-[#E6E5DF] bg-white px-5 py-3.5">
           <div className="flex items-center gap-2.5">
             <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#FAF0EE] text-[#B55647]">
               <Shield className="h-4 w-4" />
             </span>
             <div>
-              <h2 className="text-base font-medium text-[#1C1917]">
-                🚉 9¾ 月台 · 管理員儲存路由模式
+              <h2 className="text-base font-bold text-[#1C1917]">
+                🚉 9¾ 月台 · 安全與進階控制台
               </h2>
               <p className="text-[11px] text-[#6E6259]">
-                自動跟隨你的登入帳號跨裝置同步（Mac ↔ iPad），毋須重複貼上設定
+                查簿權限總控（預設全部關閉）與進階雲端儲存設定
               </p>
             </div>
           </div>
@@ -151,16 +354,16 @@ export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps
           </div>
         </div>
 
-        {/* 若已設定開門密碼且尚未解鎖：先顯示密碼門檻 */}
+        {/* 未解鎖：後端密碼驗證門檻 */}
         {!unlocked ? (
-          <form onSubmit={handleTryUnlock} className="space-y-4 p-6">
+          <form onSubmit={(e) => void handleTryUnlock(e)} className="space-y-4 p-6">
             <div className="mx-auto max-w-sm rounded-2xl border border-[#E6E5DF] bg-white p-5 text-center shadow-xs">
               <div className="mx-auto mb-3 inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EBF2F7] text-[#355570]">
                 <Lock className="h-5 w-5" />
               </div>
-              <h3 className="text-sm font-medium text-[#1C1917]">請輸入系統管理員主密碼</h3>
+              <h3 className="text-sm font-bold text-[#1C1917]">請輸入系統管理員主密碼</h3>
               <p className="mt-1 text-[11px] text-[#6E6259]">
-                9¾ 月台為系統擁有者專用入口；一般老師帳號預設使用 Supabase 雲端儲存。
+                密碼由 Vercel 伺服器端安全驗證（不會暴露於網頁原始碼）。
               </p>
               <input
                 type="password"
@@ -168,176 +371,505 @@ export function AdminStorageModal({ summaries, onClose }: AdminStorageModalProps
                 value={unlockInput}
                 onChange={(e) => {
                   setUnlockInput(e.target.value);
-                  setUnlockError(false);
+                  setUnlockError(null);
                 }}
                 placeholder="輸入密碼…"
                 className="mt-3 w-full rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] px-3 py-2 text-center text-sm tracking-widest text-[#1C1917] outline-none focus:border-[#537B9C] focus:bg-white"
               />
               {unlockError && (
-                <p className="mt-1.5 text-[11px] text-[#B55647]">密碼不正確，請重試。</p>
+                <p className="mt-1.5 text-[11px] font-medium text-[#B55647]">{unlockError}</p>
               )}
               <button
                 type="submit"
-                className="mt-3 w-full rounded-xl bg-[#537B9C] py-2 text-xs font-medium text-white transition hover:bg-[#456987]"
+                disabled={unlocking}
+                className="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#537B9C] py-2 text-xs font-bold text-white transition hover:bg-[#456987] disabled:opacity-50"
               >
-                解鎖進入
+                {unlocking && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {unlocking ? '正在驗證…' : '解鎖進入'}
               </button>
             </div>
           </form>
         ) : (
-          <div className="flex-1 space-y-4 overflow-y-auto p-5">
-            {/* 1. 私人 Google Drive Apps Script 網址（預設遮罩保護） */}
-            <div className="rounded-2xl border border-[#E6E5DF] bg-white p-4">
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <span className="flex items-center gap-1.5 text-xs font-medium text-[#1C1917]">
-                  <HardDrive className="h-4 w-4 text-[#537B9C]" />
-                  <span>私人 Google Drive 歸檔腳本網址（Apps Script `/exec`）</span>
-                </span>
+          <>
+            {/* 分頁切換列 */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E6E5DF] bg-[#FAF9F6] px-5 py-2">
+              <div className="inline-flex rounded-xl bg-[#ECEAE3] p-0.5 text-xs font-bold">
                 <button
                   type="button"
-                  onClick={() => setShowScriptUrl((v) => !v)}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] text-[#5C605C] hover:bg-[#F4F3EF]"
-                >
-                  {showScriptUrl ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                  <span>{showScriptUrl ? '隱藏網址' : '顯示網址'}</span>
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  type={showScriptUrl ? 'url' : 'password'}
-                  value={config.schoolDriveScriptUrl}
-                  onChange={(e) => {
-                    setTestState('idle');
-                    setTestMsg('');
-                    handleSave({ ...config, schoolDriveScriptUrl: e.target.value });
-                  }}
-                  placeholder="https://script.google.com/macros/s/.../exec"
-                  className="min-w-0 flex-1 rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] px-3 py-2 font-mono text-xs text-[#1C1917] outline-none focus:border-[#537B9C] focus:bg-white"
-                />
-                <button
-                  type="button"
-                  disabled={testState === 'testing'}
-                  onClick={() => void handleTestDriveUrl()}
-                  className="inline-flex items-center gap-1 rounded-xl border border-[#C2D4E3] bg-[#EBF2F7] px-3 py-2 text-xs font-medium text-[#355570] transition hover:bg-[#DFEAF2] disabled:opacity-50"
-                >
-                  {testState === 'testing' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  測試連線
-                </button>
-                {config.schoolDriveScriptUrl.trim() && (
-                  <a
-                    href={normalizeAppsScriptUrl(config.schoolDriveScriptUrl)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center rounded-xl border border-[#DCDCD5] bg-white px-2.5 py-2 text-xs font-medium text-[#4A4D4A] hover:bg-[#F4F3EF]"
-                  >
-                    新分頁檢查
-                  </a>
-                )}
-              </div>
-              {testMsg && (
-                <p
-                  className={`mt-1.5 text-[11px] ${
-                    testState === 'ok' ? 'text-[#3F5F4B]' : 'text-[#B55647]'
+                  onClick={() => setActiveTab('inspection')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                    activeTab === 'inspection'
+                      ? 'bg-white text-[#1C1917] shadow-2xs'
+                      : 'text-[#6E6259] hover:text-[#1C1917]'
                   }`}
                 >
-                  {testMsg}
-                </p>
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#3F5F4B]" />
+                  <span>查簿權限</span>
+                  <span className="rounded-full bg-[#EDF3EF] px-1.5 py-0.2 text-[10px] text-[#3F5F4B]">
+                    {openCount} 份開放中
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('storage')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                    activeTab === 'storage'
+                      ? 'bg-white text-[#1C1917] shadow-2xs'
+                      : 'text-[#6E6259] hover:text-[#1C1917]'
+                  }`}
+                >
+                  <HardDrive className="h-3.5 w-3.5 text-[#537B9C]" />
+                  <span>儲存與連線</span>
+                </button>
+              </div>
+              {securityHint && (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-800">
+                  <ShieldAlert className="h-3 w-3 shrink-0" />
+                  {securityHint}
+                </span>
               )}
-              <p className="mt-2 text-[11px] text-[#8C7A6B]">
-                已預設隱藏明文並自動綁定你的老師帳號雲端同步；免費 15GB 夠放 12,000+ 段 5 分鐘錄音，校內外與免登入查簿皆可播放。
-              </p>
             </div>
 
-            {/* 2. 全站預設儲存目標 */}
-            <div className="rounded-2xl border border-[#E6E5DF] bg-white p-4">
-              <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[#1C1917]">
-                <Cloud className="h-4 w-4 text-[#537B9C]" />
-                <span>預設語音儲存位置</span>
+            {activeTab === 'inspection' ? (
+              <div className="flex-1 space-y-3.5 overflow-y-auto p-5">
+                {/* 批量安全鎖參數設定卡 */}
+                <div className="rounded-2xl border border-[#E6E5DF] bg-white p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-extrabold text-[#1C1917]">
+                        查簿安全鎖設定（套用至下方所選功課）
+                      </h3>
+                      <p className="text-[11px] text-[#6E6259]">
+                        預設所有功課皆關閉查簿連結；勾選要交簿的課業後，一鍵批量開放並上鎖。
+                      </p>
+                    </div>
+                    {openCount > 0 && (
+                      <button
+                        type="button"
+                        disabled={inspectBusy}
+                        onClick={() => {
+                          if (window.confirm(`確定立即關閉目前全部 ${openCount} 份已開放的查簿連結？`)) {
+                            const openIds = activeLessonSummaries
+                              .filter((s) => isLessonInspectActive(s) === 'open')
+                              .map((s) => s.lesson.id);
+                            void runBatchInspectionUpdate(openIds, {
+                              enable: false,
+                              label: `已一鍵關閉全部 ${openIds.length} 份查簿連結`,
+                            });
+                          }
+                        }}
+                        className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-[#B55647] transition hover:bg-rose-100 disabled:opacity-50"
+                      >
+                        <Lock className="h-3 w-3" />
+                        一鍵全部關閉（{openCount}）
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    {/* 查簿密碼 */}
+                    <div>
+                      <label className="mb-1 flex items-center justify-between text-[11px] font-bold text-[#57534E]">
+                        <span className="inline-flex items-center gap-1">
+                          <KeyRound className="h-3 w-3 text-[#537B9C]" />
+                          查簿密碼（留空＝免密碼）
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setBatchPasscode(generateInspectPasscode())}
+                          className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[#537B9C] hover:underline"
+                        >
+                          <RefreshCw className="h-2.5 w-2.5" />
+                          隨機
+                        </button>
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showBatchPasscode ? 'text' : 'password'}
+                          value={batchPasscode}
+                          onChange={(e) => setBatchPasscode(e.target.value)}
+                          placeholder="例如 4829 或 CH2026"
+                          className="w-full rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] py-1.5 pr-8 pl-2.5 font-mono text-xs font-bold text-[#1C1917] outline-none focus:border-[#537B9C] focus:bg-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowBatchPasscode((v) => !v)}
+                          className="absolute top-1/2 right-2 -translate-y-1/2 text-[#8C7A6B] hover:text-[#1C1917]"
+                        >
+                          {showBatchPasscode ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 自動過期日 */}
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-[#57534E]">
+                        自動過期期限
+                      </label>
+                      <select
+                        value={batchExpiry}
+                        onChange={(e) => setBatchExpiry(e.target.value as ExpiryPreset)}
+                        className="w-full rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-bold text-[#1C1917] outline-none focus:border-[#537B9C] focus:bg-white"
+                      >
+                        <option value="3d">3 日後自動關閉</option>
+                        <option value="7d">7 日後自動關閉（建議）</option>
+                        <option value="14d">14 日後自動關閉</option>
+                        <option value="30d">30 日後自動關閉</option>
+                        <option value="never">不設過期日（手動關閉）</option>
+                      </select>
+                    </div>
+
+                    {/* 下載 PDF 權限 */}
+                    <div className="flex flex-col justify-end">
+                      <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] px-3 py-1.5 text-xs font-bold text-[#1C1917] hover:bg-white">
+                        <input
+                          type="checkbox"
+                          checked={batchAllowDownload}
+                          onChange={(e) => setBatchAllowDownload(e.target.checked)}
+                          className="h-4 w-4 accent-[#537B9C]"
+                        />
+                        <Download className="h-3.5 w-3.5 text-[#537B9C]" />
+                        <span>允許查簿者下載 PDF</span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                {inspectBanner && (
+                  <div
+                    className={`rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                      inspectBanner.kind === 'ok'
+                        ? 'border-[#C6DACB] bg-[#EDF3EF] text-[#3F5F4B]'
+                        : 'border-rose-200 bg-rose-50 text-[#B55647]'
+                    }`}
+                  >
+                    {inspectBanner.text}
+                  </div>
+                )}
+
+                {/* 功課勾選清單＋全選／批量操作 */}
+                <div className="rounded-2xl border border-[#E6E5DF] bg-white p-4">
+                  {/* 篩選與全選列 */}
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={toggleSelectAllFiltered}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] px-2.5 py-1.5 text-xs font-bold text-[#1C1917] hover:bg-[#EFECE4]"
+                      >
+                        {allFilteredSelected ? (
+                          <CheckSquare className="h-3.5 w-3.5 text-[#537B9C]" />
+                        ) : (
+                          <Square className="h-3.5 w-3.5 text-[#8C7A6B]" />
+                        )}
+                        <span>{allFilteredSelected ? '取消全選' : '全選目前列表'}</span>
+                      </button>
+
+                      <select
+                        value={rosterFilter}
+                        onChange={(e) => setRosterFilter(e.target.value)}
+                        className="rounded-xl border border-[#DCDCD5] bg-white px-2.5 py-1.5 text-xs font-bold text-[#44403C] outline-none focus:border-[#537B9C]"
+                      >
+                        <option value="all">全部班別（{activeLessonSummaries.length} 份）</option>
+                        {activeRosters.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {formatRosterLabel(r)}
+                          </option>
+                        ))}
+                        <option value="unassigned">未分類班別</option>
+                      </select>
+
+                      <span className="text-[11px] font-semibold text-[#8C7A6B]">
+                        已勾選 {selectedIds.size} 份
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={selectedIds.size === 0 || inspectBusy}
+                        onClick={() =>
+                          void runBatchInspectionUpdate(Array.from(selectedIds), {
+                            enable: true,
+                            label: `已開放 ${selectedIds.size} 份功課的查簿權限${batchPasscode.trim() ? `（密碼：${batchPasscode.trim()}）` : '（免密碼）'}`,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded-xl bg-[#3F5F4B] px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-[#324D3C] disabled:opacity-40"
+                      >
+                        {inspectBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                        開放所選（{selectedIds.size}）
+                      </button>
+                      <button
+                        type="button"
+                        disabled={selectedIds.size === 0 || inspectBusy}
+                        onClick={() =>
+                          void runBatchInspectionUpdate(Array.from(selectedIds), {
+                            enable: false,
+                            label: `已關閉 ${selectedIds.size} 份功課的查簿連結`,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded-xl border border-[#DCDCD5] bg-white px-2.5 py-1.5 text-xs font-bold text-[#57534E] transition hover:bg-[#F4F3EF] disabled:opacity-40"
+                      >
+                        關閉所選
+                      </button>
+                      <button
+                        type="button"
+                        disabled={selectedSummaries.length === 0}
+                        onClick={() => void copyInspectionLinks(selectedSummaries)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-[#C2D4E3] bg-[#EBF2F7] px-2.5 py-1.5 text-xs font-bold text-[#355570] transition hover:bg-[#DFEAF2] disabled:opacity-40"
+                      >
+                        <Copy className="h-3 w-3" />
+                        複製清單
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 功課列表 */}
+                  {filteredSummaries.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-[#8C7A6B]">
+                      此篩選條件下未有未封存功課。
+                    </div>
+                  ) : (
+                    <div className="max-h-72 divide-y divide-[#F0EFEA] overflow-y-auto rounded-xl border border-[#EFEFEA]">
+                      {filteredSummaries.map((s) => {
+                        const checked = selectedIds.has(s.lesson.id);
+                        const state = isLessonInspectActive(s);
+                        const rid = rosterRegistry?.lessonRosterMap[s.lesson.id];
+                        const rLabel = rid ? rosterMap.get(rid) : null;
+                        return (
+                          <div
+                            key={s.lesson.id}
+                            onClick={() => toggleSelectOne(s.lesson.id)}
+                            className={`flex cursor-pointer flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs transition ${
+                              checked ? 'bg-[#F4F8FB]' : 'hover:bg-[#FAF9F6]'
+                            }`}
+                          >
+                            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                              {checked ? (
+                                <CheckSquare className="h-4 w-4 shrink-0 text-[#537B9C]" />
+                              ) : (
+                                <Square className="h-4 w-4 shrink-0 text-[#B8B0A6]" />
+                              )}
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="truncate font-bold text-[#1C1917]">
+                                    {s.lesson.title}
+                                  </span>
+                                  {rLabel && (
+                                    <span className="rounded-md bg-[#F2EFE8] px-1.5 py-0.5 text-[10px] font-semibold text-[#6E6259]">
+                                      {rLabel}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[10px] text-[#8C7A6B]">
+                                  <span className="font-mono">{s.lesson.workCode}</span>
+                                  <span>{s.studentCount} 位學生</span>
+                                  {state === 'open' && s.lesson.inspectPasscode && (
+                                    <span className="font-mono font-bold text-[#355570]">
+                                      密碼：{s.lesson.inspectPasscode}
+                                    </span>
+                                  )}
+                                  {state === 'open' && s.lesson.inspectExpiresAt && (
+                                    <span>
+                                      至 {new Date(s.lesson.inspectExpiresAt).toLocaleDateString('zh-HK')}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div
+                              className="flex items-center gap-1.5"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              {state === 'open' ? (
+                                <>
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-[#EDF3EF] px-2 py-0.5 text-[10px] font-extrabold text-[#3F5F4B]">
+                                    已開放
+                                    {s.lesson.inspectAllowDownload ? ' · 可下載' : ' · 僅翻閱'}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => void copyInspectionLinks([s])}
+                                    title="複製此功課查簿連結與密碼"
+                                    className="rounded-lg border border-[#DCDCD5] bg-white p-1.5 text-[#537B9C] hover:bg-[#EBF2F7]"
+                                  >
+                                    <Copy className="h-3 w-3" />
+                                  </button>
+                                </>
+                              ) : state === 'expired' ? (
+                                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700">
+                                  已過期
+                                </span>
+                              ) : (
+                                <span className="rounded-full bg-[#F4F3EF] px-2 py-0.5 text-[10px] font-bold text-[#8C7A6B]">
+                                  已關閉
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                {(
-                  [
-                    {
-                      id: 'supabase',
-                      title: 'Supabase 雲端',
-                      desc: '直接存於 Supabase Storage（1GB 免費額度）',
-                    },
-                    {
-                      id: 'google_drive',
-                      title: '私人 Google Drive（Apps Script）',
-                      desc: '免費 15GB 空間，不佔 Supabase 1GB Storage，免登入可播',
-                    },
-                  ] as const
-                ).map((opt) => {
-                  const active = config.defaultProvider === opt.id;
-                  return (
+            ) : (
+              <div className="flex-1 space-y-4 overflow-y-auto p-5">
+                {/* 1. 私人 Google Drive Apps Script 網址（預設遮罩保護） */}
+                <div className="rounded-2xl border border-[#E6E5DF] bg-white p-4">
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-xs font-medium text-[#1C1917]">
+                      <HardDrive className="h-4 w-4 text-[#537B9C]" />
+                      <span>私人 Google Drive 歸檔腳本網址（Apps Script `/exec`）</span>
+                    </span>
                     <button
-                      key={opt.id}
                       type="button"
-                      onClick={() => handleSave({ ...config, defaultProvider: opt.id })}
-                      className={`rounded-xl border p-3 text-left transition ${
-                        active
-                          ? 'border-[#537B9C] bg-[#F4F8FB]'
-                          : 'border-[#E6E5DF] bg-white hover:bg-[#FAF9F6]'
+                      onClick={() => setShowScriptUrl((v) => !v)}
+                      className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] text-[#5C605C] hover:bg-[#F4F3EF]"
+                    >
+                      {showScriptUrl ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      <span>{showScriptUrl ? '隱藏網址' : '顯示網址'}</span>
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type={showScriptUrl ? 'url' : 'password'}
+                      value={config.schoolDriveScriptUrl}
+                      onChange={(e) => {
+                        setTestState('idle');
+                        setTestMsg('');
+                        handleSave({ ...config, schoolDriveScriptUrl: e.target.value });
+                      }}
+                      placeholder="https://script.google.com/macros/s/.../exec"
+                      className="min-w-0 flex-1 rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] px-3 py-2 font-mono text-xs text-[#1C1917] outline-none focus:border-[#537B9C] focus:bg-white"
+                    />
+                    <button
+                      type="button"
+                      disabled={testState === 'testing'}
+                      onClick={() => void handleTestDriveUrl()}
+                      className="inline-flex items-center gap-1 rounded-xl border border-[#C2D4E3] bg-[#EBF2F7] px-3 py-2 text-xs font-medium text-[#355570] transition hover:bg-[#DFEAF2] disabled:opacity-50"
+                    >
+                      {testState === 'testing' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      測試連線
+                    </button>
+                    {config.schoolDriveScriptUrl.trim() && (
+                      <a
+                        href={normalizeAppsScriptUrl(config.schoolDriveScriptUrl)}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center rounded-xl border border-[#DCDCD5] bg-white px-2.5 py-2 text-xs font-medium text-[#4A4D4A] hover:bg-[#F4F3EF]"
+                      >
+                        新分頁檢查
+                      </a>
+                    )}
+                  </div>
+                  {testMsg && (
+                    <p
+                      className={`mt-1.5 text-[11px] ${
+                        testState === 'ok' ? 'text-[#3F5F4B]' : 'text-[#B55647]'
                       }`}
                     >
-                      <div className="text-xs font-medium text-[#1C1917]">{opt.title}</div>
-                      <div className="mt-0.5 text-[11px] text-[#6E6259]">{opt.desc}</div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 3. 逐份功課獨立指定儲存位置 */}
-            <div className="rounded-2xl border border-[#E6E5DF] bg-white p-4">
-              <div className="mb-2.5 flex items-center justify-between">
-                <span className="text-xs font-medium text-[#1C1917]">
-                  個別功課儲存路由（共 {summaries.length} 份）
-                </span>
-                <span className="text-[11px] text-[#8C7A6B]">可按功課個別指定儲存位置</span>
-              </div>
-              {summaries.length === 0 ? (
-                <div className="py-6 text-center text-xs text-[#8C7A6B]">暫未有功課紀錄。</div>
-              ) : (
-                <div className="max-h-48 divide-y divide-[#F0EFEA] overflow-y-auto rounded-xl border border-[#EFEFEA]">
-                  {summaries.map((s) => {
-                    const currentVal = config.lessonOverrides[s.lesson.id] ?? 'default';
-                    return (
-                      <div
-                        key={s.lesson.id}
-                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate font-medium text-[#1C1917]">{s.lesson.title}</div>
-                          <div className="font-mono text-[10px] text-[#8C7A6B]">
-                            {s.lesson.workCode} · {s.lesson.mode === 'batch' ? 'Batch' : 'Live'}
-                          </div>
-                        </div>
-                        <select
-                          aria-label={`${s.lesson.title} 儲存位置`}
-                          value={currentVal}
-                          onChange={(e) =>
-                            setLessonOverride(
-                              s.lesson.id,
-                              e.target.value as 'default' | StorageProviderKind,
-                            )
-                          }
-                          className="rounded-lg border border-[#DCDCD5] bg-[#FAF9F6] px-2.5 py-1 text-xs text-[#2F3330] outline-none focus:border-[#537B9C]"
-                        >
-                          <option value="default">
-                            跟隨預設（{config.defaultProvider === 'google_drive' ? '私人 Google Drive' : 'Supabase'}）
-                          </option>
-                          <option value="supabase">Supabase 雲端</option>
-                          <option value="google_drive">私人 Google Drive（15GB）</option>
-                        </select>
-                      </div>
-                    );
-                  })}
+                      {testMsg}
+                    </p>
+                  )}
+                  <p className="mt-2 text-[11px] text-[#8C7A6B]">
+                    已預設隱藏明文並自動綁定你的老師帳號雲端同步；免費 15GB 夠放 12,000+ 段 5 分鐘錄音，校內外與免登入查簿皆可播放。
+                  </p>
                 </div>
-              )}
-            </div>
-          </div>
+
+                {/* 2. 全站預設儲存目標 */}
+                <div className="rounded-2xl border border-[#E6E5DF] bg-white p-4">
+                  <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[#1C1917]">
+                    <Cloud className="h-4 w-4 text-[#537B9C]" />
+                    <span>預設語音儲存位置</span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {(
+                      [
+                        {
+                          id: 'supabase',
+                          title: 'Supabase 雲端',
+                          desc: '直接存於 Supabase Storage（1GB 免費額度）',
+                        },
+                        {
+                          id: 'google_drive',
+                          title: '私人 Google Drive（Apps Script）',
+                          desc: '免費 15GB 空間，不佔 Supabase 1GB Storage，免登入可播',
+                        },
+                      ] as const
+                    ).map((opt) => {
+                      const active = config.defaultProvider === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => handleSave({ ...config, defaultProvider: opt.id })}
+                          className={`rounded-xl border p-3 text-left transition ${
+                            active
+                              ? 'border-[#537B9C] bg-[#F4F8FB]'
+                              : 'border-[#E6E5DF] bg-white hover:bg-[#FAF9F6]'
+                          }`}
+                        >
+                          <div className="text-xs font-medium text-[#1C1917]">{opt.title}</div>
+                          <div className="mt-0.5 text-[11px] text-[#6E6259]">{opt.desc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 3. 逐份功課獨立指定儲存位置 */}
+                <div className="rounded-2xl border border-[#E6E5DF] bg-white p-4">
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <span className="text-xs font-medium text-[#1C1917]">
+                      個別功課儲存路由（共 {activeLessonSummaries.length} 份）
+                    </span>
+                    <span className="text-[11px] text-[#8C7A6B]">可按功課個別指定儲存位置</span>
+                  </div>
+                  {activeLessonSummaries.length === 0 ? (
+                    <div className="py-6 text-center text-xs text-[#8C7A6B]">暫未有功課紀錄。</div>
+                  ) : (
+                    <div className="max-h-48 divide-y divide-[#F0EFEA] overflow-y-auto rounded-xl border border-[#EFEFEA]">
+                      {activeLessonSummaries.map((s) => {
+                        const currentVal = config.lessonOverrides[s.lesson.id] ?? 'default';
+                        return (
+                          <div
+                            key={s.lesson.id}
+                            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate font-medium text-[#1C1917]">{s.lesson.title}</div>
+                              <div className="font-mono text-[10px] text-[#8C7A6B]">
+                                {s.lesson.workCode} · {s.lesson.mode === 'batch' ? 'Batch' : 'Live'}
+                              </div>
+                            </div>
+                            <select
+                              aria-label={`${s.lesson.title} 儲存位置`}
+                              value={currentVal}
+                              onChange={(e) =>
+                                setLessonOverride(
+                                  s.lesson.id,
+                                  e.target.value as 'default' | StorageProviderKind,
+                                )
+                              }
+                              className="rounded-lg border border-[#DCDCD5] bg-[#FAF9F6] px-2.5 py-1 text-xs text-[#2F3330] outline-none focus:border-[#537B9C]"
+                            >
+                              <option value="default">
+                                跟隨預設（{config.defaultProvider === 'google_drive' ? '私人 Google Drive' : 'Supabase'}）
+                              </option>
+                              <option value="supabase">Supabase 雲端</option>
+                              <option value="google_drive">私人 Google Drive（15GB）</option>
+                            </select>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </>
         )}
       </div>
     </div>

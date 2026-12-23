@@ -12,7 +12,11 @@ import {
   Users,
 } from 'lucide-react';
 import { calculateStudentLessonScore } from '@/core';
-import { lessonRepo, type LessonWorkspaceBundle } from '@/core/storage';
+import {
+  lessonRepo,
+  type ClassInspectionStatusResult,
+  type LessonWorkspaceBundle,
+} from '@/core/storage';
 import { WorksheetBoard } from '@/canvas/WorksheetBoard';
 import {
   exportClassGradedPdf,
@@ -35,6 +39,11 @@ export interface ClassInspectionPageProps {
  */
 export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProps) {
   const [bundle, setBundle] = useState<LessonWorkspaceBundle | null>(null);
+  const [allowDownload, setAllowDownload] = useState(false);
+  const [statusInfo, setStatusInfo] = useState<ClassInspectionStatusResult | null>(null);
+  const [passcodeInput, setPasscodeInput] = useState('');
+  const [passcodeError, setPasscodeError] = useState<string | null>(null);
+  const [unlocking, setUnlocking] = useState(false);
   const [loading, setLoading] = useState(true);
   const [activeStudentId, setActiveStudentId] = useState<string | null>(null);
   const [activeDocId, setActiveDocId] = useState<string | null>(null);
@@ -50,27 +59,47 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
   const [singleExportProgress, setSingleExportProgress] = useState<{ done: number; total: number } | null>(null);
   const [classExportProgress, setClassExportProgress] = useState<ClassPdfExportProgress | null>(null);
 
+  const hydrateLoadedBundle = (loaded: LessonWorkspaceBundle, canDownload: boolean) => {
+    setBundle(loaded);
+    setAllowDownload(canDownload);
+    const sorted = loaded.students
+      .slice()
+      .sort((a, b) => a.studentKey.localeCompare(b.studentKey, 'zh-Hant', { numeric: true }));
+    setActiveStudentId(sorted[0]?.id ?? null);
+    const firstDoc = loaded.documents[0] ?? null;
+    setActiveDocId(firstDoc?.id ?? null);
+    const firstPage = firstDoc
+      ? loaded.pages
+          .filter((p) => p.documentId === firstDoc.id)
+          .sort((a, b) => a.sortOrder - b.sortOrder)[0] ?? null
+      : null;
+    setActivePageId(firstPage?.id ?? null);
+  };
+
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setBundle(null);
+    setPasscodeError(null);
+    setPasscodeInput('');
+
     void lessonRepo
-      .getClassInspectionBundle(workCode, token)
-      .then((loaded) => {
+      .getClassInspectionStatus(workCode, token)
+      .then(async (st) => {
         if (!active) return;
-        setBundle(loaded);
-        if (loaded) {
-          const sortedStudents = loaded.students
-            .slice()
-            .sort((a, b) => a.studentKey.localeCompare(b.studentKey, 'zh-Hant', { numeric: true }));
-          setActiveStudentId(sortedStudents[0]?.id ?? null);
-          const firstDoc = loaded.documents[0] ?? null;
-          setActiveDocId(firstDoc?.id ?? null);
-          const firstPage = firstDoc
-            ? loaded.pages
-                .filter((p) => p.documentId === firstDoc.id)
-                .sort((a, b) => a.sortOrder - b.sortOrder)[0] ?? null
-            : null;
-          setActivePageId(firstPage?.id ?? null);
+        setStatusInfo(st);
+        if (st.status === 'ok') {
+          const res = await lessonRepo.getClassInspectionBundle(workCode, token);
+          if (!active) return;
+          if (res.bundle) {
+            hydrateLoadedBundle(res.bundle, res.allowDownload);
+          } else if (res.error === 'DISABLED') {
+            setStatusInfo({ status: 'disabled', lessonTitle: st.lessonTitle, workCode: st.workCode });
+          } else if (res.error === 'EXPIRED') {
+            setStatusInfo({ status: 'expired', lessonTitle: st.lessonTitle, workCode: st.workCode });
+          } else if (res.error === 'INVALID_PASSCODE') {
+            setStatusInfo({ ...st, status: 'requires_passcode' });
+          }
         }
       })
       .finally(() => {
@@ -80,6 +109,33 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
       active = false;
     };
   }, [workCode, token]);
+
+  const handleUnlockWithPasscode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = passcodeInput.trim();
+    if (!cleaned) {
+      setPasscodeError('請輸入查簿密碼');
+      return;
+    }
+    setUnlocking(true);
+    setPasscodeError(null);
+    try {
+      const res = await lessonRepo.getClassInspectionBundle(workCode, token, cleaned);
+      if (res.bundle) {
+        hydrateLoadedBundle(res.bundle, res.allowDownload);
+      } else if (res.error === 'INVALID_PASSCODE') {
+        setPasscodeError('查簿密碼不正確，請向科任老師確認後重試。');
+      } else if (res.error === 'EXPIRED') {
+        setStatusInfo((prev) => ({ ...(prev ?? {}), status: 'expired' }));
+      } else if (res.error === 'DISABLED') {
+        setStatusInfo((prev) => ({ ...(prev ?? {}), status: 'disabled' }));
+      } else {
+        setPasscodeError('無法開啟查簿專頁，請確認連結是否正確。');
+      }
+    } finally {
+      setUnlocking(false);
+    }
+  };
 
   const sortedStudents = useMemo(() => {
     if (!bundle) return [];
@@ -334,14 +390,78 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
   }
 
   if (!bundle) {
+    if (statusInfo?.status === 'requires_passcode') {
+      return (
+        <div className="flex h-dvh flex-col items-center justify-center bg-[#F6F2EA] px-6">
+          <form
+            onSubmit={(e) => void handleUnlockWithPasscode(e)}
+            className="w-full max-w-sm rounded-3xl border border-[#E7DFD1] bg-white p-7 text-center shadow-sm"
+          >
+            <div className="mx-auto mb-3 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EBF2F7] text-[#355570]">
+              <Lock className="h-6 w-6" />
+            </div>
+            <h1 className="text-base font-extrabold text-[#1C1917]">全班唯讀查簿專頁</h1>
+            {statusInfo.lessonTitle && (
+              <p className="mt-1 text-xs font-bold text-[#537B9C]">《{statusInfo.lessonTitle}》</p>
+            )}
+            <p className="mt-2 text-xs leading-relaxed text-[#6E6259]">
+              此查簿連結已啟用密碼保護，請輸入科任老師提供的查簿密碼以檢視全班卷面。
+            </p>
+            <input
+              type="password"
+              autoFocus
+              value={passcodeInput}
+              onChange={(e) => {
+                setPasscodeInput(e.target.value);
+                setPasscodeError(null);
+              }}
+              placeholder="輸入查簿密碼…"
+              className="mt-4 w-full rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] px-3 py-2.5 text-center text-sm font-bold tracking-widest text-[#1C1917] outline-none focus:border-[#537B9C] focus:bg-white"
+            />
+            {passcodeError && (
+              <p className="mt-2 text-xs font-semibold text-[#B55647]">{passcodeError}</p>
+            )}
+            <button
+              type="submit"
+              disabled={unlocking}
+              className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#537B9C] py-2.5 text-xs font-extrabold text-white transition hover:bg-[#456987] disabled:opacity-50"
+            >
+              {unlocking && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              {unlocking ? '正在驗證密碼…' : '驗證並進入查簿'}
+            </button>
+            {statusInfo.expiresAt && (
+              <p className="mt-3 text-[11px] text-[#8C7A6B]">
+                此連結有效至 {new Date(statusInfo.expiresAt).toLocaleDateString('zh-HK')}
+              </p>
+            )}
+          </form>
+        </div>
+      );
+    }
+
+    const title =
+      statusInfo?.status === 'disabled'
+        ? '此查簿連結尚未開放或已關閉'
+        : statusInfo?.status === 'expired'
+          ? '此查簿連結已過期失效'
+          : '找不到查簿專頁或安全碼不符';
+
+    const desc =
+      statusInfo?.status === 'disabled'
+        ? '為保護學生私隱，查簿連結預設為關閉狀態。請聯絡科任老師於 9¾ 月台「查簿權限」開啟此功課的查簿存取。'
+        : statusInfo?.status === 'expired'
+          ? '此查簿連結已超過設定的開放期限並自動上鎖，如需繼續查閱請聯絡科任老師重新開放。'
+          : '請確認連結是否完整（包含 Work Code 與 8 碼查簿安全存取碼），或請科任老師重新複製「全班查簿連結」。';
+
     return (
       <div className="flex h-dvh flex-col items-center justify-center bg-[#F6F2EA] px-6 text-center">
         <div className="max-w-md rounded-3xl border border-[#E7DFD1] bg-white p-8 shadow-sm">
           <Lock className="mx-auto mb-3 h-8 w-8 text-[#CE8461]" />
-          <h1 className="text-base font-extrabold text-[#1C1917]">找不到查簿專頁或安全碼不符</h1>
-          <p className="mt-2 text-xs leading-relaxed text-[#6E6259]">
-            請確認連結是否完整（包含 Work Code 與 8 碼查簿安全存取碼），或請科任老師重新複製「全班查簿連結」。
-          </p>
+          <h1 className="text-base font-extrabold text-[#1C1917]">{title}</h1>
+          {statusInfo?.lessonTitle && (
+            <p className="mt-1 text-xs font-bold text-[#537B9C]">《{statusInfo.lessonTitle}》</p>
+          )}
+          <p className="mt-2 text-xs leading-relaxed text-[#6E6259]">{desc}</p>
         </div>
       </div>
     );
@@ -427,45 +547,54 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
               </button>
             )}
 
-            <button
-              type="button"
-              disabled={!activeStudent || Boolean(singleExportProgress)}
-              onClick={() => void handleDownloadCurrentStudentPdf()}
-              className="inline-flex items-center gap-1 rounded-xl border border-[#E7DFD1] bg-white px-2.5 py-1.5 text-xs font-bold text-[#1C1917] transition hover:bg-[#EFE8DB] disabled:opacity-50"
-            >
-              {singleExportProgress ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>{singleExportProgress.done}/{singleExportProgress.total}</span>
-                </>
-              ) : (
-                <>
-                  <Download className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">下載此生 PDF</span>
-                </>
-              )}
-            </button>
+            {allowDownload ? (
+              <>
+                <button
+                  type="button"
+                  disabled={!activeStudent || Boolean(singleExportProgress)}
+                  onClick={() => void handleDownloadCurrentStudentPdf()}
+                  className="inline-flex items-center gap-1 rounded-xl border border-[#E7DFD1] bg-white px-2.5 py-1.5 text-xs font-bold text-[#1C1917] transition hover:bg-[#EFE8DB] disabled:opacity-50"
+                >
+                  {singleExportProgress ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>{singleExportProgress.done}/{singleExportProgress.total}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Download className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">下載此生 PDF</span>
+                    </>
+                  )}
+                </button>
 
-            <button
-              type="button"
-              disabled={sortedStudents.length === 0 || Boolean(classExportProgress)}
-              onClick={() => void handleDownloadWholeClassPdf()}
-              className="inline-flex items-center gap-1 rounded-xl bg-[#6C7278] px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#5B6167] disabled:opacity-50"
-            >
-              {classExportProgress ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>
-                    {classExportProgress.studentIndex}/{classExportProgress.studentTotal} 人
-                  </span>
-                </>
-              ) : (
-                <>
-                  <FileStack className="h-3.5 w-3.5" />
-                  <span>下載全班 PDF</span>
-                </>
-              )}
-            </button>
+                <button
+                  type="button"
+                  disabled={sortedStudents.length === 0 || Boolean(classExportProgress)}
+                  onClick={() => void handleDownloadWholeClassPdf()}
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#6C7278] px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#5B6167] disabled:opacity-50"
+                >
+                  {classExportProgress ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>
+                        {classExportProgress.studentIndex}/{classExportProgress.studentTotal} 人
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <FileStack className="h-3.5 w-3.5" />
+                      <span>下載全班 PDF</span>
+                    </>
+                  )}
+                </button>
+              </>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-xl border border-[#E7DFD1] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#6E6259]">
+                <Lock className="h-3 w-3 text-[#B55647]" />
+                僅供網上翻閱（不開放下載）
+              </span>
+            )}
           </div>
         </div>
       </header>

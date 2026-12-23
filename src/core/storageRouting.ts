@@ -1,6 +1,6 @@
 /**
- * Platform 9¾ 管理員進階儲存路由設定（純邏輯，零 React）：
- * - 僅供系統擁有者以主密碼（VITE_ADMIN_PASSCODE，未設定時預設 9340）解鎖進入
+ * Platform 9¾ 管理員進階設定（純邏輯，零 React）：
+ * - 開門密碼一律交由 Vercel 後端 `/api/verify-admin`（讀取伺服器專屬 `ADMIN_PASSCODE`）驗證，絕不打包明文密碼入前端 JS
  * - 所有其他新老師帳號一律預設使用 Supabase，且嚴格按 userId 隔離，同機切換帳號絕不外洩設定
  */
 
@@ -18,10 +18,67 @@ export interface AdminStorageConfig {
 const STORAGE_CONFIG_KEY = 'alula_admin_storage_config_v1';
 const STORAGE_OWNER_UID_KEY = 'alula_admin_storage_owner_uid_v1';
 
-/** 取得系統管理員 9¾ 月台主密碼（由 Vercel 環境變數 VITE_ADMIN_PASSCODE 控制，預設 9340） */
-export function getAdminMasterPasscode(): string {
-  const envVal = (import.meta.env.VITE_ADMIN_PASSCODE as string | undefined)?.trim();
-  return envVal && envVal.length > 0 ? envVal : '9340';
+export interface VerifyAdminPasscodeResult {
+  ok: boolean;
+  error?: string;
+  usingServerSecret?: boolean;
+  usingLegacyEnv?: boolean;
+  usingDefault?: boolean;
+}
+
+/**
+ * 透過 Vercel 後端 `/api/verify-admin` 安全驗證 9¾ 月台管理員密碼：
+ * - 密碼只存於伺服器環境變數 `ADMIN_PASSCODE`，前端程式碼完全不含任何明文密碼
+ * - 若在純本機 `vite dev`（localhost 無 Vercel Serverless 端點）開發時，僅於 localhost 容許 `9340` 測試進入
+ */
+export async function verifyAdminPasscode(passcode: string): Promise<VerifyAdminPasscodeResult> {
+  const cleaned = passcode.trim();
+  if (!cleaned) return { ok: false, error: '請輸入密碼' };
+
+  let accessToken = '';
+  if (isSupabaseConfigured()) {
+    const sb = getSupabaseClient();
+    if (sb) {
+      const { data } = await sb.auth.getSession();
+      accessToken = data.session?.access_token ?? '';
+    }
+  }
+
+  try {
+    const resp = await fetch('/api/verify-admin', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body: JSON.stringify({ passcode: cleaned }),
+    });
+    const contentType = resp.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const data = (await resp.json()) as VerifyAdminPasscodeResult;
+      return data;
+    }
+    // 純本機 `vite dev` 未啟動 Vercel Serverless 時 `/api/verify-admin` 會回傳 HTML 404
+    if (
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+    ) {
+      return cleaned === '9340'
+        ? { ok: true, usingDefault: true }
+        : { ok: false, error: '本機開發模式預設密碼為 9340。' };
+    }
+    return { ok: false, error: '無法連線至後端驗證服務，請稍後再試。' };
+  } catch {
+    if (
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+    ) {
+      return cleaned === '9340'
+        ? { ok: true, usingDefault: true }
+        : { ok: false, error: '本機開發模式預設密碼為 9340。' };
+    }
+    return { ok: false, error: '網路連線異常，請檢查網路後重試。' };
+  }
 }
 
 const DEFAULT_CONFIG: AdminStorageConfig = {
