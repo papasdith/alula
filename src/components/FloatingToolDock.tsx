@@ -401,7 +401,7 @@ export function FloatingToolDock({
 
     const pos = orbOffset ? clampOrb(orbOffset.x, orbOffset.y) : defaultOrbPos();
 
-    // Apple Pencil Pro Squeeze 風格圓環快切清單（6 個最高頻工具）
+    // Apple Pencil Pro Squeeze 風格圓環快切清單（批改模式含貼紙印章共 7 個高頻工具）
     const radialItems: Array<{
       id: ToolType | 'undo';
       label: string;
@@ -413,6 +413,7 @@ export function FloatingToolDock({
             { id: 'pen', label: '紅筆', icon: PenLine, accent: color },
             { id: 'highlighter', label: '螢光筆', icon: Highlighter, accent: highlighterColor },
             { id: 'eraser', label: '擦膠', icon: Eraser, accent: '#6C7278' },
+            { id: 'stamp', label: '貼紙印章', icon: Stamp, accent: '#B55647' },
             { id: 'select', label: '選取', icon: MousePointer2, accent: '#355570' },
             { id: 'text', label: '文字', icon: Type, accent: color },
             { id: 'pin', label: '氣泡評語', icon: MessageSquarePlus, accent: '#B55647' },
@@ -428,7 +429,7 @@ export function FloatingToolDock({
 
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 768;
-    const wheelRadius = 66;
+    const wheelRadius = mode === 'grading' ? 72 : 66;
     const wheelCx = Math.max(wheelRadius + 30, Math.min(vw - wheelRadius - 30, pos.x + 22));
     const wheelCy = Math.max(wheelRadius + 64, Math.min(vh - wheelRadius - 36, pos.y + 22));
 
