@@ -60,6 +60,7 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
 
   const [showScores, setShowScores] = useState(true);
   const [showFeedback, setShowFeedback] = useState(true);
+  const [showCorrection, setShowCorrection] = useState(true);
   const [showMaster, setShowMaster] = useState(true);
   const [showPinSidebar, setShowPinSidebar] = useState(true);
 
@@ -521,6 +522,7 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
                 [
                   { label: '得分', active: showScores, toggle: () => setShowScores((v) => !v) },
                   { label: '紅筆貼紙', active: showFeedback, toggle: () => setShowFeedback((v) => !v) },
+                  { label: '改正', active: showCorrection, toggle: () => setShowCorrection((v) => !v) },
                   { label: '母版', active: showMaster, toggle: () => setShowMaster((v) => !v) },
                 ] as const
               ).map((item) => (
@@ -806,6 +808,8 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
                       studentTexts={pd?.studentTexts ?? []}
                       feedbackStrokes={showFeedback ? (pd?.feedbackStrokes ?? []) : []}
                       feedbackTexts={showFeedback ? (pd?.feedbackTexts ?? []) : []}
+                      correctionStrokes={showCorrection ? (pd?.correctionStrokes ?? []) : []}
+                      correctionTexts={showCorrection ? (pd?.correctionTexts ?? []) : []}
                       stickers={showFeedback ? (pd?.stickers ?? []) : []}
                       zones={pZones}
                       zoneScoreMap={activeStudentSummary?.zoneScoreMap ?? new Map()}
@@ -839,6 +843,8 @@ export function ClassInspectionPage({ workCode, token }: ClassInspectionPageProp
                 studentTexts={activePageData?.studentTexts ?? []}
                 feedbackStrokes={showFeedback ? (activePageData?.feedbackStrokes ?? []) : []}
                 feedbackTexts={showFeedback ? (activePageData?.feedbackTexts ?? []) : []}
+                correctionStrokes={showCorrection ? (activePageData?.correctionStrokes ?? []) : []}
+                correctionTexts={showCorrection ? (activePageData?.correctionTexts ?? []) : []}
                 stickers={showFeedback ? (activePageData?.stickers ?? []) : []}
                 zones={pageZones}
                 zoneScoreMap={activeStudentSummary?.zoneScoreMap ?? new Map()}

@@ -54,8 +54,27 @@ interface LessonRow {
   inspect_passcode?: string | null;
   inspect_expires_at?: string | null;
   inspect_allow_download?: boolean | null;
+  submission_locked?: boolean | null;
+  correction_enabled?: boolean | null;
   created_at: string;
   updated_at: string;
+}
+
+export type LessonStudentStage = 'open' | 'locked' | 'correction';
+
+export interface StudentPortalLessonItem {
+  lessonId: string;
+  workCode: string;
+  title: string;
+  mode: LessonMode;
+  submissionLocked: boolean;
+  correctionEnabled: boolean;
+  studentDocId: string;
+  studentKey: string;
+  studentNo?: string | null;
+  displayName: string;
+  manualTotalScore: number | null;
+  updatedAt: string;
 }
 
 export interface LessonInspectionSettingsPatch {
@@ -132,6 +151,8 @@ interface StudentPageDataRow {
   student_texts?: TextBox[] | null;
   feedback_strokes?: Stroke[] | null;
   feedback_texts?: TextBox[] | null;
+  correction_strokes?: Stroke[] | null;
+  correction_texts?: TextBox[] | null;
   stickers?: StickerItem[] | null;
   page_thumb_url?: string | null;
   custom_base_image_url?: string | null;
@@ -166,6 +187,8 @@ function mapLesson(row: LessonRow): Lesson {
     inspectPasscode: row.inspect_passcode ?? null,
     inspectExpiresAt: row.inspect_expires_at ?? null,
     inspectAllowDownload: Boolean(row.inspect_allow_download),
+    submissionLocked: Boolean(row.submission_locked),
+    correctionEnabled: Boolean(row.correction_enabled),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -235,6 +258,8 @@ function mapStudentPageData(row: StudentPageDataRow): StudentPageData {
     studentTexts: Array.isArray(row.student_texts) ? row.student_texts : [],
     feedbackStrokes: Array.isArray(row.feedback_strokes) ? row.feedback_strokes : [],
     feedbackTexts: Array.isArray(row.feedback_texts) ? row.feedback_texts : [],
+    correctionStrokes: Array.isArray(row.correction_strokes) ? row.correction_strokes : [],
+    correctionTexts: Array.isArray(row.correction_texts) ? row.correction_texts : [],
     stickers: Array.isArray(row.stickers) ? row.stickers : [],
     pageThumbUrl: row.page_thumb_url ?? null,
     customBaseImageUrl: row.custom_base_image_url ?? null,
@@ -461,7 +486,7 @@ export const cloudLessonRepo = {
     const teacherId = await getSignedInTeacherId();
 
     const fullCols =
-      'id, teacher_id, work_code, title, mode, archived, inspect_enabled, inspect_passcode, inspect_expires_at, inspect_allow_download, created_at, updated_at';
+      'id, teacher_id, work_code, title, mode, archived, inspect_enabled, inspect_passcode, inspect_expires_at, inspect_allow_download, submission_locked, correction_enabled, created_at, updated_at';
     const legacyCols = 'id, teacher_id, work_code, title, mode, archived, created_at, updated_at';
 
     const buildQuery = (cols: string) => {
@@ -473,8 +498,14 @@ export const cloudLessonRepo = {
     };
 
     let { data: lessonsData, error } = await buildQuery(fullCols);
-    if (error && (error.code === '42703' || error.message.includes('inspect_'))) {
-      // 尚未在 Supabase 執行查簿安全欄位 SQL 時，自動平滑退回舊欄位查詢
+    if (
+      error &&
+      (error.code === '42703' ||
+        error.message.includes('inspect_') ||
+        error.message.includes('submission_locked') ||
+        error.message.includes('correction_enabled'))
+    ) {
+      // 尚未在 Supabase 執行最新欄位 SQL 時，自動平滑退回舊欄位查詢
       const fallback = await buildQuery(legacyCols);
       lessonsData = fallback.data;
       error = fallback.error;
@@ -737,6 +768,33 @@ export const cloudLessonRepo = {
         );
       }
       throw new Error(`更新查簿權限失敗：${error.message}`);
+    }
+    for (const id of lessonIds) {
+      workspaceBundleCache.delete(id);
+    }
+  },
+
+  /** 老師首頁批量切換功課階段：開放作答（open）／鎖定唯讀（locked）／開放改正（correction） */
+  async batchUpdateLessonStage(lessonIds: string[], stage: LessonStudentStage): Promise<void> {
+    if (lessonIds.length === 0) return;
+    const sb = requireSupabase();
+    const submission_locked = stage !== 'open';
+    const correction_enabled = stage === 'correction';
+    const { error } = await sb
+      .from('lessons')
+      .update({ submission_locked, correction_enabled })
+      .in('id', lessonIds);
+    if (error) {
+      if (
+        error.code === '42703' ||
+        error.message.includes('submission_locked') ||
+        error.message.includes('correction_enabled')
+      ) {
+        throw new Error(
+          '請先於 Supabase SQL Editor 執行一次 supabase/student_portal_and_corrections.sql，以啟用「鎖定交卷／開放改正」功能。',
+        );
+      }
+      throw new Error(`更新功課狀態失敗：${error.message}`);
     }
     for (const id of lessonIds) {
       workspaceBundleCache.delete(id);
@@ -1564,6 +1622,54 @@ export const cloudStudentRepo = {
     if (error) {
       throw new Error(`清除學生該份文件失敗：${error.message}`);
     }
+  },
+
+  /** 儲存學生獨立改正層（/c/ 或改正模式專用，絕不改動原卷作答或老師紅筆） */
+  async saveStudentCorrectionLayer(params: {
+    studentDocId: string;
+    pageId: string;
+    correctionStrokes: Stroke[];
+    correctionTexts: TextBox[];
+  }): Promise<void> {
+    const sb = requireSupabase();
+    const { error } = await sb.from('student_page_data').upsert(
+      {
+        student_doc_id: params.studentDocId,
+        page_id: params.pageId,
+        correction_strokes: params.correctionStrokes,
+        correction_texts: params.correctionTexts,
+      },
+      { onConflict: 'student_doc_id,page_id' },
+    );
+    if (error) {
+      if (error.code === '42703' || error.message.includes('correction_')) {
+        throw new Error('請先於 Supabase SQL Editor 執行一次 student_portal_and_corrections.sql 以啟用改正層。');
+      }
+      throw new Error(`儲存改正層失敗：${error.message}`);
+    }
+  },
+
+  /** 學生專屬門戶（/student）查詢該生所有未封存功課 */
+  async listStudentPortalLessons(params: {
+    email?: string | null;
+    studentNo?: string | null;
+    displayName?: string | null;
+  }): Promise<StudentPortalLessonItem[]> {
+    const sb = requireSupabase();
+    const { data, error } = await sb.rpc('get_student_portal_lessons', {
+      p_email: params.email?.trim() || null,
+      p_student_no: params.studentNo?.trim() || null,
+      p_display_name: params.displayName?.trim() || null,
+    });
+    if (error) {
+      if (error.code === 'PGRST202' || error.message.includes('get_student_portal_lessons')) {
+        throw new Error(
+          '請先於 Supabase SQL Editor 執行一次 supabase/student_portal_and_corrections.sql，以啟用學生專屬門戶查詢。',
+        );
+      }
+      throw new Error(`載入學生功課清單失敗：${error.message}`);
+    }
+    return Array.isArray(data) ? (data as StudentPortalLessonItem[]) : [];
   },
 };
 

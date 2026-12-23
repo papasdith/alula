@@ -55,6 +55,8 @@ export interface WorksheetBoardProps {
   studentTexts?: TextBox[];
   feedbackStrokes?: Stroke[];
   feedbackTexts?: TextBox[];
+  correctionStrokes?: Stroke[];
+  correctionTexts?: TextBox[];
   stickers?: StickerItem[];
   zones: AnswerZone[];
   zoneScoreMap?: ReadonlyMap<string, number | null>;
@@ -148,6 +150,8 @@ export function WorksheetBoard({
   studentTexts = [],
   feedbackStrokes = [],
   feedbackTexts = [],
+  correctionStrokes = [],
+  correctionTexts = [],
   stickers = [],
   zones,
   zoneScoreMap,
@@ -226,6 +230,7 @@ export function WorksheetBoard({
   const masterCanvasRef = useRef<HTMLCanvasElement>(null);
   const studentCanvasRef = useRef<HTMLCanvasElement>(null);
   const feedbackCanvasRef = useRef<HTMLCanvasElement>(null);
+  const correctionCanvasRef = useRef<HTMLCanvasElement>(null);
   const liveCanvasRef = useRef<HTMLCanvasElement>(null);
   const liveSmootherRef = useRef(new LiveStrokeSmoother());
   const liveRafRef = useRef<number | null>(null);
@@ -286,19 +291,25 @@ export function WorksheetBoard({
       ? masterCanvasRef
       : editableLayer === 'student'
         ? studentCanvasRef
-        : feedbackCanvasRef;
+        : editableLayer === 'correction'
+          ? correctionCanvasRef
+          : feedbackCanvasRef;
   const activeStrokes =
     editableLayer === 'master'
       ? page.masterStrokes
       : editableLayer === 'student'
         ? studentStrokes
-        : feedbackStrokes;
+        : editableLayer === 'correction'
+          ? correctionStrokes
+          : feedbackStrokes;
   const activeTexts =
     editableLayer === 'master'
       ? page.masterTexts
       : editableLayer === 'student'
         ? studentTexts
-        : feedbackTexts;
+        : editableLayer === 'correction'
+          ? correctionTexts
+          : feedbackTexts;
 
   useEffect(() => {
     const el = scrollerRef.current;
@@ -845,6 +856,10 @@ export function WorksheetBoard({
     () => transformSelectedStrokesForLayer('feedback', feedbackStrokes),
     [transformSelectedStrokesForLayer, feedbackStrokes],
   );
+  const renderedCorrectionStrokes = useMemo(
+    () => transformSelectedStrokesForLayer('correction', correctionStrokes),
+    [transformSelectedStrokesForLayer, correctionStrokes],
+  );
 
   useEffect(() => {
     renderLayerStrokes(masterCanvasRef.current, renderedMasterStrokes);
@@ -857,6 +872,10 @@ export function WorksheetBoard({
   useEffect(() => {
     renderLayerStrokes(feedbackCanvasRef.current, renderedFeedbackStrokes);
   }, [page.id, renderedFeedbackStrokes, canvasBackingWidth, canvasBackingHeight]);
+
+  useEffect(() => {
+    renderLayerStrokes(correctionCanvasRef.current, renderedCorrectionStrokes);
+  }, [page.id, renderedCorrectionStrokes, canvasBackingWidth, canvasBackingHeight]);
 
   const selectionSummary = useMemo(() => {
     const rects: NormalizedRect[] = [];
@@ -1608,6 +1627,12 @@ export function WorksheetBoard({
       ? [...feedbackTexts, pendingTextBox]
       : feedbackTexts,
   );
+  const correctionDisplayTexts = transformSelectedTextsForLayer(
+    'correction',
+    editableLayer === 'correction' && pendingTextBox
+      ? [...correctionTexts, pendingTextBox]
+      : correctionTexts,
+  );
 
   const rawDisplayStickers =
     editableLayer === 'feedback' && pendingPinSticker
@@ -1864,7 +1889,7 @@ export function WorksheetBoard({
               getPaperRect={getPaperRect}
             />
 
-            {(editableLayer === 'feedback' || editableLayer === 'student') && (
+            {(editableLayer === 'feedback' || editableLayer === 'student' || editableLayer === 'correction') && (
               <>
                 <canvas
                   ref={studentCanvasRef}
@@ -1939,6 +1964,42 @@ export function WorksheetBoard({
                     if (editableLayer === 'feedback') handleEditableTextEndEdit();
                   }}
                   onCommitChange={editableLayer === 'feedback' ? handleEditableTextCommit : () => {}}
+                  getPaperRect={getPaperRect}
+                />
+                <canvas
+                  ref={correctionCanvasRef}
+                  width={canvasBackingWidth}
+                  height={canvasBackingHeight}
+                  onPointerDown={editableLayer === 'correction' ? handleCanvasPointerDown : undefined}
+                  onPointerMove={editableLayer === 'correction' ? handleCanvasPointerMove : undefined}
+                  onPointerUp={editableLayer === 'correction' ? handleCanvasPointerUp : undefined}
+                  onPointerCancel={editableLayer === 'correction' ? handleCanvasPointerUp : undefined}
+                  className={`draw-surface absolute inset-0 h-full w-full ${
+                    editableLayer === 'correction' ? `z-14 ${cursorClass}` : 'pointer-events-none z-13'
+                  }`}
+                />
+                <TextBoxLayer
+                  texts={correctionDisplayTexts}
+                  editable={
+                    editableLayer === 'correction' && (activeTool === 'select' || activeTool === 'text')
+                  }
+                  paperWidthPx={actualPaperWidth}
+                  selectedTextId={editableLayer === 'correction' ? selectedTextId : null}
+                  selectedTextIds={editableLayer === 'correction' ? multiSelectedTextIds : []}
+                  editingTextId={editableLayer === 'correction' ? editingTextId : null}
+                  zIndexClass={editableLayer === 'correction' ? 'z-17' : 'z-15'}
+                  onSelect={(id) => {
+                    if (editableLayer !== 'correction') return;
+                    setSelectedTextId(id);
+                    if (id) clearMultiSelection();
+                  }}
+                  onStartEdit={(id) => {
+                    if (editableLayer === 'correction') setEditingTextId(id);
+                  }}
+                  onEndEdit={() => {
+                    if (editableLayer === 'correction') handleEditableTextEndEdit();
+                  }}
+                  onCommitChange={editableLayer === 'correction' ? handleEditableTextCommit : () => {}}
                   getPaperRect={getPaperRect}
                 />
                 <StickerLayer

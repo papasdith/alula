@@ -67,17 +67,19 @@ import {
 export interface StudentWorkPageProps {
   workCode: string;
   studentKey: string;
+  mode?: 'work' | 'correction';
   onRedirectToJoin: (workCode: string) => void;
 }
 
 /**
- * 學生個人專屬作答工作台（/l/:workCode/:studentKey）：
- * - 純作答介面（零批改字眼），精簡保留書寫筆、橡皮擦、復原、重做、捲動瀏覽與防誤觸
- * - 支援多份文件切換、頁碼切換、舉手求助、複製個人連結與自行匯出個人 PDF（供繳交至 Google Classroom）
+ * 學生個人專屬作答／改正工作台（/l/:workCode/:studentKey 或 /c/:workCode/:studentKey）：
+ * - 依老師設定階段自動切換：「做功課」（原卷可寫）／「做改正」（原卷與老師紅筆鎖死，僅可書寫獨立改正層）／「已鎖定唯讀」
+ * - 支援多份文件切換、頁碼切換、連續捲動、舉手求助與自行匯出個人 PDF
  */
 export function StudentWorkPage({
   workCode,
   studentKey,
+  mode = 'work',
   onRedirectToJoin,
 }: StudentWorkPageProps) {
   const [bundle, setBundle] = useState<LessonWorkspaceBundle | null>(null);
@@ -91,7 +93,9 @@ export function StudentWorkPage({
 
   // 學生端獨立工具狀態（避免染紅老師端預設硃砂紅）
   const [activeTool, setActiveTool] = useState<ToolType>('pen');
-  const [inkColor, setInkColor] = useState<string>(STUDENT_INK_COLORS[0].hex);
+  const [inkColor, setInkColor] = useState<string>(
+    mode === 'correction' ? '#15803D' : STUDENT_INK_COLORS[0].hex,
+  );
   const [highlighterColor, setHighlighterColor] = useState<string>(STUDENT_HIGHLIGHTER_COLORS[0].hex);
   const [penWidthRatio, setPenWidthRatio] = useState(0.0034);
   const [highlighterWidthRatio, setHighlighterWidthRatio] = useState(0.02);
@@ -731,6 +735,78 @@ export function StudentWorkPage({
     [student, bundle?.lesson.id, showToast],
   );
 
+  const isLockedReadOnly = Boolean(
+    bundle?.lesson.submissionLocked && !bundle?.lesson.correctionEnabled,
+  );
+  const isCorrectionMode =
+    mode === 'correction' ||
+    Boolean(bundle?.lesson.submissionLocked && bundle?.lesson.correctionEnabled);
+
+  useEffect(() => {
+    if (isCorrectionMode) {
+      setInkColor('#15803D');
+    }
+  }, [isCorrectionMode]);
+
+  const applyCorrectionPagePatch = useCallback(
+    (pageId: string, nextStrokes: Stroke[], nextTexts: TextBox[]) => {
+      if (!student) return;
+      const now = new Date().toISOString();
+      setBundle((prev) => {
+        if (!prev) return prev;
+        const idx = prev.studentPageData.findIndex(
+          (pd) => pd.studentDocId === student.id && pd.pageId === pageId,
+        );
+        let nextList: StudentPageData[];
+        if (idx >= 0) {
+          nextList = prev.studentPageData.map((pd, i) =>
+            i === idx
+              ? { ...pd, correctionStrokes: nextStrokes, correctionTexts: nextTexts, updatedAt: now }
+              : pd,
+          );
+        } else {
+          nextList = [
+            ...prev.studentPageData,
+            {
+              id: `local_${student.id}_${pageId}`,
+              studentDocId: student.id,
+              pageId,
+              studentStrokes: [],
+              studentTexts: [],
+              feedbackStrokes: [],
+              feedbackTexts: [],
+              correctionStrokes: nextStrokes,
+              correctionTexts: nextTexts,
+              stickers: [],
+              pageThumbUrl: null,
+              updatedAt: now,
+            },
+          ];
+        }
+        return { ...prev, studentPageData: nextList };
+      });
+      setSaveState('saving');
+      const writeKey = `student-correction:${student.id}:${pageId}`;
+      void enqueueLatestWrite(
+        writeKey,
+        async () => {
+          await studentRepo.saveStudentCorrectionLayer({
+            studentDocId: student.id,
+            pageId,
+            correctionStrokes: nextStrokes,
+            correctionTexts: nextTexts,
+          });
+        },
+        { debounceMs: 1200, jitterMs: 400, maxWaitMs: 5000 },
+      )
+        .then(() => setSaveState('saved'))
+        .catch(() => {
+          showToast('改正雲端儲存稍後重試，請確認老師已開放改正模式。', 'info');
+        });
+    },
+    [student, showToast],
+  );
+
   const handleCommitStrokes = useCallback(
     (
       prev: Stroke[],
@@ -738,11 +814,24 @@ export function StudentWorkPage({
       kind: 'stroke:add' | 'stroke:erase',
       label: string,
     ) => {
-      if (!activePage) return;
+      if (!activePage || isLockedReadOnly) return;
       const pageId = activePage.id;
-      const currentTexts = activeStudentPageData?.studentTexts ?? [];
       const prevSnap = [...prev];
       const nextSnap = [...next];
+      if (isCorrectionMode) {
+        const curTexts = activeStudentPageData?.correctionTexts ?? [];
+        const cmd = createCommand({
+          kind,
+          label,
+          scopeKey: historyScopeKey,
+          execute: () => applyCorrectionPagePatch(pageId, nextSnap, curTexts),
+          undo: () => applyCorrectionPagePatch(pageId, prevSnap, curTexts),
+        });
+        workspaceHistory.getStack(historyScopeKey).push(cmd);
+        syncHistoryUi(historyScopeKey);
+        return;
+      }
+      const currentTexts = activeStudentPageData?.studentTexts ?? [];
 
       const cmd = createCommand({
         kind,
@@ -754,7 +843,15 @@ export function StudentWorkPage({
       workspaceHistory.getStack(historyScopeKey).push(cmd);
       syncHistoryUi(historyScopeKey);
     },
-    [activePage, activeStudentPageData, historyScopeKey, applyStudentPagePatch],
+    [
+      activePage,
+      activeStudentPageData,
+      historyScopeKey,
+      applyStudentPagePatch,
+      applyCorrectionPagePatch,
+      isCorrectionMode,
+      isLockedReadOnly,
+    ],
   );
 
   const handleCommitTexts = useCallback(
@@ -764,11 +861,24 @@ export function StudentWorkPage({
       kind: 'text:add' | 'text:move' | 'text:resize' | 'text:update' | 'text:delete',
       label: string,
     ) => {
-      if (!activePage) return;
+      if (!activePage || isLockedReadOnly) return;
       const pageId = activePage.id;
-      const currentStrokes = activeStudentPageData?.studentStrokes ?? [];
       const prevSnap = [...prev];
       const nextSnap = [...next];
+      if (isCorrectionMode) {
+        const curStrokes = activeStudentPageData?.correctionStrokes ?? [];
+        const cmd = createCommand({
+          kind,
+          label,
+          scopeKey: historyScopeKey,
+          execute: () => applyCorrectionPagePatch(pageId, curStrokes, nextSnap),
+          undo: () => applyCorrectionPagePatch(pageId, curStrokes, prevSnap),
+        });
+        workspaceHistory.getStack(historyScopeKey).push(cmd);
+        syncHistoryUi(historyScopeKey);
+        return;
+      }
+      const currentStrokes = activeStudentPageData?.studentStrokes ?? [];
 
       const cmd = createCommand({
         kind,
@@ -780,7 +890,15 @@ export function StudentWorkPage({
       workspaceHistory.getStack(historyScopeKey).push(cmd);
       syncHistoryUi(historyScopeKey);
     },
-    [activePage, activeStudentPageData, historyScopeKey, applyStudentPagePatch],
+    [
+      activePage,
+      activeStudentPageData,
+      historyScopeKey,
+      applyStudentPagePatch,
+      applyCorrectionPagePatch,
+      isCorrectionMode,
+      isLockedReadOnly,
+    ],
   );
 
   const handleClearStudentPage = useCallback(() => {
@@ -1209,6 +1327,18 @@ export function StudentWorkPage({
         );
       })()}
 
+      {/* 鎖定交卷／改正模式狀態橫幅 */}
+      {isLockedReadOnly ? (
+        <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-extrabold text-amber-800">
+          <Lock className="h-3.5 w-3.5" />
+          <span>老師已鎖定交卷（目前為唯讀狀態，不可再改動原卷作答）</span>
+        </div>
+      ) : isCorrectionMode ? (
+        <div className="flex shrink-0 items-center justify-center gap-2 border-b border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-extrabold text-emerald-800">
+          <span>🟢 改正模式：原卷作答與老師紅筆已鎖定，請使用綠色改正筆書寫改正</span>
+        </div>
+      ) : null}
+
       {/* 主紙張作答畫布 */}
       {docPages.length > 0 && pageViewMode === 'scroll' ? (
         <ScrollPagesStack
@@ -1225,14 +1355,14 @@ export function StudentWorkPage({
             const pZones = bundle.zones
               .filter((z) => z.pageId === p.id)
               .sort((a, b) => a.sortOrder - b.sortOrder);
-            const pScopeKey = `${bundle.lesson.id}:${student.id}:${p.id}:student`;
+            const pScopeKey = `${bundle.lesson.id}:${student.id}:${p.id}:${isCorrectionMode ? 'correction' : 'student'}`;
             return (
               <WorksheetBoard
                 page={p}
                 embeddedInScrollStack
                 baseImageUrlOverride={pd?.customBaseImageUrl}
-                editableLayer="student"
-                activeTool={activeTool}
+                editableLayer={isCorrectionMode ? 'correction' : 'student'}
+                activeTool={isLockedReadOnly ? 'hand' : activeTool}
                 color={activeTool === 'highlighter' ? highlighterColor : inkColor}
                 penWidthRatio={penWidthRatio}
                 highlighterWidthRatio={highlighterWidthRatio}
@@ -1243,6 +1373,8 @@ export function StudentWorkPage({
                 studentTexts={pd?.studentTexts ?? []}
                 feedbackStrokes={pd?.feedbackStrokes ?? []}
                 feedbackTexts={pd?.feedbackTexts ?? []}
+                correctionStrokes={pd?.correctionStrokes ?? []}
+                correctionTexts={pd?.correctionTexts ?? []}
                 stickers={pd?.stickers ?? []}
                 zones={pZones}
                 zoneScoreMap={studentZoneScoreMap}
@@ -1253,6 +1385,21 @@ export function StudentWorkPage({
                 onSelectZone={() => {}}
                 onToggleScheme={() => {}}
                 onCommitStrokes={(prev, next, kind, label) => {
+                  if (isLockedReadOnly) return;
+                  if (isCorrectionMode) {
+                    const curTexts = pd?.correctionTexts ?? [];
+                    const cmd = createCommand({
+                      kind,
+                      label,
+                      scopeKey: pScopeKey,
+                      execute: () => applyCorrectionPagePatch(p.id, [...next], curTexts),
+                      undo: () => applyCorrectionPagePatch(p.id, [...prev], curTexts),
+                    });
+                    workspaceHistory.getStack(pScopeKey).push(cmd);
+                    setActivePageId(p.id);
+                    syncHistoryUi(pScopeKey);
+                    return;
+                  }
                   const curTexts = pd?.studentTexts ?? [];
                   const cmd = createCommand({
                     kind,
@@ -1266,6 +1413,21 @@ export function StudentWorkPage({
                   syncHistoryUi(pScopeKey);
                 }}
                 onCommitTexts={(prev, next, kind, label) => {
+                  if (isLockedReadOnly) return;
+                  if (isCorrectionMode) {
+                    const curStrokes = pd?.correctionStrokes ?? [];
+                    const cmd = createCommand({
+                      kind,
+                      label,
+                      scopeKey: pScopeKey,
+                      execute: () => applyCorrectionPagePatch(p.id, curStrokes, [...next]),
+                      undo: () => applyCorrectionPagePatch(p.id, curStrokes, [...prev]),
+                    });
+                    workspaceHistory.getStack(pScopeKey).push(cmd);
+                    setActivePageId(p.id);
+                    syncHistoryUi(pScopeKey);
+                    return;
+                  }
                   const curStrokes = pd?.studentStrokes ?? [];
                   const cmd = createCommand({
                     kind,
@@ -1289,8 +1451,8 @@ export function StudentWorkPage({
         <WorksheetBoard
           page={activePage}
           baseImageUrlOverride={activeStudentPageData?.customBaseImageUrl}
-          editableLayer="student"
-          activeTool={activeTool}
+          editableLayer={isCorrectionMode ? 'correction' : 'student'}
+          activeTool={isLockedReadOnly ? 'hand' : activeTool}
           color={activeTool === 'highlighter' ? highlighterColor : inkColor}
           penWidthRatio={penWidthRatio}
           highlighterWidthRatio={highlighterWidthRatio}
@@ -1301,6 +1463,8 @@ export function StudentWorkPage({
           studentTexts={activeStudentPageData?.studentTexts ?? []}
           feedbackStrokes={activeStudentPageData?.feedbackStrokes ?? []}
           feedbackTexts={activeStudentPageData?.feedbackTexts ?? []}
+          correctionStrokes={activeStudentPageData?.correctionStrokes ?? []}
+          correctionTexts={activeStudentPageData?.correctionTexts ?? []}
           stickers={activeStudentPageData?.stickers ?? []}
           zones={pageZones}
           zoneScoreMap={studentZoneScoreMap}
@@ -1322,7 +1486,8 @@ export function StudentWorkPage({
         </div>
       )}
 
-      {/* 學生端精簡懸浮工具列 */}
+      {/* 學生端精簡懸浮工具列（鎖定唯讀時隱藏防書寫） */}
+      {!isLockedReadOnly && (
       <StudentToolDock
         activeTool={activeTool}
         color={inkColor}
@@ -1372,6 +1537,7 @@ export function StudentWorkPage({
         onUndo={() => runScopedUndo(historyScopeKey)}
         onRedo={() => runScopedRedo(historyScopeKey)}
       />
+      )}
       {/* 老師鎖筆（Freeze Screen）柔和磨砂遮罩 */}
       {classroomControl.frozen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#F4F3EF]/85 p-6 backdrop-blur-md">

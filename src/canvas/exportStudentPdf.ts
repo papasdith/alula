@@ -590,6 +590,11 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
         await drawTextBoxesOnCanvas(ctx, pd.feedbackTexts, 0, headerH, paperW, paperH, imageCache);
       }
 
+      if (pd && (pd.correctionStrokes?.length || pd.correctionTexts?.length)) {
+        drawLayerWithOffset(pd.correctionStrokes ?? []);
+        await drawTextBoxesOnCanvas(ctx, pd.correctionTexts ?? [], 0, headerH, paperW, paperH, imageCache);
+      }
+
       if (pd && options.includeStickers) {
         await drawStickersOnCanvas(ctx, pd.stickers, 0, headerH, paperW, paperH, imageCache);
       }

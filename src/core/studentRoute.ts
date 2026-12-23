@@ -12,8 +12,10 @@
 export type AppRouteMatch =
   | { kind: 'teacher-dashboard' }
   | { kind: 'teacher-lesson'; lessonId: string; view: 'prep' | 'grading' }
+  | { kind: 'student-portal' }
   | { kind: 'student-join'; workCode: string }
   | { kind: 'student-work'; workCode: string; studentKey: string }
+  | { kind: 'student-correction'; workCode: string; studentKey: string }
   | { kind: 'student-preview'; workCode: string; studentKey: string }
   | { kind: 'class-inspect'; workCode: string; token: string };
 
@@ -28,6 +30,18 @@ function safeDecode(segment: string): string {
 export function parseAppRoute(pathname: string): AppRouteMatch {
   const clean = pathname.replace(/\/+$/, '') || '/';
   const parts = clean.split('/').filter(Boolean);
+
+  if (parts[0] === 'student') {
+    return { kind: 'student-portal' };
+  }
+
+  if (parts[0] === 'c' && parts.length >= 3) {
+    const workCode = safeDecode(parts[1]).trim();
+    const studentKey = safeDecode(parts.slice(2).join('/')).trim();
+    if (workCode && studentKey) {
+      return { kind: 'student-correction', workCode, studentKey };
+    }
+  }
 
   if (parts[0] === 'l' && parts.length >= 2) {
     const workCode = safeDecode(parts[1]).trim();
@@ -75,6 +89,14 @@ export function buildTeacherLessonPath(lessonId: string, view: 'prep' | 'grading
 
 export function buildStudentJoinPath(workCode: string): string {
   return `/l/${encodeURIComponent(workCode.trim())}`;
+}
+
+export function buildStudentPortalPath(): string {
+  return '/student';
+}
+
+export function buildStudentCorrectionPath(workCode: string, studentKey: string): string {
+  return `/c/${encodeURIComponent(workCode.trim())}/${encodeURIComponent(studentKey.trim())}`;
 }
 
 export function buildStudentWorkPath(workCode: string, studentKey: string): string {

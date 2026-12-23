@@ -20,6 +20,7 @@ import { DashboardPage } from '@/pages/DashboardPage';
 import { GradingPage } from '@/pages/GradingPage';
 import { PrepPage } from '@/pages/PrepPage';
 import { StudentJoinPage } from '@/pages/StudentJoinPage';
+import { StudentPortalPage } from '@/pages/StudentPortalPage';
 import { StudentReadOnlyPreviewPage } from '@/pages/StudentReadOnlyPreviewPage';
 import { StudentWorkPage } from '@/pages/StudentWorkPage';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
@@ -93,8 +94,10 @@ export function App() {
   useEffect(() => {
     if (cloudEnabled && (!authReady || !teacherUser || isPasswordRecovery)) return;
     if (
+      route.kind === 'student-portal' ||
       route.kind === 'student-join' ||
       route.kind === 'student-work' ||
+      route.kind === 'student-correction' ||
       route.kind === 'student-preview' ||
       route.kind === 'class-inspect'
     ) {
@@ -210,15 +213,25 @@ export function App() {
     <>
       {route.kind === 'class-inspect' ? (
         <ClassInspectionPage workCode={route.workCode} token={route.token} />
+      ) : route.kind === 'student-portal' ? (
+        <StudentPortalPage />
       ) : route.kind === 'student-preview' ? (
         <StudentReadOnlyPreviewPage
           workCode={route.workCode}
           studentKey={route.studentKey}
         />
+      ) : route.kind === 'student-correction' ? (
+        <StudentWorkPage
+          workCode={route.workCode}
+          studentKey={route.studentKey}
+          mode="correction"
+          onRedirectToJoin={handleGoToStudentJoin}
+        />
       ) : route.kind === 'student-work' ? (
         <StudentWorkPage
           workCode={route.workCode}
           studentKey={route.studentKey}
+          mode="work"
           onRedirectToJoin={handleGoToStudentJoin}
         />
       ) : route.kind === 'student-join' ? (

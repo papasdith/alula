@@ -24,13 +24,17 @@ import {
   type ClassInspectionBundleResult,
   type ClassInspectionStatusResult,
   type LessonInspectionSettingsPatch,
+  type LessonStudentStage,
   type PublicLessonInfo,
+  type StudentPortalLessonItem,
 } from './supabaseRepos';
 
 export type {
   ClassInspectionBundleResult,
   ClassInspectionStatusResult,
   LessonInspectionSettingsPatch,
+  LessonStudentStage,
+  StudentPortalLessonItem,
 };
 
 function assertUniqueWorkCode(
@@ -89,6 +93,20 @@ export const lessonRepo = {
     if (!target) throw new Error('找不到該功課。');
     target.archived = archived;
     target.updatedAt = new Date().toISOString();
+    await saveLocalWorkspaceData(data);
+  },
+
+  async batchUpdateLessonStage(lessonIds: string[], stage: LessonStudentStage): Promise<void> {
+    if (isSupabaseConfigured()) {
+      return cloudLessonRepo.batchUpdateLessonStage(lessonIds, stage);
+    }
+    const idSet = new Set(lessonIds);
+    const data = await loadLocalWorkspaceData();
+    for (const l of data.lessons) {
+      if (!idSet.has(l.id)) continue;
+      l.submissionLocked = stage !== 'open';
+      l.correctionEnabled = stage === 'correction';
+    }
     await saveLocalWorkspaceData(data);
   },
 

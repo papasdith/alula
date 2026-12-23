@@ -156,6 +156,7 @@ export function GradingPage() {
   const [secondaryZoom, setSecondaryZoom] = useState(1);
   const [splitDocWideLeft, setSplitDocWideLeft] = useState(false);
   const [pageViewMode, setPageViewMode] = usePageViewMode('alula_grading_view_mode_v1');
+  const [showCorrectionLayer, setShowCorrectionLayer] = useState(true);
   const [scrollToPageNonce, setScrollToPageNonce] = useState(0);
   const [activeUndoScopeKey, setActiveUndoScopeKey] = useState<string | null>(null);
   const [classroomControl, setClassroomControl] = useState<ClassroomControlState>({
@@ -2581,6 +2582,26 @@ export function GradingPage() {
             onToggleFullscreen={() => void toggleFullscreen()}
           />
 
+          {/* 老師檢視改正層快速開關（該生有改正筆跡時顯示，可一鍵隱藏／顯示避免畫面雜亂） */}
+          {studentPageData.some(
+            (pd) =>
+              pd.studentDocId === activeStudent.id &&
+              ((pd.correctionStrokes?.length ?? 0) > 0 || (pd.correctionTexts?.length ?? 0) > 0),
+          ) && (
+            <button
+              type="button"
+              onClick={() => setShowCorrectionLayer((v) => !v)}
+              title="顯示或隱藏學生的綠色改正層"
+              className={`absolute top-2 right-3 z-25 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-extrabold shadow-xs backdrop-blur-xs transition ${
+                showCorrectionLayer
+                  ? 'border-emerald-300 bg-emerald-50/95 text-emerald-800'
+                  : 'border-[#DCDCD5] bg-white/90 text-[#6E6259]'
+              }`}
+            >
+              <span>{showCorrectionLayer ? '🟢 顯示改正層' : '⚪ 已隱藏改正層'}</span>
+            </button>
+          )}
+
           {docPages.length > 0 && pageViewMode === 'scroll' ? (
             <ScrollPagesStack
               pages={docPages}
@@ -2630,6 +2651,8 @@ export function GradingPage() {
                     studentTexts={pd?.studentTexts ?? []}
                     feedbackStrokes={pStrokes}
                     feedbackTexts={pTexts}
+                    correctionStrokes={showCorrectionLayer ? (pd?.correctionStrokes ?? []) : []}
+                    correctionTexts={showCorrectionLayer ? (pd?.correctionTexts ?? []) : []}
                     stickers={pStickers}
                     zones={pZones}
                     zoneScoreMap={zoneScoreMap}
@@ -2752,6 +2775,8 @@ export function GradingPage() {
               studentTexts={currentPageData?.studentTexts ?? []}
               feedbackStrokes={feedbackStrokes}
               feedbackTexts={feedbackTexts}
+              correctionStrokes={showCorrectionLayer ? (currentPageData?.correctionStrokes ?? []) : []}
+              correctionTexts={showCorrectionLayer ? (currentPageData?.correctionTexts ?? []) : []}
               stickers={stickers}
               zones={pageZones}
               zoneScoreMap={zoneScoreMap}

@@ -315,6 +315,26 @@ export function DashboardPage() {
     }
   };
 
+  const handleUpdateLessonStages = async (
+    lessonIds: string[],
+    stage: 'open' | 'locked' | 'correction',
+  ) => {
+    if (lessonIds.length === 0) return;
+    try {
+      await lessonRepo.batchUpdateLessonStage(lessonIds, stage);
+      await refreshSummaries({ silent: true });
+      const label =
+        stage === 'open'
+          ? '開放作答（做功課）'
+          : stage === 'correction'
+            ? '開放改正（做改正 · 原卷鎖定）'
+            : '鎖定交卷（睇批改 · 唯讀）';
+      showToast(`已將 ${lessonIds.length} 份功課切換為「${label}」`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '更新功課階段失敗', 'error');
+    }
+  };
+
   useEffect(() => {
     void refreshSummaries({ silent: summaries.length > 0 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1639,6 +1659,23 @@ export function DashboardPage() {
                       ))}
                       <option value="__unassign__">移出班別（變回未分類）</option>
                     </select>
+                    <select
+                      aria-label="批次設定學生作答／鎖定／改正階段"
+                      disabled={batchBusy}
+                      defaultValue=""
+                      onChange={(e) => {
+                        const val = e.target.value as '' | 'open' | 'locked' | 'correction';
+                        e.target.value = '';
+                        if (!val) return;
+                        void handleUpdateLessonStages(selectedLessonIds, val);
+                      }}
+                      className="rounded-xl border border-[#3F5F4B]/40 bg-white px-2.5 py-1.5 text-xs font-bold text-[#1C1917] shadow-2xs outline-none hover:border-[#3F5F4B] disabled:opacity-50"
+                    >
+                      <option value="">🔒 批次設定階段（做功課／鎖定／改正）…</option>
+                      <option value="open">🔓 開放作答（做功課）</option>
+                      <option value="locked">🔒 鎖定交卷（唯讀・睇批改）</option>
+                      <option value="correction">🟢 開放改正（做改正・原卷已鎖）</option>
+                    </select>
                     <button
                       type="button"
                       disabled={batchBusy}
@@ -1797,6 +1834,34 @@ export function DashboardPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-1.5">
+                          <select
+                            aria-label={`${summary.lesson.title} 學生階段`}
+                            value={
+                              !summary.lesson.submissionLocked
+                                ? 'open'
+                                : summary.lesson.correctionEnabled
+                                  ? 'correction'
+                                  : 'locked'
+                            }
+                            onChange={(e) =>
+                              void handleUpdateLessonStages(
+                                [summary.lesson.id],
+                                e.target.value as 'open' | 'locked' | 'correction',
+                              )
+                            }
+                            title="設定此功課學生權限：做功課／鎖定防欠交／開放做改正（鎖死原卷與老師紅筆）"
+                            className={`rounded-lg border px-2 py-1 text-[11px] font-bold outline-none transition ${
+                              !summary.lesson.submissionLocked
+                                ? 'border-[#C2D4E3] bg-[#EBF2F7] text-[#355570]'
+                                : summary.lesson.correctionEnabled
+                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                                  : 'border-[#DCDCD5] bg-[#F4F3EF] text-[#57534E]'
+                            }`}
+                          >
+                            <option value="open">🔓 做功課</option>
+                            <option value="locked">🔒 已鎖定</option>
+                            <option value="correction">🟢 做改正</option>
+                          </select>
                           <button
                             type="button"
                             disabled={Boolean(openingKey)}

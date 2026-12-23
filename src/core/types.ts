@@ -48,7 +48,7 @@ export interface Size2D {
 // ---------------------------------------------------------------------------
 
 /** 可編輯繪圖／文字圖層（嚴格分離，確保真橡皮擦不跨層誤刪） */
-export type EditableLayer = 'master' | 'student' | 'feedback';
+export type EditableLayer = 'master' | 'student' | 'feedback' | 'correction';
 
 /** 浮動工具列工具類型（hand 為全部工具未選中的免誤觸瀏覽／移動 PDF 模式） */
 export type ToolType =
@@ -221,6 +221,10 @@ export interface Lesson {
   inspectExpiresAt?: string | null;
   /** 是否允許查簿者下載 PDF（預設關閉，僅供網上翻閱） */
   inspectAllowDownload?: boolean;
+  /** 是否鎖定學生原卷書寫（防欠交／截止後禁止改動原卷） */
+  submissionLocked?: boolean;
+  /** 是否開放學生專屬「改正模式」（/c/，鎖死原卷與老師紅筆，僅可書寫獨立改正層） */
+  correctionEnabled?: boolean;
 }
 
 /** 老師總管理頁面（Teacher Dashboard）列表摘要 */
@@ -288,6 +292,8 @@ export interface StudentDoc {
   /** 選填學號（供班級排序與 Excel 匯出使用） */
   studentNo?: string;
   displayName: string;
+  /** 學生已綁定的學校電郵（供 /student 門戶登入自動列出所有功課） */
+  studentEmail?: string | null;
   needHelp: boolean;
   /** 若老師直接輸入總分（而非逐題計分）時的覆寫值 */
   manualTotalScore?: number | null;
@@ -303,6 +309,9 @@ export interface StudentPageData {
   studentTexts: TextBox[];
   feedbackStrokes: Stroke[];
   feedbackTexts: TextBox[];
+  /** 學生獨立改正層（/c/ 改正模式專用，與原卷作答及老師批改層完全隔離） */
+  correctionStrokes?: Stroke[];
+  correctionTexts?: TextBox[];
   stickers: StickerItem[];
   pageThumbUrl: string | null;
   /** 預留欄位（Phase 6B 模式 B）：實體紙本 Scan 卷獨立底圖覆蓋連結 */

@@ -358,6 +358,91 @@ export const studentRepo = {
     await saveLocalWorkspaceData(data);
   },
 
+  /** 儲存學生獨立改正層（不改動原卷作答與老師紅筆） */
+  async saveStudentCorrectionLayer(params: {
+    studentDocId: string;
+    pageId: string;
+    correctionStrokes: Stroke[];
+    correctionTexts: TextBox[];
+  }): Promise<void> {
+    if (isSupabaseConfigured()) {
+      return cloudStudentRepo.saveStudentCorrectionLayer(params);
+    }
+    const data = await loadLocalWorkspaceData();
+    const now = new Date().toISOString();
+    const existing = data.studentPageData.find(
+      (pd) => pd.studentDocId === params.studentDocId && pd.pageId === params.pageId,
+    );
+    if (existing) {
+      existing.correctionStrokes = params.correctionStrokes;
+      existing.correctionTexts = params.correctionTexts;
+      existing.updatedAt = now;
+    } else {
+      data.studentPageData.push({
+        id: createLocalId('spd'),
+        studentDocId: params.studentDocId,
+        pageId: params.pageId,
+        studentStrokes: [],
+        studentTexts: [],
+        feedbackStrokes: [],
+        feedbackTexts: [],
+        correctionStrokes: params.correctionStrokes,
+        correctionTexts: params.correctionTexts,
+        stickers: [],
+        pageThumbUrl: null,
+        updatedAt: now,
+      });
+    }
+    await saveLocalWorkspaceData(data);
+  },
+
+  /** 學生專屬門戶（/student）查詢個人所有未封存功課 */
+  async listStudentPortalLessons(params: {
+    email?: string | null;
+    studentNo?: string | null;
+    displayName?: string | null;
+  }) {
+    if (isSupabaseConfigured()) {
+      return cloudStudentRepo.listStudentPortalLessons(params);
+    }
+    const data = await loadLocalWorkspaceData();
+    const qNo = (params.studentNo ?? '').trim().toLowerCase();
+    const qName = (params.displayName ?? '').trim().toLowerCase();
+    const qEmail = (params.email ?? '').trim().toLowerCase();
+    const lessonMap = new Map(data.lessons.map((l) => [l.id, l]));
+    return data.studentDocs
+      .filter((s) => {
+        const l = lessonMap.get(s.lessonId);
+        if (!l || l.archived) return false;
+        if (qEmail && (s.studentEmail ?? '').toLowerCase() === qEmail) return true;
+        if (qNo && ((s.studentNo ?? '').toLowerCase() === qNo || s.studentKey.toLowerCase().includes(qNo))) {
+          return !qName || s.displayName.toLowerCase().includes(qName) || s.studentKey.toLowerCase().includes(qName);
+        }
+        if (!qNo && qName) {
+          return s.displayName.toLowerCase().includes(qName) || s.studentKey.toLowerCase().includes(qName);
+        }
+        return false;
+      })
+      .map((s) => {
+        const l = lessonMap.get(s.lessonId)!;
+        return {
+          lessonId: l.id,
+          workCode: l.workCode,
+          title: l.title,
+          mode: l.mode ?? 'live',
+          submissionLocked: Boolean(l.submissionLocked),
+          correctionEnabled: Boolean(l.correctionEnabled),
+          studentDocId: s.id,
+          studentKey: s.studentKey,
+          studentNo: s.studentNo ?? null,
+          displayName: s.displayName,
+          manualTotalScore: s.manualTotalScore ?? null,
+          updatedAt: s.updatedAt > l.updatedAt ? s.updatedAt : l.updatedAt,
+        };
+      })
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  },
+
   /** 刪除單一學生及其所有作答頁、批改層與得分紀錄 */
   async deleteStudentDoc(studentDocId: string): Promise<void> {
     if (isSupabaseConfigured()) {
