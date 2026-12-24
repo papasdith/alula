@@ -491,7 +491,7 @@ function extractFourDigitIds(raw: string): string[] {
 }
 
 function extractTwoDigitSeatNo(raw: string): string | null {
-  // 支援 `5A_01號_陳憫華`、`01_陳憫華`、`01號`、`_01_`
+  // 支援 `5A_01號_陳一心`、`01_陳一心`、`01號`、`_01_`
   const hao = raw.match(/(?<!\d)(\d{1,2})\s*號/);
   if (hao) return hao[1].padStart(2, '0');
   const classLead = raw.match(/^[1-6][A-Za-z][_\-\s]*(\d{1,2})(?!\d)/);
@@ -555,7 +555,7 @@ export async function extractReportFilesFromUpload(
 /**
  * 三層智能自動配對（無需改動 TheFullCup 學號格式）：
  * 1. 優先比對 4 位學號（如 5201）
- * 2. 其次比對中文姓名（如 陳憫華）
+ * 2. 其次比對中文姓名（如 陳一心）
  * 3. 後備比對 2 位班號（如 01號 對 01 或 5201 尾兩位 01，僅於唯一命中時配對）
  */
 export function matchReportFilesToStudents(

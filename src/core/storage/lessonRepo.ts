@@ -105,6 +105,7 @@ export const lessonRepo = {
     for (const l of data.lessons) {
       if (!idSet.has(l.id)) continue;
       l.submissionLocked = stage !== 'open';
+      l.gradingPublished = stage === 'graded' || stage === 'correction';
       l.correctionEnabled = stage === 'correction';
     }
     await saveLocalWorkspaceData(data);

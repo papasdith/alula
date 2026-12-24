@@ -55,12 +55,13 @@ interface LessonRow {
   inspect_expires_at?: string | null;
   inspect_allow_download?: boolean | null;
   submission_locked?: boolean | null;
+  grading_published?: boolean | null;
   correction_enabled?: boolean | null;
   created_at: string;
   updated_at: string;
 }
 
-export type LessonStudentStage = 'open' | 'locked' | 'correction';
+export type LessonStudentStage = 'open' | 'locked' | 'graded' | 'correction';
 
 export interface StudentPortalLessonItem {
   lessonId: string;
@@ -68,6 +69,7 @@ export interface StudentPortalLessonItem {
   title: string;
   mode: LessonMode;
   submissionLocked: boolean;
+  gradingPublished: boolean;
   correctionEnabled: boolean;
   studentDocId: string;
   studentKey: string;
@@ -188,6 +190,7 @@ function mapLesson(row: LessonRow): Lesson {
     inspectExpiresAt: row.inspect_expires_at ?? null,
     inspectAllowDownload: Boolean(row.inspect_allow_download),
     submissionLocked: Boolean(row.submission_locked),
+    gradingPublished: Boolean(row.grading_published),
     correctionEnabled: Boolean(row.correction_enabled),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -486,7 +489,7 @@ export const cloudLessonRepo = {
     const teacherId = await getSignedInTeacherId();
 
     const fullCols =
-      'id, teacher_id, work_code, title, mode, archived, inspect_enabled, inspect_passcode, inspect_expires_at, inspect_allow_download, submission_locked, correction_enabled, created_at, updated_at';
+      'id, teacher_id, work_code, title, mode, archived, inspect_enabled, inspect_passcode, inspect_expires_at, inspect_allow_download, submission_locked, grading_published, correction_enabled, created_at, updated_at';
     const legacyCols = 'id, teacher_id, work_code, title, mode, archived, created_at, updated_at';
 
     const buildQuery = (cols: string) => {
@@ -503,6 +506,7 @@ export const cloudLessonRepo = {
       (error.code === '42703' ||
         error.message.includes('inspect_') ||
         error.message.includes('submission_locked') ||
+        error.message.includes('grading_published') ||
         error.message.includes('correction_enabled'))
     ) {
       // 尚未在 Supabase 執行最新欄位 SQL 時，自動平滑退回舊欄位查詢
@@ -774,24 +778,26 @@ export const cloudLessonRepo = {
     }
   },
 
-  /** 老師首頁批量切換功課階段：開放作答（open）／鎖定唯讀（locked）／開放改正（correction） */
+  /** 老師首頁批量切換功課階段：做功課（open）／已截止（locked）／已批改（graded）／做改正（correction） */
   async batchUpdateLessonStage(lessonIds: string[], stage: LessonStudentStage): Promise<void> {
     if (lessonIds.length === 0) return;
     const sb = requireSupabase();
     const submission_locked = stage !== 'open';
+    const grading_published = stage === 'graded' || stage === 'correction';
     const correction_enabled = stage === 'correction';
     const { error } = await sb
       .from('lessons')
-      .update({ submission_locked, correction_enabled })
+      .update({ submission_locked, grading_published, correction_enabled })
       .in('id', lessonIds);
     if (error) {
       if (
         error.code === '42703' ||
         error.message.includes('submission_locked') ||
+        error.message.includes('grading_published') ||
         error.message.includes('correction_enabled')
       ) {
         throw new Error(
-          '請先於 Supabase SQL Editor 執行一次 supabase/student_portal_and_corrections.sql，以啟用「鎖定交卷／開放改正」功能。',
+          '請先於 Supabase SQL Editor 執行一次最新的 supabase/student_portal_and_corrections.sql，以啟用「已截止／已批改／做改正」狀態。',
         );
       }
       throw new Error(`更新功課狀態失敗：${error.message}`);

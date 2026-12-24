@@ -431,6 +431,7 @@ export const studentRepo = {
           title: l.title,
           mode: l.mode ?? 'live',
           submissionLocked: Boolean(l.submissionLocked),
+          gradingPublished: Boolean(l.gradingPublished),
           correctionEnabled: Boolean(l.correctionEnabled),
           studentDocId: s.id,
           studentKey: s.studentKey,

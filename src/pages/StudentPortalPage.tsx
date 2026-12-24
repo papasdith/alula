@@ -179,8 +179,8 @@ export function StudentPortalPage() {
       setErrorMsg('請輸入 4 位數字學號（例如 5201）。');
       return;
     }
-    if (!/[\u4e00-\u9fff]{2,}/.test(cleanName)) {
-      setErrorMsg('請輸入完整的中文姓名（至少 2 個中文字，例如 陳憫華）。');
+    if (cleanName.length < 2) {
+      setErrorMsg('請輸入完整姓名（建議填中文全名，例如 陳一心；如無中文名請填英文全名）。');
       return;
     }
     try {
@@ -361,13 +361,13 @@ export function StudentPortalPage() {
                         <div>
                           <label className="mb-1 flex items-center gap-1 text-[11px] font-bold text-[#57534E]">
                             <User className="h-3 w-3" />
-                            <span>中文姓名（必填）</span>
+                            <span>中文全名（必填，無中文名可填英文全名）</span>
                           </label>
                           <input
                             type="text"
                             value={displayNameInput}
                             onChange={(e) => setDisplayNameInput(e.target.value)}
-                            placeholder="例如 陳憫華"
+                            placeholder="例如 陳一心"
                             className="w-full rounded-xl border border-[#DCDCD5] bg-white px-3 py-2 text-sm font-semibold text-[#1C1917] outline-none focus:border-[#537B9C]"
                           />
                         </div>
@@ -520,7 +520,7 @@ export function StudentPortalPage() {
                     type="text"
                     value={displayNameInput}
                     onChange={(e) => setDisplayNameInput(e.target.value)}
-                    placeholder="中文姓名（必填，如 陳憫華）"
+                    placeholder="中文全名（必填，如 陳一心）"
                     className="flex-1 rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold outline-none focus:border-[#537B9C]"
                   />
                   <button
@@ -535,37 +535,20 @@ export function StudentPortalPage() {
           ) : (
             <div className="space-y-2.5">
               {lessons.map((item) => {
-                const stage: 'open' | 'correction' | 'locked' = !item.submissionLocked
+                const stage: 'open' | 'locked' | 'graded' | 'correction' = !item.submissionLocked
                   ? 'open'
                   : item.correctionEnabled
                     ? 'correction'
-                    : 'locked';
+                    : item.gradingPublished
+                      ? 'graded'
+                      : 'locked';
 
-                const primaryAction =
-                  stage === 'open'
-                    ? {
-                        label: '做功課',
-                        icon: PenLine,
-                        cls: 'bg-[#355570] text-white hover:bg-[#294359]',
-                        onClick: () => openPath(buildStudentWorkPath(item.workCode, item.studentKey)),
-                      }
-                    : stage === 'correction'
-                      ? {
-                          label: '做改正',
-                          icon: PenLine,
-                          cls: 'bg-[#15803D] text-white hover:bg-[#166534]',
-                          onClick: () =>
-                            openPath(buildStudentCorrectionPath(item.workCode, item.studentKey)),
-                        }
-                      : {
-                          label: '睇批改',
-                          icon: Eye,
-                          cls: 'bg-[#6C7278] text-white hover:bg-[#5B6167]',
-                          onClick: () =>
-                            openPath(buildStudentPreviewPath(item.workCode, item.studentKey)),
-                        };
+                const isPublished = stage === 'graded' || stage === 'correction';
+                const hasPositiveScore =
+                  isPublished &&
+                  item.manualTotalScore !== null &&
+                  Number(item.manualTotalScore) > 0;
 
-                const PrimaryIcon = primaryAction.icon;
                 const isDownloading = downloadingLessonId === item.lessonId;
 
                 return (
@@ -582,51 +565,89 @@ export function StudentPortalPage() {
                           <span className="rounded-full bg-[#EBF2F7] px-2 py-0.5 text-[10px] font-extrabold text-[#355570]">
                             開放作答中
                           </span>
-                        ) : stage === 'correction' ? (
+                        ) : stage === 'locked' ? (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-[#F4F3EF] px-2 py-0.5 text-[10px] font-extrabold text-[#6E6259]">
+                            <Lock className="h-2.5 w-2.5" />
+                            已截止・老師批改中
+                          </span>
+                        ) : stage === 'graded' ? (
+                          <span className="rounded-full bg-[#EDF3EF] px-2 py-0.5 text-[10px] font-extrabold text-[#2F4A39]">
+                            已批改
+                          </span>
+                        ) : (
                           <span className="rounded-full bg-[#DCFCE7] px-2 py-0.5 text-[10px] font-extrabold text-[#166534]">
                             開放改正中
                           </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-0.5 rounded-full bg-[#F4F3EF] px-2 py-0.5 text-[10px] font-extrabold text-[#6E6259]">
-                            <Lock className="h-2.5 w-2.5" />
-                            已鎖定交卷
-                          </span>
                         )}
                       </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-2.5 text-[11px] font-medium text-[#8C7A6B]">
-                        <span className="font-mono">{item.workCode}</span>
-                        <span>{item.studentKey}</span>
-                        {item.manualTotalScore !== null && (
-                          <span className="font-extrabold text-[#3F5F4B]">
-                            得分：{item.manualTotalScore}
-                          </span>
-                        )}
-                        <span>更新：{new Date(item.updatedAt).toLocaleDateString('zh-HK')}</span>
-                      </div>
+
+                      {/* 老師標記「已批改」或「做改正」後才顯示代碼、學號、得分（0 分隱藏）與更新日期 */}
+                      {isPublished && (
+                        <div className="mt-1 flex flex-wrap items-center gap-2.5 text-[11px] font-medium text-[#8C7A6B]">
+                          <span className="font-mono">{item.workCode}</span>
+                          <span>{item.studentKey}</span>
+                          {hasPositiveScore && (
+                            <span className="font-extrabold text-[#3F5F4B]">
+                              得分：{item.manualTotalScore}
+                            </span>
+                          )}
+                          <span>更新：{new Date(item.updatedAt).toLocaleDateString('zh-HK')}</span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={primaryAction.onClick}
-                        className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-extrabold shadow-2xs transition ${primaryAction.cls}`}
-                      >
-                        <PrimaryIcon className="h-3.5 w-3.5" />
-                        <span>{primaryAction.label}</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={Boolean(downloadingLessonId)}
-                        onClick={() => void handleDownloadLessonPdf(item)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-[#DCDCD5] bg-white px-3 py-2 text-xs font-bold text-[#44403C] transition hover:bg-[#F3EDE2] disabled:opacity-50"
-                      >
-                        {isDownloading ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Download className="h-3.5 w-3.5" />
-                        )}
-                        <span>PDF</span>
-                      </button>
+                      {stage === 'open' ? (
+                        <button
+                          type="button"
+                          onClick={() => openPath(buildStudentWorkPath(item.workCode, item.studentKey))}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#355570] px-4 py-2 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#294359]"
+                        >
+                          <PenLine className="h-3.5 w-3.5" />
+                          <span>做功課</span>
+                        </button>
+                      ) : stage === 'locked' ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#E7DFD1] bg-[#F4F3EF] px-4 py-2 text-xs font-extrabold text-[#8C7A6B]">
+                          <Lock className="h-3.5 w-3.5" />
+                          <span>已截止</span>
+                        </span>
+                      ) : stage === 'graded' ? (
+                        <button
+                          type="button"
+                          onClick={() => openPath(buildStudentPreviewPath(item.workCode, item.studentKey))}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#3F5F4B] px-4 py-2 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#324D3C]"
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                          <span>睇批改</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openPath(buildStudentCorrectionPath(item.workCode, item.studentKey))
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-[#15803D] px-4 py-2 text-xs font-extrabold text-white shadow-2xs transition hover:bg-[#166534]"
+                        >
+                          <PenLine className="h-3.5 w-3.5" />
+                          <span>做改正</span>
+                        </button>
+                      )}
+
+                      {isPublished && (
+                        <button
+                          type="button"
+                          disabled={Boolean(downloadingLessonId)}
+                          onClick={() => void handleDownloadLessonPdf(item)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-[#DCDCD5] bg-white px-3 py-2 text-xs font-bold text-[#44403C] transition hover:bg-[#F3EDE2] disabled:opacity-50"
+                        >
+                          {isDownloading ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Download className="h-3.5 w-3.5" />
+                          )}
+                          <span>PDF</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

@@ -153,8 +153,8 @@ export function StudentJoinPage({
       return;
     }
     const cleanName = displayName.trim();
-    if (!/[\u4e00-\u9fff]{2,}/.test(cleanName)) {
-      setErrorMsg('請輸入完整的中文姓名（至少 2 個中文字，例如：陳憫華）。');
+    if (cleanName.length < 2) {
+      setErrorMsg('請輸入完整姓名（建議填中文全名，例如：陳一心；如無中文名請填英文全名）。');
       return;
     }
 

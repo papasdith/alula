@@ -22,14 +22,14 @@ describe('TheFullCup ZIP → Alula per-student personal report matcher', () => {
     const pdf1p = await makeDummyPdfBytes(1);
 
     // 模擬呼吸片語 ZIP 工坊標準輸出結構
-    zip.file('個別學生報告卡/5A_01號_陳憫華_寫作評估.pdf', pdf2p);
+    zip.file('個別學生報告卡/5A_01號_陳一心_寫作評估.pdf', pdf2p);
     zip.file('個別學生報告卡/5A_02號_林詩雅_寫作評估.pdf', pdf2p);
     zip.file('個別學生報告卡/5203_張志豪_寫作評估.pdf', pdf1p);
     zip.file('個別學生報告卡/5A_04號_未知別名_寫作評估.pdf', pdf1p);
     zip.file('個別學生報告卡/5A_99號_外校插班生_寫作評估.pdf', pdf1p);
     // 應自動略過的雜檔與合訂本
     zip.file('全班評估合訂本_每頁一位（5人）.pdf', pdf2p);
-    zip.file('__MACOSX/個別學生報告卡/._5A_01號_陳憫華_寫作評估.pdf', pdf1p);
+    zip.file('__MACOSX/個別學生報告卡/._5A_01號_陳一心_寫作評估.pdf', pdf1p);
     zip.file('成績表.xlsx', new Uint8Array([1, 2, 3]));
 
     const zipBlob = await zip.generateAsync({ type: 'blob' });
@@ -39,7 +39,7 @@ describe('TheFullCup ZIP → Alula per-student personal report matcher', () => {
 
     const extracted = await extractReportFilesFromUpload([zipFile]);
     expect(extracted.map((f) => f.name)).toEqual([
-      '5A_01號_陳憫華_寫作評估.pdf',
+      '5A_01號_陳一心_寫作評估.pdf',
       '5A_02號_林詩雅_寫作評估.pdf',
       '5A_04號_未知別名_寫作評估.pdf',
       '5A_99號_外校插班生_寫作評估.pdf',
@@ -52,9 +52,9 @@ describe('TheFullCup ZIP → Alula per-student personal report matcher', () => {
       {
         id: 'stu_1',
         lessonId: 'les_1',
-        studentKey: '01 5201 陳憫華_乙部',
+        studentKey: '01 5201 陳一心_乙部',
         studentNo: '5201',
-        displayName: '陳憫華_乙部',
+        displayName: '陳一心_乙部',
         needHelp: false,
         updatedAt: now,
       },
@@ -97,8 +97,8 @@ describe('TheFullCup ZIP → Alula per-student personal report matcher', () => {
       matchReason: '4位學號配對',
     });
 
-    // 2. 呼吸片語用 2 位「01號」，Alula 用 4 位「5201 陳憫華_乙部」→ 靠中文姓名精準配對！
-    expect(byName.get('5A_01號_陳憫華_寫作評估.pdf')).toMatchObject({
+    // 2. 呼吸片語用 2 位「01號」，Alula 用 4 位「5201 陳一心_乙部」→ 靠中文姓名精準配對！
+    expect(byName.get('5A_01號_陳一心_寫作評估.pdf')).toMatchObject({
       matchedStudentId: 'stu_1',
       matchReason: '姓名配對',
     });

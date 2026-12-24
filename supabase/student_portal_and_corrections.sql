@@ -12,6 +12,9 @@ ALTER TABLE public.lessons
   ADD COLUMN IF NOT EXISTS submission_locked BOOLEAN NOT NULL DEFAULT FALSE;
 
 ALTER TABLE public.lessons
+  ADD COLUMN IF NOT EXISTS grading_published BOOLEAN NOT NULL DEFAULT FALSE;
+
+ALTER TABLE public.lessons
   ADD COLUMN IF NOT EXISTS correction_enabled BOOLEAN NOT NULL DEFAULT FALSE;
 
 ALTER TABLE public.student_docs
@@ -122,12 +125,16 @@ BEGIN
         'title', l.title,
         'mode', l.mode,
         'submissionLocked', COALESCE(l.submission_locked, FALSE),
+        'gradingPublished', COALESCE(l.grading_published, FALSE),
         'correctionEnabled', COALESCE(l.correction_enabled, FALSE),
         'studentDocId', s.id,
         'studentKey', s.student_key,
         'studentNo', s.student_no,
         'displayName', s.display_name,
-        'manualTotalScore', s.manual_total_score,
+        'manualTotalScore', COALESCE(
+          s.manual_total_score,
+          (SELECT SUM(sz.numeric_score) FROM public.student_zone_scores sz WHERE sz.student_doc_id = s.id AND sz.numeric_score IS NOT NULL)
+        ),
         'updatedAt', GREATEST(l.updated_at, s.updated_at)
       )
       ORDER BY GREATEST(l.updated_at, s.updated_at) DESC

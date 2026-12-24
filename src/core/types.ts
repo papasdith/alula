@@ -223,6 +223,8 @@ export interface Lesson {
   inspectAllowDownload?: boolean;
   /** 是否鎖定學生原卷書寫（防欠交／截止後禁止改動原卷） */
   submissionLocked?: boolean;
+  /** 老師是否已完成批改並派卷（開啟後學生門戶才顯示「睇批改」與得分） */
+  gradingPublished?: boolean;
   /** 是否開放學生專屬「改正模式」（/c/，鎖死原卷與老師紅筆，僅可書寫獨立改正層） */
   correctionEnabled?: boolean;
 }
