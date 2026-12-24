@@ -408,6 +408,75 @@ export function evaluateRubricScore(params: {
   };
 }
 
+/**
+ * 統一計算學生在該份功課的有效總分與滿分（供批改頁、學生改正頁、唯讀查簿頁與 PDF 匯出完全一致地遵循老師備課頁之計分設定）
+ */
+export function computeEffectiveLessonScore(params: {
+  config: LessonScoringConfig;
+  rawEarned: number | null;
+  rawMax: number;
+  manualTotalScore: number | null;
+  zones: readonly { id: string; maxScore: number }[];
+  zoneScoreMap: ReadonlyMap<string, number | null>;
+  rubricBreakdown?: { total: number; maxScore: number } | null;
+}): { earned: number | null; max: number; showRubricBreakdown: boolean } {
+  const { config, rawEarned, rawMax, manualTotalScore, zones, zoneScoreMap, rubricBreakdown } =
+    params;
+
+  if (config.mode === 'standard') {
+    const appliedMax =
+      rawMax > 0
+        ? rawMax
+        : config.customMaxScore !== null && config.customMaxScore > 0
+          ? config.customMaxScore
+          : 0;
+    return {
+      earned: rawEarned,
+      max: appliedMax,
+      showRubricBreakdown: false,
+    };
+  }
+
+  if (config.mode === 'rubric') {
+    const displayMax =
+      rubricBreakdown?.maxScore ?? config.customMaxScore ?? (config.rubricTargetMax || 100);
+    const earned =
+      rubricBreakdown?.total ??
+      (manualTotalScore !== null && manualTotalScore !== undefined ? manualTotalScore : rawEarned);
+    return {
+      earned,
+      max: displayMax,
+      showRubricBreakdown: Boolean(rubricBreakdown),
+    };
+  }
+
+  const displayMax = config.customMaxScore ?? (rawMax > 0 ? rawMax : 100);
+  if (manualTotalScore !== null && manualTotalScore !== undefined) {
+    return { earned: manualTotalScore, max: displayMax, showRubricBreakdown: false };
+  }
+
+  if (config.mode === 'sections') {
+    const sec = evaluateSectionWeightedScore({
+      sections: config.sections,
+      zones,
+      zoneScoreMap,
+      targetMaxScore: displayMax,
+      rounding: config.rounding,
+    });
+    return { earned: sec.total, max: displayMax, showRubricBreakdown: false };
+  }
+
+  if (rawEarned === null) {
+    return { earned: null, max: displayMax, showRubricBreakdown: false };
+  }
+  const ev = evaluateScoringFormula(config.formula, { raw: rawEarned, max: rawMax }, config.rounding);
+  return {
+    earned: ev.ok ? ev.value : rawEarned,
+    max: displayMax,
+    showRubricBreakdown: false,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // 每份功課計分設定持久化（localStorage，零資料表改動即用）
 // ---------------------------------------------------------------------------

@@ -15,9 +15,11 @@ import {
 import {
   buildStudentPreviewPath,
   calculateStudentLessonScore,
+  computeEffectiveLessonScore,
   createCommand,
   type Stroke,
   extractStudentRubricBreakdown,
+  loadLessonScoringConfig,
   prepareCanvasImageUpload,
   type StudentDoc,
   type StudentPageData,
@@ -630,7 +632,7 @@ export function StudentWorkPage({
     return map;
   }, [allStudentZoneScores]);
 
-  const rubricBreakdown = useMemo(
+  const rawRubricBreakdown = useMemo(
     () =>
       bundle && student
         ? extractStudentRubricBreakdown(bundle.studentPageData, student.id)
@@ -638,14 +640,38 @@ export function StudentWorkPage({
     [bundle, student],
   );
 
-  const hasAnyGradedScore = useMemo(() => {
-    if (rubricBreakdown) return true;
-    if (!studentScoreSummary) return false;
-    return (
-      studentScoreSummary.totalScore !== null ||
-      allStudentZoneScores.some((z) => z.score !== null)
-    );
-  }, [rubricBreakdown, studentScoreSummary, allStudentZoneScores]);
+  const lessonScoringConfig = useMemo(
+    () => loadLessonScoringConfig(bundle?.lesson.id ?? ''),
+    [bundle?.lesson.id],
+  );
+
+  const effectiveStudentScore = useMemo(
+    () =>
+      computeEffectiveLessonScore({
+        config: lessonScoringConfig,
+        rawEarned: studentScoreSummary?.totalScore ?? null,
+        rawMax: studentScoreSummary?.maxScore ?? 0,
+        manualTotalScore: student?.manualTotalScore ?? null,
+        zones: bundle?.zones ?? [],
+        zoneScoreMap: studentZoneScoreMap,
+        rubricBreakdown: rawRubricBreakdown,
+      }),
+    [
+      lessonScoringConfig,
+      studentScoreSummary,
+      student?.manualTotalScore,
+      bundle?.zones,
+      studentZoneScoreMap,
+      rawRubricBreakdown,
+    ],
+  );
+
+  const rubricBreakdown = effectiveStudentScore.showRubricBreakdown ? rawRubricBreakdown : null;
+
+  const hasAnyGradedScore = useMemo(
+    () => effectiveStudentScore.earned !== null && effectiveStudentScore.earned > 0,
+    [effectiveStudentScore.earned],
+  );
 
   const historyScopeKey =
     student && activePage ? `student:${student.id}:${activePage.id}` : 'student:none';
@@ -1000,8 +1026,8 @@ export function StudentWorkPage({
         pages: bundle.pages,
         zones: bundle.zones,
         zoneScoreMap: studentZoneScoreMap,
-        totalEarned: rubricBreakdown ? rubricBreakdown.total : (studentScoreSummary?.totalScore ?? null),
-        totalMax: rubricBreakdown ? rubricBreakdown.maxScore : (studentScoreSummary?.maxScore ?? 0),
+        totalEarned: effectiveStudentScore.earned,
+        totalMax: effectiveStudentScore.max,
         studentPageData: myPageData,
         onProgress: (done, total) => setExportProgress({ done, total }),
       });
@@ -1064,13 +1090,9 @@ export function StudentWorkPage({
                 >
                   <Award className="h-3.5 w-3.5 text-[#587865]" />
                   <span>
-                    {rubricBreakdown
-                      ? `${rubricBreakdown.total} / ${rubricBreakdown.maxScore}`
-                      : `${studentScoreSummary.totalScore ?? 0}${
-                          studentScoreSummary.maxScore > 0
-                            ? ` / ${studentScoreSummary.maxScore}`
-                            : ' 分'
-                        }`}
+                    {`${effectiveStudentScore.earned ?? 0}${
+                      effectiveStudentScore.max > 0 ? ` / ${effectiveStudentScore.max}` : ' 分'
+                    }`}
                   </span>
                 </button>
                 {showScoreBreakdown && (
@@ -1078,13 +1100,9 @@ export function StudentWorkPage({
                     <div className="mb-2 flex items-center justify-between border-b border-[#F2EBE0] pb-1.5">
                       <span className="text-xs font-extrabold text-[#1C1917]">分項與總分明細</span>
                       <span className="text-xs font-black text-[#4A6B57]">
-                        {rubricBreakdown
-                          ? `${rubricBreakdown.total} / ${rubricBreakdown.maxScore}`
-                          : `${studentScoreSummary.totalScore ?? 0}${
-                              studentScoreSummary.maxScore > 0
-                                ? ` / ${studentScoreSummary.maxScore}`
-                                : ' 分'
-                            }`}
+                        {`${effectiveStudentScore.earned ?? 0}${
+                          effectiveStudentScore.max > 0 ? ` / ${effectiveStudentScore.max}` : ' 分'
+                        }`}
                       </span>
                     </div>
                     <div className="max-h-64 space-y-1.5 overflow-y-auto">

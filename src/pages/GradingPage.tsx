@@ -154,7 +154,16 @@ export function GradingPage() {
   const [secondaryDocId, setSecondaryDocId] = useState<string | null>(null);
   const [secondaryPageId, setSecondaryPageId] = useState<string | null>(null);
   const [secondaryZoom, setSecondaryZoom] = useState(1);
-  const [splitDocWideLeft, setSplitDocWideLeft] = useState(false);
+  const splitDocContainerRef = useRef<HTMLDivElement | null>(null);
+  const [splitDocLeftPercent, setSplitDocLeftPercent] = useState<number>(() => {
+    try {
+      const saved = Number(window.localStorage.getItem('alula_split_doc_left_pct_v1'));
+      if (Number.isFinite(saved) && saved >= 25 && saved <= 75) return saved;
+    } catch {
+      // 忽略
+    }
+    return 50;
+  });
   const [pageViewMode, setPageViewMode] = usePageViewMode('alula_grading_view_mode_v1');
   const [showCorrectionLayer, setShowCorrectionLayer] = useState(true);
   const [scrollToPageNonce, setScrollToPageNonce] = useState(0);
@@ -2176,6 +2185,56 @@ export function GradingPage() {
     window.addEventListener('pointercancel', onUp);
   };
 
+  const startResizeSplitDoc = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const container = splitDocContainerRef.current;
+    const rect = container?.getBoundingClientRect();
+    const leftEdge = rect?.left ?? 0;
+    const totalW = Math.max(320, rect?.width ?? window.innerWidth);
+
+    const calcPct = (clientX: number) =>
+      Math.max(25, Math.min(75, Math.round(((clientX - leftEdge) / totalW) * 100)));
+
+    const onMove = (ev: PointerEvent) => {
+      setSplitDocLeftPercent(calcPct(ev.clientX));
+    };
+    const onUp = (ev: PointerEvent) => {
+      const next = calcPct(ev.clientX);
+      setSplitDocLeftPercent(next);
+      try {
+        window.localStorage.setItem('alula_split_doc_left_pct_v1', String(next));
+      } catch {
+        // 忽略
+      }
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+  };
+
+  const splitDocResizeHandle = (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      title="左右拖曳自由調整雙文件比例（雙擊還原 50:50）"
+      onPointerDown={startResizeSplitDoc}
+      onDoubleClick={() => {
+        setSplitDocLeftPercent(50);
+        try {
+          window.localStorage.setItem('alula_split_doc_left_pct_v1', '50');
+        } catch {
+          // 忽略
+        }
+      }}
+      className="no-touch-select group z-30 hidden w-3 shrink-0 cursor-col-resize items-center justify-center bg-slate-200/70 transition hover:bg-[#537B9C]/25 active:bg-[#537B9C]/35 md:flex"
+    >
+      <div className="h-12 w-1 rounded-full bg-slate-400/80 transition group-hover:bg-[#537B9C]" />
+    </div>
+  );
+
   const splitResizeHandle = (
     <div
       role="separator"
@@ -2490,7 +2549,7 @@ export function GradingPage() {
             </div>
           </div>
         )}
-      <div className="relative flex min-h-0 flex-1 overflow-hidden">
+      <div ref={splitDocContainerRef} className="relative flex min-h-0 flex-1 overflow-hidden">
         {isSplitDocked && schemeDockSide === 'left' && (
           <>
             {schemePanelNode}
@@ -2498,14 +2557,15 @@ export function GradingPage() {
           </>
         )}
 
-        {/* 工作紙主欄（relative）：並排模式下與右側副文件對稱呈現 */}
+        {/* 工作紙主欄（relative）：並排模式下支援左右拖曳自由調整比例 */}
         <div
-          className={`relative flex min-h-0 min-w-0 flex-col ${
+          style={
             isSplitDocOpen && secondaryDoc && secondaryPage
-              ? splitDocWideLeft
-                ? 'flex-1 md:flex-none md:w-[62%]'
-                : 'flex-1 md:flex-none md:w-[50%]'
-              : 'flex-1'
+              ? { width: `${splitDocLeftPercent}%` }
+              : undefined
+          }
+          className={`relative flex min-h-0 min-w-0 flex-col ${
+            isSplitDocOpen && secondaryDoc && secondaryPage ? 'shrink-0' : 'flex-1'
           }`}
         >
           {isSplitDocOpen && activeDoc && secondaryDoc && (
@@ -2915,11 +2975,9 @@ export function GradingPage() {
           };
 
           return (
-          <div
-            className={`flex h-full min-w-0 flex-col border-l border-[#DCDCD5] bg-[#F4F3EF] ${
-              splitDocWideLeft ? 'w-full md:w-[38%]' : 'w-full md:w-[50%]'
-            }`}
-          >
+          <>
+          {splitDocResizeHandle}
+          <div className="flex h-full min-w-0 flex-1 flex-col border-l border-[#DCDCD5] bg-[#F4F3EF] md:border-l-0">
             <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E6E5DF] bg-white px-3 py-1.5 text-xs">
               <div className="flex min-w-0 items-center gap-1.5">
                 <span className="shrink-0 rounded bg-[#EBF2F7] px-1.5 py-0.5 text-[10px] font-bold text-[#355570]">
@@ -2948,11 +3006,18 @@ export function GradingPage() {
               <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => setSplitDocWideLeft((v) => !v)}
-                  title="切換左右寬度比例（50:50 或 左寬右窄 62:38）"
-                  className="rounded-lg border border-[#DCDCD5] bg-white px-2 py-0.5 text-[10px] font-bold text-[#4A4D4A] hover:bg-[#F3F2EE]"
+                  onClick={() => {
+                    setSplitDocLeftPercent(50);
+                    try {
+                      window.localStorage.setItem('alula_split_doc_left_pct_v1', '50');
+                    } catch {
+                      // 忽略
+                    }
+                  }}
+                  title="拖曳中間分隔線自由調整比例；點擊此掣還原 50:50"
+                  className="rounded-lg border border-[#DCDCD5] bg-white px-2 py-0.5 font-mono text-[10px] font-bold tabular-nums text-[#4A4D4A] hover:bg-[#F3F2EE]"
                 >
-                  {splitDocWideLeft ? '62:38' : '50:50'}
+                  {splitDocLeftPercent}:{100 - splitDocLeftPercent}
                 </button>
                 <button
                   type="button"
@@ -3076,6 +3141,7 @@ export function GradingPage() {
               )}
             </div>
           </div>
+          </>
           );
         })()}
 

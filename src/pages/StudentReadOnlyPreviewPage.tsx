@@ -12,7 +12,9 @@ import {
 } from 'lucide-react';
 import {
   calculateStudentLessonScore,
+  computeEffectiveLessonScore,
   extractStudentRubricBreakdown,
+  loadLessonScoringConfig,
   type Page,
   type StudentDoc,
 } from '@/core';
@@ -140,12 +142,17 @@ export function StudentReadOnlyPreviewPage({
     );
   }, [bundle, student, activePage]);
 
-  const rubricBreakdown = useMemo(
+  const rawRubricBreakdown = useMemo(
     () =>
       bundle && student
         ? extractStudentRubricBreakdown(bundle.studentPageData, student.id)
         : null,
     [bundle, student],
+  );
+
+  const lessonScoringConfig = useMemo(
+    () => loadLessonScoringConfig(bundle?.lesson.id ?? ''),
+    [bundle?.lesson.id],
   );
 
   const pageZones = useMemo(() => {
@@ -172,12 +179,39 @@ export function StudentReadOnlyPreviewPage({
     return studentScoreSummary.documentSummaries.flatMap((ds) => ds.zoneScores);
   }, [studentScoreSummary]);
 
-  const studentZoneScoreMap = useMemo(() => {
+  const rawZoneScoreMap = useMemo(() => {
     const map = new Map<string, number | null>();
-    if (!showScores) return map;
     allStudentZoneScores.forEach((zs) => map.set(zs.zone.id, zs.score));
     return map;
-  }, [allStudentZoneScores, showScores]);
+  }, [allStudentZoneScores]);
+
+  const studentZoneScoreMap = useMemo(() => {
+    if (!showScores) return new Map<string, number | null>();
+    return rawZoneScoreMap;
+  }, [rawZoneScoreMap, showScores]);
+
+  const effectiveStudentScore = useMemo(
+    () =>
+      computeEffectiveLessonScore({
+        config: lessonScoringConfig,
+        rawEarned: studentScoreSummary?.totalScore ?? null,
+        rawMax: studentScoreSummary?.maxScore ?? 0,
+        manualTotalScore: student?.manualTotalScore ?? null,
+        zones: bundle?.zones ?? [],
+        zoneScoreMap: rawZoneScoreMap,
+        rubricBreakdown: rawRubricBreakdown,
+      }),
+    [
+      lessonScoringConfig,
+      studentScoreSummary,
+      student?.manualTotalScore,
+      bundle?.zones,
+      rawZoneScoreMap,
+      rawRubricBreakdown,
+    ],
+  );
+
+  const rubricBreakdown = effectiveStudentScore.showRubricBreakdown ? rawRubricBreakdown : null;
 
   const pagePins = useMemo(() => {
     if (!showFeedback || !activeStudentPageData) return [];
@@ -216,8 +250,8 @@ export function StudentReadOnlyPreviewPage({
         pages: bundle.pages,
         zones: bundle.zones,
         zoneScoreMap: fullScoreMap,
-        totalEarned: rubricBreakdown ? rubricBreakdown.total : (studentScoreSummary?.totalScore ?? null),
-        totalMax: rubricBreakdown ? rubricBreakdown.maxScore : (studentScoreSummary?.maxScore ?? 0),
+        totalEarned: effectiveStudentScore.earned,
+        totalMax: effectiveStudentScore.max,
         studentPageData: myPageData,
         onProgress: (done, total) => setExportProgress({ done, total }),
       });
@@ -321,9 +355,7 @@ export function StudentReadOnlyPreviewPage({
               )}
             </div>
 
-            {studentScoreSummary &&
-              ((rubricBreakdown && rubricBreakdown.total > 0) ||
-                (studentScoreSummary.totalScore !== null && studentScoreSummary.totalScore > 0)) && (
+            {effectiveStudentScore.earned !== null && effectiveStudentScore.earned > 0 && (
               <div className="relative">
                 <button
                   type="button"
@@ -332,13 +364,9 @@ export function StudentReadOnlyPreviewPage({
                 >
                   <Award className="h-3.5 w-3.5 text-[#587865]" />
                   <span>
-                    {rubricBreakdown
-                      ? `${rubricBreakdown.total} / ${rubricBreakdown.maxScore}`
-                      : `${studentScoreSummary.totalScore ?? 0}${
-                          studentScoreSummary.maxScore > 0
-                            ? ` / ${studentScoreSummary.maxScore}`
-                            : ' 分'
-                        }`}
+                    {`${effectiveStudentScore.earned}${
+                      effectiveStudentScore.max > 0 ? ` / ${effectiveStudentScore.max}` : ' 分'
+                    }`}
                   </span>
                 </button>
                 {showScoreBreakdown && (
@@ -346,13 +374,9 @@ export function StudentReadOnlyPreviewPage({
                     <div className="mb-2 flex items-center justify-between border-b border-[#F2EBE0] pb-1.5">
                       <span className="text-xs font-extrabold text-[#1C1917]">分項與總分明細</span>
                       <span className="text-xs font-black text-[#4A6B57]">
-                        {rubricBreakdown
-                          ? `${rubricBreakdown.total} / ${rubricBreakdown.maxScore}`
-                          : `${studentScoreSummary.totalScore ?? 0}${
-                              studentScoreSummary.maxScore > 0
-                                ? ` / ${studentScoreSummary.maxScore}`
-                                : ' 分'
-                            }`}
+                        {`${effectiveStudentScore.earned}${
+                          effectiveStudentScore.max > 0 ? ` / ${effectiveStudentScore.max}` : ' 分'
+                        }`}
                       </span>
                     </div>
                     <div className="max-h-64 space-y-1.5 overflow-y-auto">
