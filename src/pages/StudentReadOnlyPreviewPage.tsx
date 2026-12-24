@@ -322,9 +322,8 @@ export function StudentReadOnlyPreviewPage({
             </div>
 
             {studentScoreSummary &&
-              (rubricBreakdown ||
-                studentScoreSummary.totalScore !== null ||
-                allStudentZoneScores.some((z) => z.score !== null)) && (
+              ((rubricBreakdown && rubricBreakdown.total > 0) ||
+                (studentScoreSummary.totalScore !== null && studentScoreSummary.totalScore > 0)) && (
               <div className="relative">
                 <button
                   type="button"

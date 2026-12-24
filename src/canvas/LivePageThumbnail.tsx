@@ -9,6 +9,7 @@ export interface LivePageThumbnailProps {
   baseImageUrlOverride?: string | null;
   studentStrokes?: readonly Stroke[];
   feedbackStrokes?: readonly Stroke[];
+  correctionStrokes?: readonly Stroke[];
   stickers?: readonly StickerItem[];
   /** 若指定 AnswerZone，則自動裁切放大該答題區（供「全班逐題」模式聚焦該題作答） */
   cropZone?: AnswerZone | null;
@@ -29,6 +30,7 @@ export function LivePageThumbnail({
   baseImageUrlOverride = null,
   studentStrokes = [],
   feedbackStrokes = [],
+  correctionStrokes = [],
   stickers = [],
   cropZone = null,
   highRes = false,
@@ -148,15 +150,17 @@ export function LivePageThumbnail({
       for (const s of page.masterStrokes) renderStroke(ctx, s, surface);
       for (const s of studentStrokes) renderStroke(ctx, s, surface);
       for (const s of feedbackStrokes) renderStroke(ctx, s, surface);
+      for (const s of correctionStrokes) renderStroke(ctx, s, surface);
     } else {
       const surface = { width: thumbW, height: thumbH };
       for (const s of page.masterStrokes) renderStroke(ctx, s, surface);
       for (const s of studentStrokes) renderStroke(ctx, s, surface);
       for (const s of feedbackStrokes) renderStroke(ctx, s, surface);
+      for (const s of correctionStrokes) renderStroke(ctx, s, surface);
     }
 
     ctx.restore();
-  }, [page, studentStrokes, feedbackStrokes, cropZone, thumbW, thumbH]);
+  }, [page, studentStrokes, feedbackStrokes, correctionStrokes, cropZone, thumbW, thumbH]);
 
   const cropImgStyle = cropZone
     ? (() => {

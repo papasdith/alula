@@ -389,6 +389,7 @@ export function CompareStudentsModal({
                       baseImageUrlOverride={pd?.customBaseImageUrl}
                       studentStrokes={pd?.studentStrokes}
                       feedbackStrokes={pd?.feedbackStrokes}
+                      correctionStrokes={pd?.correctionStrokes}
                       stickers={pd?.stickers}
                       cropZone={
                         focusCropZone && activeZone?.pageId === currentEntry.page.id

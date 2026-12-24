@@ -321,7 +321,11 @@ export function ClassViewWorkMatrix({
   const getStudentActivityState = (stu: StudentDoc): 'active' | 'idle' | 'none' => {
     const stuPages = studentPageData.filter((pd) => pd.studentDocId === stu.id);
     const hasAnyWork = stuPages.some(
-      (pd) => pd.studentStrokes.length > 0 || pd.studentTexts.length > 0,
+      (pd) =>
+        pd.studentStrokes.length > 0 ||
+        pd.studentTexts.length > 0 ||
+        (pd.correctionStrokes?.length ?? 0) > 0 ||
+        (pd.correctionTexts?.length ?? 0) > 0,
     );
     if (!hasAnyWork) return 'none';
     const liveTs = studentLiveActiveMap?.[stu.id] ?? 0;
@@ -493,7 +497,13 @@ export function ClassViewWorkMatrix({
 
       for (const stu of students) {
         const pd = pageDataMap.get(`${stu.id}:${page.id}`);
-        if (pd && (pd.studentStrokes.length > 0 || pd.studentTexts.length > 0)) {
+        if (
+          pd &&
+          (pd.studentStrokes.length > 0 ||
+            pd.studentTexts.length > 0 ||
+            (pd.correctionStrokes?.length ?? 0) > 0 ||
+            (pd.correctionTexts?.length ?? 0) > 0)
+        ) {
           workedCount += 1;
         }
         if (pageMax > 0) {
@@ -1443,6 +1453,11 @@ export function ClassViewWorkMatrix({
                         const hasStudentWork = Boolean(
                           pd && (pd.studentStrokes.length > 0 || pd.studentTexts.length > 0),
                         );
+                        const hasCorrection = Boolean(
+                          pd &&
+                            ((pd.correctionStrokes?.length ?? 0) > 0 ||
+                              (pd.correctionTexts?.length ?? 0) > 0),
+                        );
                         const hasFeedback = Boolean(
                           pd &&
                             (pd.feedbackStrokes.length > 0 ||
@@ -1474,11 +1489,13 @@ export function ClassViewWorkMatrix({
                                 title="點擊進入紅筆批改；長按查看此頁書籤"
                                 style={{ width: matrixThumbWidthPx }}
                                 className={`group block rounded-xl p-1 text-left transition hover:-translate-y-0.5 hover:shadow-md ${
-                                  hasFeedback
-                                    ? 'bg-[#EDF3EF] ring-1 ring-[#CFDCD4]'
-                                    : hasStudentWork
-                                      ? 'bg-[#FAF6EE] ring-1 ring-[#E7DFD1]'
-                                      : 'bg-stone-50/70 ring-1 ring-stone-200/70 opacity-75 hover:opacity-100'
+                                  hasCorrection
+                                    ? 'bg-[#EAF6EE] ring-1 ring-[#95CCA9]'
+                                    : hasFeedback
+                                      ? 'bg-[#EDF3EF] ring-1 ring-[#CFDCD4]'
+                                      : hasStudentWork
+                                        ? 'bg-[#FAF6EE] ring-1 ring-[#E7DFD1]'
+                                        : 'bg-stone-50/70 ring-1 ring-stone-200/70 opacity-75 hover:opacity-100'
                                 }`}
                               >
                                 <LivePageThumbnail
@@ -1486,6 +1503,7 @@ export function ClassViewWorkMatrix({
                                   baseImageUrlOverride={pd?.customBaseImageUrl}
                                   studentStrokes={pd?.studentStrokes}
                                   feedbackStrokes={pd?.feedbackStrokes}
+                                  correctionStrokes={pd?.correctionStrokes}
                                   stickers={showQuickStampsOnThumbs ? pd?.stickers : undefined}
                                   highRes={isHighResOverview}
                                   onRemoveSticker={
@@ -1497,18 +1515,24 @@ export function ClassViewWorkMatrix({
                                 <div className="mt-1 flex items-center justify-between px-1 text-[10px] font-bold">
                                   <span
                                     className={
-                                      hasFeedback
-                                        ? 'text-[#4A6B57]'
-                                        : hasStudentWork
-                                          ? 'text-[#CE8461]'
-                                          : 'text-stone-400'
+                                      hasCorrection
+                                        ? 'text-[#15803D]'
+                                        : hasFeedback
+                                          ? 'text-[#4A6B57]'
+                                          : hasStudentWork
+                                            ? 'text-[#CE8461]'
+                                            : 'text-stone-400'
                                     }
                                   >
-                                    {hasFeedback
-                                      ? '✓ 已批改'
-                                      : hasStudentWork
-                                        ? '● 作答中'
-                                        : '尚未動筆'}
+                                    {hasCorrection && hasFeedback
+                                      ? '✓ 已批改 · ✎ 已改正'
+                                      : hasCorrection
+                                        ? '✎ 已改正'
+                                        : hasFeedback
+                                          ? '✓ 已批改'
+                                          : hasStudentWork
+                                            ? '● 作答中'
+                                            : '尚未動筆'}
                                   </span>
                                   <ExternalLink className="h-3 w-3 text-stone-400 opacity-0 transition group-hover:opacity-100" />
                                 </div>
@@ -1631,6 +1655,7 @@ export function ClassViewWorkMatrix({
                         baseImageUrlOverride={pd?.customBaseImageUrl}
                         studentStrokes={pd?.studentStrokes}
                         feedbackStrokes={pd?.feedbackStrokes}
+                        correctionStrokes={pd?.correctionStrokes}
                         stickers={showQuickStampsOnThumbs ? pd?.stickers : undefined}
                         highRes={isHighResOverview}
                         onRemoveSticker={
@@ -1680,9 +1705,11 @@ export function ClassViewWorkMatrix({
                   )}
                   <div className="mt-2 flex items-center justify-between text-[11px]">
                     <span className="font-semibold text-[#8C7A6B]">
-                      {pd && (pd.studentStrokes.length > 0 || pd.studentTexts.length > 0)
-                        ? `筆跡 ${pd.studentStrokes.length} 筆`
-                        : '尚未作答'}
+                      {pd && ((pd.correctionStrokes?.length ?? 0) > 0 || (pd.correctionTexts?.length ?? 0) > 0)
+                        ? `改正 ${pd.correctionStrokes?.length ?? 0} 筆${pd.studentStrokes.length > 0 ? ` · 作答 ${pd.studentStrokes.length} 筆` : ''}`
+                        : pd && (pd.studentStrokes.length > 0 || pd.studentTexts.length > 0)
+                          ? `筆跡 ${pd.studentStrokes.length} 筆`
+                          : '尚未作答'}
                     </span>
                     <button
                       type="button"
@@ -1789,6 +1816,7 @@ export function ClassViewWorkMatrix({
                         baseImageUrlOverride={pd?.customBaseImageUrl}
                         studentStrokes={pd?.studentStrokes}
                         feedbackStrokes={pd?.feedbackStrokes}
+                        correctionStrokes={pd?.correctionStrokes}
                         stickers={showQuickStampsOnThumbs ? pd?.stickers : undefined}
                         cropZone={selectedZone}
                         highRes={isHighResOverview}

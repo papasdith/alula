@@ -542,11 +542,11 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
         const midY = headerH / 2;
         const pad = Math.round(paperW * 0.025);
 
+        const hasMeaningfulTotal = totalEarned !== null && totalEarned > 0;
         ctx.textAlign = 'left';
-        const totalStr =
-          totalEarned !== null
-            ? `總分 ${totalEarned}${totalMax > 0 ? ` / ${totalMax}` : ' 分'}`
-            : lessonTitle;
+        const totalStr = hasMeaningfulTotal
+          ? `總分 ${totalEarned}${totalMax > 0 ? ` / ${totalMax}` : ' 分'}`
+          : lessonTitle;
         ctx.fillText(totalStr, pad, midY);
 
         ctx.textAlign = 'center';
@@ -556,7 +556,7 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
         ctx.textAlign = 'right';
         ctx.fillStyle = '#1C1917';
         const pageRightStr =
-          pageEarned !== null && pageMax > 0
+          hasMeaningfulTotal && pageEarned !== null && pageMax > 0
             ? `本頁 ${pageEarned}/${pageMax}  ·  第 ${i + 1}/${orderedPages.length} 頁`
             : `第 ${i + 1} / ${orderedPages.length} 頁`;
         ctx.fillText(pageRightStr, totalW - pad, midY);
@@ -1060,8 +1060,8 @@ export async function exportStudentPdf(params: ExportStudentPdfParams): Promise<
   const zones = params.zones ?? [];
   const zoneScoreMap = params.zoneScoreMap ?? new Map<string, number | null>();
   const hasAnyScore =
-    (params.totalEarned !== null && params.totalEarned !== undefined) ||
-    Array.from(zoneScoreMap.values()).some((v) => v !== null);
+    (params.totalEarned !== null && params.totalEarned !== undefined && params.totalEarned > 0) ||
+    Array.from(zoneScoreMap.values()).some((v) => v !== null && v > 0);
 
   return exportGradedPdf({
     lessonTitle: params.lessonTitle,
