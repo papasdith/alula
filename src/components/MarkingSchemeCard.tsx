@@ -102,7 +102,24 @@ export function MarkingSchemeCard({
   const [showOneOffBox, setShowOneOffBox] = useState(false);
   const [oneOffDraft, setOneOffDraft] = useState('');
   const [autoAdvance, setAutoAdvance] = useState(false);
-  const [allowHalfPoints, setAllowHalfPoints] = useState(false);
+  const [allowHalfPoints, setAllowHalfPoints] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      const saved = window.localStorage.getItem('alula_marking_allow_half_v1');
+      return saved === null ? true : saved === '1';
+    } catch {
+      return true;
+    }
+  });
+
+  const handleToggleHalfPoints = (checked: boolean) => {
+    setAllowHalfPoints(checked);
+    try {
+      window.localStorage.setItem('alula_marking_allow_half_v1', checked ? '1' : '0');
+    } catch {
+      // 忽略
+    }
+  };
 
   const schemeText = zone.markingScheme?.text?.trim() ?? '';
   const modelAnswer = zone.markingScheme?.modelAnswer?.trim() ?? '';
@@ -525,34 +542,61 @@ export function MarkingSchemeCard({
                     type="checkbox"
                     checked={effectiveHalf}
                     disabled={!Number.isInteger(zone.maxScore)}
-                    onChange={(e) => setAllowHalfPoints(e.target.checked)}
+                    onChange={(e) => handleToggleHalfPoints(e.target.checked)}
                     className="h-3 w-3 rounded accent-[#383B38]"
                   />
                   含 0.5 分
                 </label>
               )}
-              <input
-                type="number"
-                min={0}
-                max={zone.maxScore > 0 ? zone.maxScore * 2 : 100}
-                step={0.5}
-                value={currentScore ?? ''}
-                placeholder="--"
-                onChange={(e) => {
-                  const raw = e.target.value.trim();
-                  if (raw === '') onScoreChange(null);
-                  else {
-                    const num = Number(raw);
-                    if (Number.isFinite(num) && num >= 0) onScoreChange(num);
-                  }
-                }}
-                className="w-16 rounded-xl border border-slate-300 bg-white px-2 py-1 text-right text-sm font-extrabold text-[#4A6B57] outline-none focus:border-[#383B38]"
-              />
+              <div className="inline-flex items-center overflow-hidden rounded-xl border border-slate-300 bg-white">
+                <button
+                  type="button"
+                  title="減 0.5 分"
+                  onClick={() => {
+                    const cur = currentScore ?? 0;
+                    const next = Math.max(0, Math.round((cur - 0.5) * 2) / 2);
+                    onScoreChange(next);
+                  }}
+                  className="px-2 py-1 text-xs font-extrabold text-slate-600 hover:bg-slate-100 hover:text-[#383B38] active:bg-slate-200"
+                >
+                  −0.5
+                </button>
+                <input
+                  type="number"
+                  min={0}
+                  max={zone.maxScore > 0 ? zone.maxScore * 2 : 100}
+                  step={0.5}
+                  value={currentScore ?? ''}
+                  placeholder="--"
+                  onChange={(e) => {
+                    const raw = e.target.value.trim();
+                    if (raw === '') onScoreChange(null);
+                    else {
+                      const num = Number(raw);
+                      if (Number.isFinite(num) && num >= 0) onScoreChange(num);
+                    }
+                  }}
+                  className="w-12 border-x border-slate-200 bg-white px-1 py-1 text-center text-sm font-extrabold text-[#4A6B57] outline-none focus:bg-[#F4F8FB]"
+                />
+                <button
+                  type="button"
+                  title="加 0.5 分"
+                  onClick={() => {
+                    const cur = currentScore ?? 0;
+                    const cap = zone.maxScore > 0 ? zone.maxScore * 2 : 100;
+                    const next = Math.min(cap, Math.round((cur + 0.5) * 2) / 2);
+                    onScoreChange(next);
+                  }}
+                  className="px-2 py-1 text-xs font-extrabold text-slate-600 hover:bg-slate-100 hover:text-[#383B38] active:bg-slate-200"
+                >
+                  +0.5
+                </button>
+              </div>
               <span className="text-xs font-semibold text-slate-500">/ {zone.maxScore}</span>
             </div>
           </div>
 
-          {quickButtons.length > 0 && (
+          {quickButtons.length > 0 ? (
             <div className="flex flex-wrap gap-1.5">
               {quickButtons.map((val) => {
                 const selected = currentScore === val;
@@ -572,7 +616,11 @@ export function MarkingSchemeCard({
                 );
               })}
             </div>
-          )}
+          ) : zone.maxScore <= 0 ? (
+            <p className="rounded-lg border border-amber-200 bg-amber-50/70 px-2.5 py-1.5 text-[11px] font-semibold text-amber-800">
+              此題滿分目前為 0 分（所以未展開一鍵分數掣）；去備課頁設定滿分（如 2 分、4 分）即會自動出現 0、0.5、1… 一鍵給分掣。
+            </p>
+          ) : null}
 
           {gradingScope === 'single' && (onStepPrevQuestion || onStepNextQuestion) && allZones.length > 1 && (
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
