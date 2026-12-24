@@ -382,6 +382,14 @@ export function GradingPage() {
     return map;
   }, [zoneResultMap]);
 
+  const isRubricMode = scoringConfig.mode === 'rubric';
+
+  useEffect(() => {
+    if (!isRubricMode && isRubricPanelOpen) {
+      setIsRubricPanelOpen(false);
+    }
+  }, [isRubricMode, isRubricPanelOpen]);
+
   const effectiveScoreDisplay = useMemo(() => {
     const rawEarned = studentScoreSummary?.totalScore ?? null;
     const rawMax = studentScoreSummary?.maxScore ?? 0;
@@ -395,8 +403,15 @@ export function GradingPage() {
             : 0;
       return { earned: rawEarned, max: appliedMax };
     }
+    if (scoringConfig.mode === 'rubric') {
+      const displayMax = scoringConfig.customMaxScore ?? (scoringConfig.rubricTargetMax || 100);
+      if (activeStudent?.manualTotalScore !== null && activeStudent?.manualTotalScore !== undefined) {
+        return { earned: activeStudent.manualTotalScore, max: displayMax };
+      }
+      return { earned: rawEarned, max: displayMax };
+    }
     const displayMax = scoringConfig.customMaxScore ?? (rawMax > 0 ? rawMax : 100);
-    // 若老師手動輸入總分（例如靈活分項給分器套用），直接沿用手動總分
+    // 若老師手動輸入總分，直接沿用手動總分
     if (activeStudent?.manualTotalScore !== null && activeStudent?.manualTotalScore !== undefined) {
       return { earned: activeStudent.manualTotalScore, max: displayMax };
     }
@@ -2295,11 +2310,11 @@ export function GradingPage() {
         onStepPage={stepPage}
         onOpenPageGrid={() => store.setPageGridOpen(true)}
         onOpenScoringFormula={
-          gradingViewMode !== 'matrix' && (zones.length === 0 || scoringConfig.enabled)
+          gradingViewMode !== 'matrix' && isRubricMode
             ? () => setIsRubricPanelOpen((v) => !v)
             : undefined
         }
-        hasCustomScoringFormula={scoringConfig.enabled}
+        hasCustomScoringFormula={isRubricMode}
         classroomControlNode={
           lesson.mode !== 'batch' ? (
             <ClassroomControlPopover
@@ -3139,7 +3154,7 @@ export function GradingPage() {
           </>
         )}
 
-        {isRubricPanelOpen && rubricPanelLayout === 'docked' && activeStudent && (
+        {isRubricMode && isRubricPanelOpen && rubricPanelLayout === 'docked' && activeStudent && (
           <RubricGradingPanel
             layoutMode="docked"
             studentId={activeStudent.id}
@@ -3194,6 +3209,7 @@ export function GradingPage() {
       {gradingViewMode !== 'matrix' && !isSplitDocked && schemePanelNode}
 
       {gradingViewMode !== 'matrix' &&
+        isRubricMode &&
         isRubricPanelOpen &&
         rubricPanelLayout === 'floating' &&
         activeStudent && (
@@ -3341,10 +3357,18 @@ export function GradingPage() {
                 }
                 let effectiveEarned: number | null = sum.totalScore;
                 let effectiveMax =
-                  scoringConfig.customMaxScore !== null && scoringConfig.customMaxScore > 0
-                    ? scoringConfig.customMaxScore
-                    : sum.maxScore;
-                if (scoringConfig.mode !== 'standard') {
+                  sum.maxScore > 0
+                    ? sum.maxScore
+                    : scoringConfig.customMaxScore !== null && scoringConfig.customMaxScore > 0
+                      ? scoringConfig.customMaxScore
+                      : 0;
+                if (scoringConfig.mode === 'rubric') {
+                  effectiveMax =
+                    scoringConfig.customMaxScore ?? (scoringConfig.rubricTargetMax || 100);
+                  if (stu.manualTotalScore !== null && stu.manualTotalScore !== undefined) {
+                    effectiveEarned = stu.manualTotalScore;
+                  }
+                } else if (scoringConfig.mode !== 'standard') {
                   effectiveMax =
                     scoringConfig.customMaxScore ?? (sum.maxScore > 0 ? sum.maxScore : 100);
                   if (stu.manualTotalScore !== null && stu.manualTotalScore !== undefined) {
@@ -3568,19 +3592,14 @@ export function GradingPage() {
           initialConfig={scoringConfig}
           onSaveConfig={(next) => {
             setScoringConfig(saveLessonScoringConfig(lesson.id, next));
-            const isRubricTemplate =
-              next.mode === 'formula' &&
-              next.formula.trim() === 'raw' &&
-              next.customMaxScore !== null &&
-              next.rubricItems.length > 0;
             store.showToast(
               next.mode === 'sections'
-                ? '已儲存並套用「分部比重折算」至全班'
-                : isRubricTemplate
-                  ? `已儲存並套用分項給分模板（滿分 ${next.customMaxScore} 分）至全班`
+                ? '已套用「分部比重折算」至本功課'
+                : next.mode === 'rubric'
+                  ? `已啟用靈活分項給分（滿分 ${next.customMaxScore ?? next.rubricTargetMax} 分）`
                   : next.mode === 'formula'
-                    ? `已儲存並套用計分公式「${next.formula}」至全班`
-                    : '已切回標準題框純加總（套用全班）',
+                    ? `已套用計分公式「${next.formula}」至本功課`
+                    : '已切回標準題框純加總（關閉分項給分面板）',
               'success',
             );
           }}
@@ -3591,9 +3610,8 @@ export function GradingPage() {
                   handleManualTotalScoreChange(totalScore);
                   const savedCfg = saveLessonScoringConfig(lesson.id, {
                     ...updatedConfig,
-                    mode: updatedConfig.mode === 'standard' ? 'formula' : updatedConfig.mode,
+                    mode: 'rubric',
                     enabled: true,
-                    formula: updatedConfig.mode === 'standard' ? 'raw' : updatedConfig.formula,
                     customMaxScore: targetMax,
                   });
                   setScoringConfig(savedCfg);

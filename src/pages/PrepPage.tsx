@@ -92,17 +92,12 @@ export function PrepPage() {
 
   const scoringBadgeText = useMemo(() => {
     if (scoringConfig.mode === 'sections') return '分部比重';
-    if (
-      scoringConfig.mode === 'formula' &&
-      scoringConfig.formula.trim() === 'raw' &&
-      scoringConfig.customMaxScore !== null &&
-      scoringConfig.rubricItems.length > 0
-    ) {
-      return `分項 ${scoringConfig.customMaxScore}分`;
+    if (scoringConfig.mode === 'rubric') {
+      return `靈活分項 ${scoringConfig.customMaxScore ?? scoringConfig.rubricTargetMax}分`;
     }
     if (scoringConfig.mode === 'formula') return '折算公式';
     return null;
-  }, [scoringConfig.mode, scoringConfig.formula, scoringConfig.customMaxScore, scoringConfig.rubricItems.length]);
+  }, [scoringConfig.mode, scoringConfig.customMaxScore, scoringConfig.rubricTargetMax]);
 
   const totalRawMaxScore = useMemo(
     () => zones.reduce((acc, z) => acc + Math.max(0, z.maxScore), 0),
@@ -1275,7 +1270,7 @@ export function PrepPage() {
       {isScoringModalOpen && (
         <ScoringFormulaModal
           contextMode="prep"
-          defaultTab="paper"
+          defaultTab={scoringConfig.mode === 'rubric' ? 'rubric' : 'paper'}
           lessonTitle={lesson.title}
           zones={orderedAllZones}
           zoneScoreMap={emptyZoneScoreMap}
@@ -1286,12 +1281,14 @@ export function PrepPage() {
             saveLessonScoringConfig(lesson.id, next);
             setScoringConfig(next);
             const modeLabel =
-              next.mode === 'sections'
-                ? '分部比重折算'
-                : next.mode === 'formula'
-                  ? '自由折算算式'
-                  : '純加總';
-            store.showToast(`已儲存全卷計分規則（${modeLabel}）與分項模板`, 'success');
+              next.mode === 'rubric'
+                ? `靈活分項給分（滿分 ${next.customMaxScore ?? next.rubricTargetMax} 分）`
+                : next.mode === 'sections'
+                  ? '分部比重折算'
+                  : next.mode === 'formula'
+                    ? '自由折算算式'
+                    : '標準純加總';
+            store.showToast(`已套用本功課計分模式：${modeLabel}`, 'success');
           }}
           onClose={() => setIsScoringModalOpen(false)}
         />

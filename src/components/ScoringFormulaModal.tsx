@@ -1,15 +1,18 @@
 import { useMemo, useState } from 'react';
-import { Calculator, Check, PenLine, Plus, Trash2, X } from 'lucide-react';
+import { Calculator, Check, CopyPlus, PenLine, Plus, RotateCcw, Save, Trash2, X } from 'lucide-react';
 import {
-  DSE_RUBRIC_PRESETS,
+  deleteRubricTemplate,
   evaluateRubricScore,
   evaluateScoringFormula,
   evaluateSectionWeightedScore,
   HK_CHINESE_SCORING_PRESETS,
+  loadRubricTemplates,
+  resetBuiltinRubricTemplate,
+  saveRubricTemplate,
   type AnswerZone,
   type LessonScoringConfig,
-  type LessonScoringMode,
   type RubricCriterionItem,
+  type RubricTemplate,
   type ScoringRoundingMode,
   type SectionWeightItem,
 } from '@/core';
@@ -55,11 +58,15 @@ export function ScoringFormulaModal({
   onClose,
 }: ScoringFormulaModalProps) {
   const [tab, setTab] = useState<'paper' | 'rubric'>(
-    defaultTab ?? (contextMode === 'grading' ? 'rubric' : 'paper'),
+    defaultTab ?? (contextMode === 'grading' || initialConfig.mode === 'rubric' ? 'rubric' : 'paper'),
   );
 
-  // 分頁 1 狀態：全卷計分規則
-  const [mode, setMode] = useState<LessonScoringMode>(initialConfig.mode);
+  // 分頁 1 狀態：全卷計分規則（只包含 standard / sections / formula）
+  const [paperMode, setPaperMode] = useState<'standard' | 'sections' | 'formula'>(
+    initialConfig.mode === 'sections' || initialConfig.mode === 'formula'
+      ? initialConfig.mode
+      : 'standard',
+  );
   const [formula, setFormula] = useState(initialConfig.formula);
   const [customMaxStr, setCustomMaxStr] = useState(
     initialConfig.customMaxScore !== null ? String(initialConfig.customMaxScore) : '100',
@@ -69,7 +76,17 @@ export function ScoringFormulaModal({
     initialConfig.sections.map((s) => ({ ...s, zoneIds: [...s.zoneIds] })),
   );
 
-  // 分頁 2 狀態：靈活分項給分器
+  // 分頁 2 狀態：靈活分項給分器＋可自訂儲存之範本庫
+  const [templates, setTemplates] = useState<RubricTemplate[]>(() => loadRubricTemplates());
+  const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(() => {
+    const loaded = loadRubricTemplates();
+    return loaded[0]?.id ?? null;
+  });
+  const [templateName, setTemplateName] = useState<string>(() => {
+    const loaded = loadRubricTemplates();
+    return loaded[0]?.label ?? '自訂評分範本';
+  });
+  const [templateFeedback, setTemplateFeedback] = useState<string | null>(null);
   const [rubricItems, setRubricItems] = useState<RubricCriterionItem[]>(() =>
     initialConfig.rubricItems.map((it) => ({ ...it })),
   );
@@ -127,11 +144,29 @@ export function ScoringFormulaModal({
     .filter((i) => !i.isDeduction)
     .reduce((acc, i) => acc + Math.max(0, i.weight), 0);
 
-  const buildCurrentConfig = (): LessonScoringConfig => ({
-    mode,
-    enabled: mode !== 'standard',
+  const activeTemplate = useMemo(
+    () => templates.find((t) => t.id === selectedTemplateId) ?? null,
+    [templates, selectedTemplateId],
+  );
+
+  const buildPaperConfig = (): LessonScoringConfig => ({
+    mode: paperMode,
+    enabled: paperMode !== 'standard',
     formula: formula.trim() || 'raw',
-    customMaxScore: mode === 'standard' ? null : customMaxStr.trim() ? parsedTargetMax : null,
+    customMaxScore:
+      paperMode === 'standard' ? null : customMaxStr.trim() ? parsedTargetMax : null,
+    rounding,
+    sections,
+    rubricItems,
+    rubricUseWeights,
+    rubricTargetMax,
+  });
+
+  const buildRubricConfig = (): LessonScoringConfig => ({
+    mode: 'rubric',
+    enabled: true,
+    formula: formula.trim() || 'raw',
+    customMaxScore: rubricEval.effectiveMax,
     rounding,
     sections,
     rubricItems,
@@ -160,16 +195,75 @@ export function ScoringFormulaModal({
     );
   };
 
-  const handleLoadRubricPreset = (key: keyof typeof DSE_RUBRIC_PRESETS) => {
-    const preset = DSE_RUBRIC_PRESETS[key];
-    setRubricItems(preset.items.map((it) => ({ ...it })));
-    setRubricUseWeights(preset.useWeights);
-    setRubricTargetMax(preset.targetMax);
+  const handleLoadRubricTemplate = (tpl: RubricTemplate) => {
+    setSelectedTemplateId(tpl.id);
+    setTemplateName(tpl.label);
+    setTemplateFeedback(null);
+    setRubricItems(tpl.items.map((it) => ({ ...it })));
+    setRubricUseWeights(tpl.useWeights);
+    setRubricTargetMax(tpl.targetMax);
     const nextVals: Record<string, number> = {};
-    for (const it of preset.items) {
+    for (const it of tpl.items) {
       nextVals[it.id] = it.isDeduction ? 0 : Math.round(it.maxScore * 0.7);
     }
     setRubricValues(nextVals);
+  };
+
+  const handleStartNewTemplate = () => {
+    setSelectedTemplateId(null);
+    setTemplateName('新自訂評分範本');
+    setTemplateFeedback('請修改名稱與分項後，按「儲存範本」即可永久保存。');
+  };
+
+  const handleSaveCurrentTemplate = (asNew = false) => {
+    if (rubricItems.length === 0) return;
+    const isCreating = asNew || !selectedTemplateId;
+    const nextId = isCreating ? `custom_${Date.now()}` : selectedTemplateId!;
+    const rawName = templateName.trim() || '自訂評分範本';
+    const finalLabel =
+      asNew && activeTemplate && rawName === activeTemplate.label
+        ? `${rawName}（自訂）`
+        : rawName;
+    const nextList = saveRubricTemplate({
+      id: nextId,
+      label: finalLabel,
+      isBuiltin: isCreating ? false : activeTemplate?.isBuiltin,
+      useWeights: rubricUseWeights,
+      targetMax: rubricTargetMax,
+      items: rubricItems.map((it) => ({ ...it })),
+    });
+    setTemplates(nextList);
+    setSelectedTemplateId(nextId);
+    setTemplateName(finalLabel);
+    setTemplateFeedback(
+      isCreating
+        ? `已新增範本「${finalLabel}」（只更新範本庫；如要套用到本功課請按右下角「套用」）`
+        : `已儲存更新範本「${finalLabel}」（只更新範本庫；如要套用到本功課請按右下角「套用」）`,
+    );
+  };
+
+  const handleDeleteCurrentTemplate = () => {
+    if (!activeTemplate || activeTemplate.isBuiltin) return;
+    const nextList = deleteRubricTemplate(activeTemplate.id);
+    setTemplates(nextList);
+    const first = nextList[0];
+    if (first) {
+      handleLoadRubricTemplate(first);
+    } else {
+      setSelectedTemplateId(null);
+    }
+    setTemplateFeedback(`已刪除自訂範本「${activeTemplate.label}」`);
+  };
+
+  const handleResetBuiltinTemplate = () => {
+    if (!activeTemplate?.isBuiltin) return;
+    const nextList = resetBuiltinRubricTemplate(activeTemplate.id);
+    setTemplates(nextList);
+    const restored = nextList.find((t) => t.id === activeTemplate.id);
+    if (restored) {
+      handleLoadRubricTemplate(restored);
+      setTemplateFeedback(`已重設「${restored.label}」為預設配分`);
+    }
   };
 
   const handleAddRubricItem = (isDeduction: boolean) => {
@@ -188,7 +282,7 @@ export function ScoringFormulaModal({
       return `${it.name} ${v}/${it.maxScore}`;
     });
     const breakdown = `${parts.filter(Boolean).join(' · ')}（總分 ${rubricEval.total}/${rubricEval.effectiveMax}）`;
-    const cfg = buildCurrentConfig();
+    const cfg = buildRubricConfig();
     if (onApplyRubricScore) {
       onApplyRubricScore(rubricEval.total, rubricEval.effectiveMax, breakdown, cfg);
     } else {
@@ -271,12 +365,12 @@ export function ScoringFormulaModal({
                     { id: 'formula', title: '自由折算算式', desc: '自訂 raw / max 四則公式' },
                   ] as const
                 ).map((item) => {
-                  const active = mode === item.id;
+                  const active = paperMode === item.id;
                   return (
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => setMode(item.id)}
+                      onClick={() => setPaperMode(item.id)}
                       className={`rounded-2xl border p-3 text-left transition ${
                         active
                           ? 'border-[#6C7278] bg-[#FAF6EE] text-[#1C1917] ring-1 ring-[#1C1917]'
@@ -291,7 +385,7 @@ export function ScoringFormulaModal({
               </div>
 
               {/* 模式 2：分部比重（甲乙部） */}
-              {mode === 'sections' && (
+              {paperMode === 'sections' && (
                 <div className="space-y-3 rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE]/45 p-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
@@ -421,7 +515,7 @@ export function ScoringFormulaModal({
               )}
 
               {/* 模式 3：自由算式 */}
-              {mode === 'formula' && (
+              {paperMode === 'formula' && (
                 <div className="space-y-3 rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE]/45 p-4">
                   <div className="flex flex-wrap gap-1.5">
                     {HK_CHINESE_SCORING_PRESETS.map((preset) => (
@@ -477,7 +571,7 @@ export function ScoringFormulaModal({
               )}
 
               {/* 目標滿分與取整（分部與公式模式共用） */}
-              {mode !== 'standard' && (
+              {paperMode !== 'standard' && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#EFE8DB] bg-white px-4 py-3">
                   <div className="flex items-center gap-2 text-xs font-bold text-[#44403C]">
                     <span>目標顯示滿分：</span>
@@ -519,47 +613,128 @@ export function ScoringFormulaModal({
           ) : (
             /* ===================== 分頁 2：靈活分項給分器 ===================== */
             <div className="space-y-4">
-              {/* DSE 常用範本 + 計算模式切換 */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap gap-1.5">
-                  {(Object.keys(DSE_RUBRIC_PRESETS) as Array<keyof typeof DSE_RUBRIC_PRESETS>).map(
-                    (k) => (
+              {/* 可編輯評分範本庫 + 計算模式切換 */}
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {templates.map((tpl) => {
+                      const isActive = tpl.id === selectedTemplateId;
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          onClick={() => handleLoadRubricTemplate(tpl)}
+                          className={`rounded-xl border px-2.5 py-1 text-[11px] font-bold transition ${
+                            isActive
+                              ? 'border-[#537B9C] bg-[#EBF2F7] text-[#22394D] ring-1 ring-[#537B9C]/40'
+                              : 'border-[#E7DFD1] bg-[#FAF6EE] text-[#44403C] hover:border-[#CE8461] hover:bg-[#FEF6E7]'
+                          }`}
+                        >
+                          {tpl.label}
+                        </button>
+                      );
+                    })}
+                    {(contextMode === 'prep' || editingRubricSchema) && (
                       <button
-                        key={k}
                         type="button"
-                        onClick={() => handleLoadRubricPreset(k)}
-                        className="rounded-xl border border-[#E7DFD1] bg-[#FAF6EE] px-2.5 py-1 text-[11px] font-bold text-[#44403C] transition hover:border-[#CE8461] hover:bg-[#FEF6E7]"
+                        onClick={handleStartNewTemplate}
+                        className="inline-flex items-center gap-1 rounded-xl border border-dashed border-[#537B9C]/50 bg-white px-2.5 py-1 text-[11px] font-bold text-[#355570] transition hover:bg-[#EBF2F7]"
                       >
-                        {DSE_RUBRIC_PRESETS[k].label}
+                        <Plus className="h-3 w-3" />
+                        新增範本
                       </button>
-                    ),
-                  )}
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setRubricUseWeights(false)}
+                      className={`rounded-lg px-2.5 py-1 transition ${
+                        !rubricUseWeights
+                          ? 'bg-[#6C7278] text-white'
+                          : 'border border-[#E7DFD1] bg-white text-[#57534E]'
+                      }`}
+                    >
+                      直接加總
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRubricUseWeights(true)}
+                      className={`rounded-lg px-2.5 py-1 transition ${
+                        rubricUseWeights
+                          ? 'bg-[#6C7278] text-white'
+                          : 'border border-[#E7DFD1] bg-white text-[#57534E]'
+                      }`}
+                    >
+                      按比重折算
+                    </button>
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 text-[11px] font-bold">
-                  <button
-                    type="button"
-                    onClick={() => setRubricUseWeights(false)}
-                    className={`rounded-lg px-2.5 py-1 transition ${
-                      !rubricUseWeights
-                        ? 'bg-[#6C7278] text-white'
-                        : 'border border-[#E7DFD1] bg-white text-[#57534E]'
-                    }`}
-                  >
-                    直接加總
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setRubricUseWeights(true)}
-                    className={`rounded-lg px-2.5 py-1 transition ${
-                      rubricUseWeights
-                        ? 'bg-[#6C7278] text-white'
-                        : 'border border-[#E7DFD1] bg-white text-[#57534E]'
-                    }`}
-                  >
-                    按比重折算
-                  </button>
-                </div>
+                {/* 範本儲存列：「儲存範本」只改範本庫；右下角「套用」才套用至本功課 */}
+                {(contextMode === 'prep' || editingRubricSchema) && (
+                  <div className="rounded-xl border border-[#E7DFD1] bg-[#FAF6EE]/80 px-3 py-2.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-bold text-[#57534E]">範本名稱</span>
+                      <input
+                        type="text"
+                        value={templateName}
+                        onChange={(e) => setTemplateName(e.target.value)}
+                        placeholder="例如：DSE 命題寫作（新制）"
+                        className="min-w-[150px] flex-1 rounded-lg border border-[#DDD3C3] bg-white px-2.5 py-1 text-xs font-bold text-[#1C1917] outline-none focus:border-[#537B9C]"
+                      />
+                      <button
+                        type="button"
+                        disabled={rubricItems.length === 0}
+                        onClick={() => handleSaveCurrentTemplate(false)}
+                        title="永久更新此評分範本（日後開新功課亦可重用）"
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#537B9C] px-2.5 py-1 text-[11px] font-bold text-white shadow-2xs transition hover:bg-[#446785] disabled:opacity-40"
+                      >
+                        <Save className="h-3 w-3" />
+                        {selectedTemplateId ? '儲存範本' : '建立範本'}
+                      </button>
+                      {selectedTemplateId && (
+                        <button
+                          type="button"
+                          disabled={rubricItems.length === 0}
+                          onClick={() => handleSaveCurrentTemplate(true)}
+                          title="保留原範本，另存一份新範本"
+                          className="inline-flex items-center gap-1 rounded-lg border border-[#DCDCD5] bg-white px-2 py-1 text-[11px] font-bold text-[#44403C] transition hover:bg-[#F4F3EF] disabled:opacity-40"
+                        >
+                          <CopyPlus className="h-3 w-3" />
+                          另存新範本
+                        </button>
+                      )}
+                      {activeTemplate?.isBuiltin ? (
+                        <button
+                          type="button"
+                          onClick={handleResetBuiltinTemplate}
+                          title="將此 DSE 預設範本還原為出廠配分"
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-[#787872] hover:bg-white hover:text-[#1C1917]"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          重設
+                        </button>
+                      ) : activeTemplate ? (
+                        <button
+                          type="button"
+                          onClick={handleDeleteCurrentTemplate}
+                          title="刪除此自訂範本"
+                          className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold text-[#B55647] hover:bg-rose-50"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          刪除
+                        </button>
+                      ) : null}
+                    </div>
+                    {templateFeedback && (
+                      <p className="mt-1.5 text-[11px] font-semibold text-[#355570]">
+                        {templateFeedback}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
 
               {rubricUseWeights && (
@@ -815,35 +990,28 @@ export function ScoringFormulaModal({
           {tab === 'paper' ? (
             <button
               type="button"
-              disabled={mode === 'formula' && !formulaEval.ok}
+              disabled={paperMode === 'formula' && !formulaEval.ok}
               onClick={() => {
-                onSaveConfig(buildCurrentConfig());
+                onSaveConfig(buildPaperConfig());
                 onClose();
               }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#6C7278] px-5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-[#5B6167] disabled:opacity-50"
             >
               <Check className="h-3.5 w-3.5" />
-              儲存計分規則並套用至全班
+              套用計分規則至本功課
             </button>
           ) : contextMode === 'prep' || !onApplyRubricScore ? (
             <button
               type="button"
               disabled={rubricItems.length === 0}
               onClick={() => {
-                const cfg = buildCurrentConfig();
-                onSaveConfig({
-                  ...cfg,
-                  mode: cfg.mode === 'standard' ? 'formula' : cfg.mode,
-                  enabled: true,
-                  formula: cfg.mode === 'standard' ? 'raw' : cfg.formula,
-                  customMaxScore: rubricEval.effectiveMax,
-                });
+                onSaveConfig(buildRubricConfig());
                 onClose();
               }}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#6C7278] px-5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-[#5B6167] disabled:opacity-50"
             >
               <Check className="h-3.5 w-3.5" />
-              儲存分項給分模板（套用全班）
+              套用靈活分項給分至本功課（滿分 {rubricEval.effectiveMax} 分）
             </button>
           ) : (
             <button

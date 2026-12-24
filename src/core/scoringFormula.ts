@@ -3,7 +3,7 @@
  */
 
 export type ScoringRoundingMode = 'int' | 'half' | 'one_decimal';
-export type LessonScoringMode = 'standard' | 'sections' | 'formula';
+export type LessonScoringMode = 'standard' | 'sections' | 'formula' | 'rubric';
 
 export interface SectionWeightItem {
   id: string;
@@ -25,7 +25,7 @@ export interface RubricCriterionItem {
 }
 
 export interface LessonScoringConfig {
-  /** 啟用模式：standard（標準題框純加總）| sections（分部比重如甲乙部）| formula（自由算式） */
+  /** 啟用模式：standard（標準題框純加總）| sections（分部比重如甲乙部）| formula（自由算式）| rubric（靈活分項給分） */
   mode: LessonScoringMode;
   /** 向下相容舊版 boolean 旗標 */
   enabled: boolean;
@@ -43,6 +43,15 @@ export interface LessonScoringConfig {
   rubricUseWeights: boolean;
   /** 分項評分器目標滿分（如 100、50） */
   rubricTargetMax: number;
+}
+
+export interface RubricTemplate {
+  id: string;
+  label: string;
+  isBuiltin?: boolean;
+  useWeights: boolean;
+  targetMax: number;
+  items: RubricCriterionItem[];
 }
 
 export const DSE_RUBRIC_PRESETS: Record<
@@ -404,6 +413,97 @@ export function evaluateRubricScore(params: {
 // ---------------------------------------------------------------------------
 
 const SCORING_STORAGE_PREFIX = 'alula_scoring_cfg_v1:';
+const RUBRIC_TEMPLATES_STORAGE_KEY = 'alula_rubric_templates_v1';
+
+export function getDefaultRubricTemplates(): RubricTemplate[] {
+  return (Object.keys(DSE_RUBRIC_PRESETS) as Array<keyof typeof DSE_RUBRIC_PRESETS>).map((id) => {
+    const preset = DSE_RUBRIC_PRESETS[id];
+    return {
+      id,
+      label: preset.label,
+      isBuiltin: true,
+      useWeights: preset.useWeights,
+      targetMax: preset.targetMax,
+      items: preset.items.map((it) => ({ ...it })),
+    };
+  });
+}
+
+export function loadRubricTemplates(): RubricTemplate[] {
+  const defaults = getDefaultRubricTemplates();
+  if (typeof window === 'undefined') return defaults;
+  try {
+    const raw = window.localStorage.getItem(RUBRIC_TEMPLATES_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed) || parsed.length === 0) return defaults;
+    const valid: RubricTemplate[] = [];
+    for (const item of parsed) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as Partial<RubricTemplate>;
+      if (typeof rec.id !== 'string' || !rec.id.trim()) continue;
+      if (typeof rec.label !== 'string' || !rec.label.trim()) continue;
+      if (!Array.isArray(rec.items) || rec.items.length === 0) continue;
+      valid.push({
+        id: rec.id,
+        label: rec.label.trim(),
+        isBuiltin: Boolean(rec.isBuiltin),
+        useWeights: Boolean(rec.useWeights),
+        targetMax: typeof rec.targetMax === 'number' && rec.targetMax > 0 ? rec.targetMax : 100,
+        items: rec.items.map((it) => ({
+          id: String(it.id || `r_${Math.random().toString(36).slice(2, 7)}`),
+          name: String(it.name || '分項'),
+          maxScore: Math.max(1, Number(it.maxScore) || 1),
+          weight: Math.max(0, Number(it.weight) || 0),
+          isDeduction: Boolean(it.isDeduction),
+        })),
+      });
+    }
+    return valid.length > 0 ? valid : defaults;
+  } catch {
+    return defaults;
+  }
+}
+
+function persistRubricTemplates(list: RubricTemplate[]): RubricTemplate[] {
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(RUBRIC_TEMPLATES_STORAGE_KEY, JSON.stringify(list));
+    } catch {
+      // 忽略
+    }
+  }
+  return list;
+}
+
+export function saveRubricTemplate(tpl: RubricTemplate): RubricTemplate[] {
+  const current = loadRubricTemplates();
+  const normalized: RubricTemplate = {
+    ...tpl,
+    label: tpl.label.trim() || '自訂評分範本',
+    targetMax: Math.max(1, Number(tpl.targetMax) || 100),
+    items: tpl.items.map((it) => ({ ...it })),
+  };
+  const idx = current.findIndex((t) => t.id === normalized.id);
+  const next =
+    idx >= 0
+      ? current.map((t, i) => (i === idx ? { ...normalized, isBuiltin: t.isBuiltin } : t))
+      : [...current, { ...normalized, isBuiltin: false }];
+  return persistRubricTemplates(next);
+}
+
+export function deleteRubricTemplate(id: string): RubricTemplate[] {
+  const current = loadRubricTemplates();
+  const next = current.filter((t) => t.id !== id);
+  return persistRubricTemplates(next.length > 0 ? next : getDefaultRubricTemplates());
+}
+
+export function resetBuiltinRubricTemplate(id: string): RubricTemplate[] {
+  const defaults = getDefaultRubricTemplates();
+  const def = defaults.find((t) => t.id === id);
+  if (!def) return loadRubricTemplates();
+  return saveRubricTemplate(def);
+}
 
 export function loadLessonScoringConfig(lessonId: string): LessonScoringConfig {
   if (typeof window === 'undefined' || !lessonId) return { ...DEFAULT_SCORING_CONFIG };
@@ -412,7 +512,10 @@ export function loadLessonScoringConfig(lessonId: string): LessonScoringConfig {
     if (!raw) return { ...DEFAULT_SCORING_CONFIG };
     const parsed = JSON.parse(raw) as Partial<LessonScoringConfig>;
     const mode: LessonScoringMode =
-      parsed.mode === 'sections' || parsed.mode === 'formula' || parsed.mode === 'standard'
+      parsed.mode === 'sections' ||
+      parsed.mode === 'formula' ||
+      parsed.mode === 'rubric' ||
+      parsed.mode === 'standard'
         ? parsed.mode
         : parsed.enabled
           ? 'formula'
