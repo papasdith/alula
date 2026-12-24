@@ -8,6 +8,7 @@ import {
   type AppRouteMatch,
 } from '@/core';
 import {
+  checkCloudEmailAccess,
   getSupabaseClient,
   isSupabaseConfigured,
   isTeacherUser,
@@ -57,8 +58,14 @@ export function App() {
     const sb = getSupabaseClient();
     if (!sb) return;
 
-    const updateTeacherUserIfChanged = (nextRaw: User | null) => {
-      const next = isTeacherUser(nextRaw) ? nextRaw : null;
+    const updateTeacherUserIfChanged = async (nextRaw: User | null) => {
+      let next = isTeacherUser(nextRaw) ? nextRaw : null;
+      if (next?.email) {
+        const allowed = await checkCloudEmailAccess('teacher', next.email);
+        if (!allowed) {
+          next = null;
+        }
+      }
       setTeacherUser((prev) => {
         if (prev === null && next === null) return prev;
         if (prev && next && prev.id === next.id && prev.email === next.email) {
@@ -69,10 +76,10 @@ export function App() {
     };
 
     let active = true;
-    void sb.auth.getSession().then(({ data }) => {
+    void sb.auth.getSession().then(async ({ data }) => {
       if (!active) return;
-      updateTeacherUserIfChanged(data.session?.user ?? null);
-      setAuthReady(true);
+      await updateTeacherUserIfChanged(data.session?.user ?? null);
+      if (active) setAuthReady(true);
     });
 
     const { data: sub } = sb.auth.onAuthStateChange((event, session) => {
@@ -80,8 +87,9 @@ export function App() {
         setIsPasswordRecovery(true);
       }
       // 忽略背景 TOKEN_REFRESHED 若無改變登入者，絕不觸發頁面跳轉
-      updateTeacherUserIfChanged(session?.user ?? null);
-      setAuthReady(true);
+      void updateTeacherUserIfChanged(session?.user ?? null).then(() => {
+        if (active) setAuthReady(true);
+      });
     });
 
     return () => {

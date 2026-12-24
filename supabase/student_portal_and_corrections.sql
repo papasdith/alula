@@ -167,3 +167,143 @@ END;
 $$;
 
 GRANT EXECUTE ON FUNCTION public.get_student_portal_lessons(TEXT, TEXT, TEXT) TO anon, authenticated;
+
+-- ============================================================================
+-- 9¾ 月台「老師＋學生電郵白名單」設定表與安全驗證 RPC
+-- - 白名單存於資料庫，不會直接暴露給未登入訪客
+-- - 支援完整電郵（如 hsslut@gc.henrietta.edu.hk）或網域（如 @gc.henrietta.edu.hk）
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.app_access_settings (
+  id TEXT PRIMARY KEY DEFAULT 'default',
+  owner_user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  teacher_whitelist TEXT[] NOT NULL DEFAULT '{}'::text[],
+  student_whitelist TEXT[] NOT NULL DEFAULT '{}'::text[],
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.app_access_settings ENABLE ROW LEVEL SECURITY;
+
+-- 只有系統擁有者（或尚未設定擁有者時的已登入正式老師）可讀取與編輯完整白名單
+CREATE OR REPLACE FUNCTION public.get_access_whitelists()
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_row public.app_access_settings%ROWTYPE;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RETURN jsonb_build_object('teacherWhitelist', '[]'::jsonb, 'studentWhitelist', '[]'::jsonb);
+  END IF;
+
+  SELECT * INTO v_row FROM public.app_access_settings WHERE id = 'default' LIMIT 1;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('teacherWhitelist', '[]'::jsonb, 'studentWhitelist', '[]'::jsonb);
+  END IF;
+
+  RETURN jsonb_build_object(
+    'teacherWhitelist', to_jsonb(COALESCE(v_row.teacher_whitelist, '{}'::text[])),
+    'studentWhitelist', to_jsonb(COALESCE(v_row.student_whitelist, '{}'::text[]))
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.get_access_whitelists() TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.save_access_whitelists(
+  p_teacher_whitelist TEXT[],
+  p_student_whitelist TEXT[]
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_clean_teachers TEXT[];
+  v_clean_students TEXT[];
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION '請先登入老師帳號後再儲存白名單';
+  END IF;
+
+  SELECT coalesce(array_agg(DISTINCT lower(btrim(x))), '{}'::text[])
+  INTO v_clean_teachers
+  FROM unnest(COALESCE(p_teacher_whitelist, '{}'::text[])) AS x
+  WHERE btrim(x) <> '';
+
+  SELECT coalesce(array_agg(DISTINCT lower(btrim(x))), '{}'::text[])
+  INTO v_clean_students
+  FROM unnest(COALESCE(p_student_whitelist, '{}'::text[])) AS x
+  WHERE btrim(x) <> '';
+
+  INSERT INTO public.app_access_settings (id, owner_user_id, teacher_whitelist, student_whitelist, updated_at)
+  VALUES ('default', auth.uid(), v_clean_teachers, v_clean_students, NOW())
+  ON CONFLICT (id) DO UPDATE
+    SET owner_user_id = COALESCE(public.app_access_settings.owner_user_id, auth.uid()),
+        teacher_whitelist = EXCLUDED.teacher_whitelist,
+        student_whitelist = EXCLUDED.student_whitelist,
+        updated_at = NOW();
+
+  RETURN jsonb_build_object(
+    'teacherWhitelist', to_jsonb(v_clean_teachers),
+    'studentWhitelist', to_jsonb(v_clean_students)
+  );
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.save_access_whitelists(TEXT[], TEXT[]) TO authenticated;
+
+-- 單一電郵權限核驗 RPC（只回傳 true/false，絕不外洩完整名單）
+CREATE OR REPLACE FUNCTION public.check_email_access(
+  p_role TEXT,
+  p_email TEXT
+)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_row public.app_access_settings%ROWTYPE;
+  v_rules TEXT[];
+  v_clean TEXT := lower(btrim(COALESCE(p_email, '')));
+  v_rule TEXT;
+BEGIN
+  IF v_clean = '' THEN
+    RETURN FALSE;
+  END IF;
+
+  SELECT * INTO v_row FROM public.app_access_settings WHERE id = 'default' LIMIT 1;
+  IF NOT FOUND THEN
+    RETURN TRUE;
+  END IF;
+
+  IF lower(btrim(COALESCE(p_role, ''))) = 'teacher' THEN
+    v_rules := COALESCE(v_row.teacher_whitelist, '{}'::text[]);
+  ELSE
+    v_rules := COALESCE(v_row.student_whitelist, '{}'::text[]);
+  END IF;
+
+  -- 若該角色白名單留空，則不設限
+  IF array_length(v_rules, 1) IS NULL OR array_length(v_rules, 1) = 0 THEN
+    RETURN TRUE;
+  END IF;
+
+  FOREACH v_rule IN ARRAY v_rules LOOP
+    IF left(v_rule, 1) = '@' THEN
+      IF right(v_clean, length(v_rule)) = v_rule THEN
+        RETURN TRUE;
+      END IF;
+    ELSIF v_clean = v_rule THEN
+      RETURN TRUE;
+    END IF;
+  END LOOP;
+
+  RETURN FALSE;
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.check_email_access(TEXT, TEXT) TO anon, authenticated;

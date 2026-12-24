@@ -63,6 +63,80 @@ export function isTeacherUser(user: User | null | undefined): boolean {
   return isTeacherEmailAllowed(user.email);
 }
 
+export interface AccessWhitelists {
+  teacherWhitelist: string[];
+  studentWhitelist: string[];
+}
+
+/** 透過 Supabase RPC 核驗單一電郵是否符合 9¾ 月台設定的老師／學生白名單（未安裝 SQL 時自動放行不阻斷） */
+export async function checkCloudEmailAccess(
+  role: 'teacher' | 'student',
+  email: string | null | undefined,
+): Promise<boolean> {
+  const clean = (email ?? '').trim().toLowerCase();
+  if (!clean) return false;
+  if (role === 'teacher' && !isTeacherEmailAllowed(clean)) return false;
+  if (!isSupabaseConfigured()) return true;
+  const sb = getSupabaseClient();
+  if (!sb) return true;
+  try {
+    const { data, error } = await sb.rpc('check_email_access', {
+      p_role: role,
+      p_email: clean,
+    });
+    if (error) return true;
+    return data !== false;
+  } catch {
+    return true;
+  }
+}
+
+/** 讀取 9¾ 月台「老師＋學生電郵白名單」設定 */
+export async function loadAccessWhitelists(): Promise<AccessWhitelists> {
+  if (!isSupabaseConfigured()) {
+    return { teacherWhitelist: [], studentWhitelist: [] };
+  }
+  const sb = getSupabaseClient();
+  if (!sb) return { teacherWhitelist: [], studentWhitelist: [] };
+  const { data, error } = await sb.rpc('get_access_whitelists');
+  if (error || !data || typeof data !== 'object') {
+    return { teacherWhitelist: [], studentWhitelist: [] };
+  }
+  const parsed = data as Partial<AccessWhitelists>;
+  return {
+    teacherWhitelist: Array.isArray(parsed.teacherWhitelist) ? parsed.teacherWhitelist : [],
+    studentWhitelist: Array.isArray(parsed.studentWhitelist) ? parsed.studentWhitelist : [],
+  };
+}
+
+/** 儲存 9¾ 月台「老師＋學生電郵白名單」設定至 Supabase */
+export async function saveAccessWhitelists(
+  next: AccessWhitelists,
+): Promise<AccessWhitelists> {
+  const sb = requireSupabase();
+  const { data, error } = await sb.rpc('save_access_whitelists', {
+    p_teacher_whitelist: next.teacherWhitelist,
+    p_student_whitelist: next.studentWhitelist,
+  });
+  if (error) {
+    if (error.code === 'PGRST202' || error.message.includes('save_access_whitelists')) {
+      throw new Error(
+        '請先於 Supabase SQL Editor 執行一次最新的 supabase/student_portal_and_corrections.sql，以啟用雲端白名單儲存。',
+      );
+    }
+    throw new Error(`儲存白名單失敗：${error.message}`);
+  }
+  const parsed = (data ?? {}) as Partial<AccessWhitelists>;
+  return {
+    teacherWhitelist: Array.isArray(parsed.teacherWhitelist)
+      ? parsed.teacherWhitelist
+      : next.teacherWhitelist,
+    studentWhitelist: Array.isArray(parsed.studentWhitelist)
+      ? parsed.studentWhitelist
+      : next.studentWhitelist,
+  };
+}
+
 /** 呼叫 Supabase Google OAuth 一鍵登入（強制顯示選取帳號視窗，照顧學校共用 iPad） */
 export async function signInWithGoogleOAuth(redirectTo?: string): Promise<void> {
   const sb = requireSupabase();

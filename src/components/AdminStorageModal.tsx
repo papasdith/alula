@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Square,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -31,7 +32,12 @@ import {
   type RosterRegistry,
   type StorageProviderKind,
 } from '@/core';
-import { lessonRepo } from '@/core/storage';
+import {
+  getSupabaseClient,
+  lessonRepo,
+  loadAccessWhitelists,
+  saveAccessWhitelists,
+} from '@/core/storage';
 
 export interface AdminStorageModalProps {
   summaries: LessonSummary[];
@@ -40,7 +46,7 @@ export interface AdminStorageModalProps {
   onClose: () => void;
 }
 
-type AdminTab = 'inspection' | 'storage';
+type AdminTab = 'inspection' | 'whitelist' | 'storage';
 type ExpiryPreset = '3d' | '7d' | '14d' | '30d' | 'never';
 
 function generateInspectPasscode(): string {
@@ -101,7 +107,18 @@ export function AdminStorageModal({
     text: string;
   } | null>(null);
 
-  // ── 分頁 2：儲存與連線狀態 ──
+  // ── 分頁 2：帳號白名單狀態 ──
+  const [teacherWhitelistText, setTeacherWhitelistText] = useState('');
+  const [studentWhitelistText, setStudentWhitelistText] = useState('');
+  const [currentTeacherEmail, setCurrentTeacherEmail] = useState<string>('');
+  const [whitelistLoading, setWhitelistLoading] = useState(false);
+  const [whitelistSaving, setWhitelistSaving] = useState(false);
+  const [whitelistBanner, setWhitelistBanner] = useState<{
+    kind: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  // ── 分頁 3：儲存與連線狀態 ──
   const [showScriptUrl, setShowScriptUrl] = useState(false);
   const [testState, setTestState] = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle');
   const [testMsg, setTestMsg] = useState('');
@@ -112,6 +129,80 @@ export function AdminStorageModal({
       setConfig(fresh);
     });
   }, []);
+
+  useEffect(() => {
+    if (!unlocked) return;
+    let active = true;
+    setWhitelistLoading(true);
+    const sb = getSupabaseClient();
+    if (sb) {
+      void sb.auth.getUser().then(({ data }) => {
+        if (active && data.user?.email) setCurrentTeacherEmail(data.user.email.toLowerCase());
+      });
+    }
+    void loadAccessWhitelists()
+      .then((wl) => {
+        if (!active) return;
+        setTeacherWhitelistText(wl.teacherWhitelist.join('\n'));
+        setStudentWhitelistText(wl.studentWhitelist.join('\n'));
+      })
+      .finally(() => {
+        if (active) setWhitelistLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [unlocked]);
+
+  const handleSaveWhitelists = async () => {
+    if (whitelistSaving) return;
+    setWhitelistSaving(true);
+    setWhitelistBanner(null);
+    try {
+      const parseLines = (raw: string) =>
+        raw
+          .split(/[\n,;]+/)
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean);
+
+      const teachers = parseLines(teacherWhitelistText);
+      const students = parseLines(studentWhitelistText);
+
+      // 防鎖死保護：若老師白名單非空且遺漏了目前登入的管理員電郵，自動補回以免鎖死自己
+      let autoProtected = false;
+      if (teachers.length > 0 && currentTeacherEmail) {
+        const covered = teachers.some((rule) =>
+          rule.startsWith('@')
+            ? currentTeacherEmail.endsWith(rule)
+            : currentTeacherEmail === rule,
+        );
+        if (!covered) {
+          teachers.unshift(currentTeacherEmail);
+          autoProtected = true;
+        }
+      }
+
+      const saved = await saveAccessWhitelists({
+        teacherWhitelist: teachers,
+        studentWhitelist: students,
+      });
+      setTeacherWhitelistText(saved.teacherWhitelist.join('\n'));
+      setStudentWhitelistText(saved.studentWhitelist.join('\n'));
+      setWhitelistBanner({
+        kind: 'ok',
+        text: autoProtected
+          ? `白名單已儲存並即時生效！（系統已自動保留你目前登入的 ${currentTeacherEmail} 以防鎖死自己）`
+          : `白名單已儲存並即時生效！（老師規則 ${saved.teacherWhitelist.length} 條 · 學生規則 ${saved.studentWhitelist.length} 條）`,
+      });
+    } catch (err) {
+      setWhitelistBanner({
+        kind: 'err',
+        text: err instanceof Error ? err.message : '儲存白名單失敗',
+      });
+    } finally {
+      setWhitelistSaving(false);
+    }
+  };
 
   const handleSave = (next: AdminStorageConfig) => {
     setConfig(next);
@@ -408,6 +499,18 @@ export function AdminStorageModal({
                   <span className="rounded-full bg-[#EDF3EF] px-1.5 py-0.2 text-[10px] text-[#3F5F4B]">
                     {openCount} 份開放中
                   </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('whitelist')}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 transition ${
+                    activeTab === 'whitelist'
+                      ? 'bg-white text-[#1C1917] shadow-2xs'
+                      : 'text-[#6E6259] hover:text-[#1C1917]'
+                  }`}
+                >
+                  <Users className="h-3.5 w-3.5 text-[#B55647]" />
+                  <span>帳號白名單</span>
                 </button>
                 <button
                   type="button"
@@ -712,6 +815,86 @@ export function AdminStorageModal({
                       })}
                     </div>
                   )}
+                </div>
+              </div>
+            ) : activeTab === 'whitelist' ? (
+              <div className="flex-1 space-y-4 overflow-y-auto p-5">
+                <div className="rounded-2xl border border-[#E6E5DF] bg-white p-4">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-extrabold text-[#1C1917]">
+                        老師與學生 Google 帳號白名單（即時生效，毋須去 Vercel 改設定）
+                      </h3>
+                      <p className="mt-0.5 text-[11px] text-[#6E6259]">
+                        每行輸入 1 個完整電郵（如 <code className="rounded bg-[#F4F3EF] px-1">hsslut@gc.henrietta.edu.hk</code>）或整個學校網域（如 <code className="rounded bg-[#F4F3EF] px-1">@gc.henrietta.edu.hk</code>）；留空代表不限。
+                      </p>
+                    </div>
+                  </div>
+
+                  {whitelistLoading ? (
+                    <div className="flex items-center justify-center py-8 text-xs font-bold text-[#8C7A6B]">
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      正在讀取雲端白名單…
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1.5 block text-xs font-extrabold text-[#1C1917]">
+                          老師白名單（限制誰可登入老師後台）
+                        </label>
+                        <textarea
+                          rows={6}
+                          value={teacherWhitelistText}
+                          onChange={(e) => setTeacherWhitelistText(e.target.value)}
+                          placeholder={'例如：\nhsslut@gc.henrietta.edu.hk\ncolleague@gc.henrietta.edu.hk'}
+                          className="w-full rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] p-3 font-mono text-xs text-[#1C1917] outline-none focus:border-[#537B9C] focus:bg-white"
+                        />
+                        <p className="mt-1 text-[10px] text-[#8C7A6B]">
+                          防鎖死保護：儲存時若漏填你目前登入的帳號（{currentTeacherEmail || '目前帳號'}），系統會自動補回。
+                        </p>
+                      </div>
+
+                      <div>
+                        <label className="mb-1.5 block text-xs font-extrabold text-[#1C1917]">
+                          學生白名單（限制誰可登入 /student 與課堂）
+                        </label>
+                        <textarea
+                          rows={6}
+                          value={studentWhitelistText}
+                          onChange={(e) => setStudentWhitelistText(e.target.value)}
+                          placeholder={'例如：\n@gc.henrietta.edu.hk\ns5201@gc.henrietta.edu.hk'}
+                          className="w-full rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] p-3 font-mono text-xs text-[#1C1917] outline-none focus:border-[#3F5F4B] focus:bg-white"
+                        />
+                        <p className="mt-1 text-[10px] text-[#8C7A6B]">
+                          填學校網域（如 @gc.henrietta.edu.hk）即可一次過容許全校學生 Google 帳號，擋走外部私人 Gmail。
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
+                  {whitelistBanner && (
+                    <div
+                      className={`mt-3 rounded-xl border px-3.5 py-2 text-xs font-bold ${
+                        whitelistBanner.kind === 'ok'
+                          ? 'border-[#C6DACB] bg-[#EDF3EF] text-[#3F5F4B]'
+                          : 'border-rose-200 bg-rose-50 text-[#B55647]'
+                      }`}
+                    >
+                      {whitelistBanner.text}
+                    </div>
+                  )}
+
+                  <div className="mt-4 flex justify-end">
+                    <button
+                      type="button"
+                      disabled={whitelistLoading || whitelistSaving}
+                      onClick={() => void handleSaveWhitelists()}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#3F5F4B] px-4 py-2 text-xs font-extrabold text-white transition hover:bg-[#324D3C] disabled:opacity-50"
+                    >
+                      {whitelistSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      <span>儲存老師與學生白名單</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             ) : (

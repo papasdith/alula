@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, ChevronDown, Hash, Loader2, LogOut, User } from 'lucide-react';
 import { normalizeWorkCode } from '@/core';
 import {
+  checkCloudEmailAccess,
   getSupabaseClient,
   isSupabaseConfigured,
   lessonRepo,
@@ -77,9 +78,15 @@ export function StudentJoinPage({
     if (!cloudEnabled) return;
     const sb = getSupabaseClient();
     if (!sb) return;
-    void sb.auth.getUser().then(({ data }) => {
+    void sb.auth.getUser().then(async ({ data }) => {
       const u = data.user;
       if (u && !u.is_anonymous && u.email) {
+        const allowed = await checkCloudEmailAccess('student', u.email);
+        if (!allowed) {
+          await sb.auth.signOut();
+          setErrorMsg(`此帳號（${u.email}）不在允許的學生白名單內，請使用學校 Google 帳號登入。`);
+          return;
+        }
         const metaName =
           (u.user_metadata?.full_name as string | undefined) ||
           (u.user_metadata?.name as string | undefined) ||
@@ -141,17 +148,13 @@ export function StudentJoinPage({
     e.preventDefault();
     if (!lessonInfo) return;
     const cleanNo = studentNo.trim();
-    if (googleStudent && !/^\d{4}$/.test(cleanNo)) {
+    if (!/^\d{4}$/.test(cleanNo)) {
       setErrorMsg('請輸入 4 位數字學號（例如：5219）。');
       return;
     }
-    if (cleanNo && !/^\d{4}$/.test(cleanNo)) {
-      setErrorMsg('學號須為 4 位數字（例如：5219）。');
-      return;
-    }
     const cleanName = displayName.trim();
-    if (!cleanName) {
-      setErrorMsg('請先輸入你的姓名。');
+    if (!/[\u4e00-\u9fff]{2,}/.test(cleanName)) {
+      setErrorMsg('請輸入完整的中文姓名（至少 2 個中文字，例如：陳憫華）。');
       return;
     }
 

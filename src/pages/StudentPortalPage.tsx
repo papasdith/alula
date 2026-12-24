@@ -22,6 +22,7 @@ import {
   normalizeWorkCode,
 } from '@/core';
 import {
+  checkCloudEmailAccess,
   getSupabaseClient,
   isSupabaseConfigured,
   signInWithGoogleOAuth,
@@ -134,10 +135,18 @@ export function StudentPortalPage() {
       return;
     }
     let active = true;
-    void sb.auth.getUser().then(({ data }) => {
+    void sb.auth.getUser().then(async ({ data }) => {
       if (!active) return;
       const u = data.user;
       if (u && !u.is_anonymous && u.email) {
+        const allowed = await checkCloudEmailAccess('student', u.email);
+        if (!active) return;
+        if (!allowed) {
+          await sb.auth.signOut();
+          setAuthLoading(false);
+          setErrorMsg(`此帳號（${u.email}）不在允許的學生白名單內，請使用學校 Google 帳號登入。`);
+          return;
+        }
         const metaName =
           (u.user_metadata?.full_name as string | undefined) ||
           (u.user_metadata?.name as string | undefined) ||
@@ -151,7 +160,7 @@ export function StudentPortalPage() {
         });
       } else {
         setAuthLoading(false);
-        if (saved.studentNo || saved.displayName) {
+        if (saved.studentNo && saved.displayName) {
           void fetchLessons({ studentNo: saved.studentNo, displayName: saved.displayName });
         }
       }
@@ -166,8 +175,12 @@ export function StudentPortalPage() {
     e.preventDefault();
     const cleanNo = studentNoInput.trim();
     const cleanName = displayNameInput.trim();
-    if (!cleanNo && !cleanName && !googleUser?.email) {
-      setErrorMsg('請輸入學號或姓名。');
+    if (!/^\d{4}$/.test(cleanNo)) {
+      setErrorMsg('請輸入 4 位數字學號（例如 5201）。');
+      return;
+    }
+    if (!/[\u4e00-\u9fff]{2,}/.test(cleanName)) {
+      setErrorMsg('請輸入完整的中文姓名（至少 2 個中文字，例如 陳憫華）。');
       return;
     }
     try {
@@ -333,20 +346,22 @@ export function StudentPortalPage() {
                         <div>
                           <label className="mb-1 flex items-center gap-1 text-[11px] font-bold text-[#57534E]">
                             <Hash className="h-3 w-3" />
-                            <span>學號</span>
+                            <span>4 位數字學號（必填）</span>
                           </label>
                           <input
                             type="text"
+                            inputMode="numeric"
+                            maxLength={4}
                             value={studentNoInput}
-                            onChange={(e) => setStudentNoInput(e.target.value)}
-                            placeholder="例如 5201 或 01"
-                            className="w-full rounded-xl border border-[#DCDCD5] bg-white px-3 py-2 text-sm font-semibold text-[#1C1917] outline-none focus:border-[#537B9C]"
+                            onChange={(e) => setStudentNoInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                            placeholder="例如 5201"
+                            className="w-full rounded-xl border border-[#DCDCD5] bg-white px-3 py-2 font-mono text-sm font-bold text-[#1C1917] outline-none focus:border-[#537B9C]"
                           />
                         </div>
                         <div>
                           <label className="mb-1 flex items-center gap-1 text-[11px] font-bold text-[#57534E]">
                             <User className="h-3 w-3" />
-                            <span>姓名（選填）</span>
+                            <span>中文姓名（必填）</span>
                           </label>
                           <input
                             type="text"
@@ -494,16 +509,18 @@ export function StudentPortalPage() {
                 >
                   <input
                     type="text"
+                    inputMode="numeric"
+                    maxLength={4}
                     value={studentNoInput}
-                    onChange={(e) => setStudentNoInput(e.target.value)}
-                    placeholder="4 位學號（如 5201）"
-                    className="flex-1 rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold outline-none focus:border-[#537B9C]"
+                    onChange={(e) => setStudentNoInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    placeholder="4 位學號（必填，如 5201）"
+                    className="flex-1 rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] px-3 py-1.5 font-mono text-xs font-bold outline-none focus:border-[#537B9C]"
                   />
                   <input
                     type="text"
                     value={displayNameInput}
                     onChange={(e) => setDisplayNameInput(e.target.value)}
-                    placeholder="姓名（選填）"
+                    placeholder="中文姓名（必填，如 陳憫華）"
                     className="flex-1 rounded-xl border border-[#DCDCD5] bg-[#FAF9F6] px-3 py-1.5 text-xs font-semibold outline-none focus:border-[#537B9C]"
                   />
                   <button
