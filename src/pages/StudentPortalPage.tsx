@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -98,11 +98,25 @@ export function StudentPortalPage() {
   const [loadingList, setLoadingList] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [downloadingLessonId, setDownloadingLessonId] = useState<string | null>(null);
+  const lastQueryRef = useRef<{
+    email?: string | null;
+    studentNo?: string;
+    displayName?: string;
+  } | null>(null);
+  const fetchInFlightRef = useRef(false);
 
   const fetchLessons = useCallback(
-    async (params: { email?: string | null; studentNo?: string; displayName?: string }) => {
-      setLoadingList(true);
-      setErrorMsg(null);
+    async (
+      params: { email?: string | null; studentNo?: string; displayName?: string },
+      opts?: { silent?: boolean },
+    ) => {
+      if (opts?.silent && fetchInFlightRef.current) return;
+      fetchInFlightRef.current = true;
+      lastQueryRef.current = params;
+      if (!opts?.silent) {
+        setLoadingList(true);
+        setErrorMsg(null);
+      }
       try {
         const list = await studentRepo.listStudentPortalLessons({
           email: params.email ?? null,
@@ -112,14 +126,39 @@ export function StudentPortalPage() {
         setLessons(list);
         setEnteredDashboard(true);
       } catch (err) {
-        setErrorMsg(err instanceof Error ? err.message : '載入功課清單失敗');
-        setLessons([]);
+        if (!opts?.silent) {
+          setErrorMsg(err instanceof Error ? err.message : '載入功課清單失敗');
+          setLessons([]);
+        }
       } finally {
-        setLoadingList(false);
+        fetchInFlightRef.current = false;
+        if (!opts?.silent) setLoadingList(false);
       }
     },
     [],
   );
+
+  // 進入學生一覽表後：切回分頁／視窗聚焦即時靜默更新，並於畫面可見時每 12 秒自動同步老師最新狀態（唔使手動 Refresh，亦唔額外佔用 Realtime 連線）
+  useEffect(() => {
+    if (!enteredDashboard) return;
+    const triggerSilentRefresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      const q = lastQueryRef.current;
+      if (!q) return;
+      void fetchLessons(q, { silent: true });
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') triggerSilentRefresh();
+    };
+    window.addEventListener('focus', triggerSilentRefresh);
+    document.addEventListener('visibilitychange', onVisibility);
+    const timer = window.setInterval(triggerSilentRefresh, 12_000);
+    return () => {
+      window.removeEventListener('focus', triggerSilentRefresh);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(timer);
+    };
+  }, [enteredDashboard, fetchLessons]);
 
   // 檢查是否已登入學校 Google 帳號
   useEffect(() => {
