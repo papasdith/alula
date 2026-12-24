@@ -110,6 +110,11 @@ function ScrollPageSlot({
   const slotRef = useRef<HTMLDivElement | null>(null);
   const [mounted, setMounted] = useState(pageIndex <= 1 || isCurrent);
 
+  // 當外部跳頁／跳題指定此頁為目前頁時，立即掛載畫布以便精準對準題目框
+  useEffect(() => {
+    if (isCurrent) setMounted(true);
+  }, [isCurrent]);
+
   const setRef = useCallback(
     (el: HTMLDivElement | null) => {
       slotRef.current = el;

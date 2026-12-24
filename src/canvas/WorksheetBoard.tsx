@@ -406,11 +406,19 @@ export function WorksheetBoard({
     const paper = paperRef.current;
     if (!scroller || !paper) return;
 
-    const raf = window.requestAnimationFrame(() => {
+    const scrollToZone = () => {
       const zoneEl = Array.from(paper.querySelectorAll<HTMLElement>('[data-zone-id]')).find(
         (el) => el.dataset.zoneId === focusZoneId,
       );
       if (!zoneEl) return;
+      if (embeddedInScrollStack) {
+        zoneEl.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+          inline: 'nearest',
+        });
+        return;
+      }
       const scrollerRect = scroller.getBoundingClientRect();
       const zoneRect = zoneEl.getBoundingClientRect();
       const zoneTopInContent = scroller.scrollTop + (zoneRect.top - scrollerRect.top);
@@ -425,9 +433,16 @@ export function WorksheetBoard({
         left: targetLeft,
         behavior: 'smooth',
       });
-    });
+    };
+
+    if (embeddedInScrollStack) {
+      const timer = window.setTimeout(scrollToZone, 120);
+      return () => window.clearTimeout(timer);
+    }
+
+    const raf = window.requestAnimationFrame(scrollToZone);
     return () => window.cancelAnimationFrame(raf);
-  }, [focusZoneId, focusZoneNonce, page.id]);
+  }, [focusZoneId, focusZoneNonce, page.id, embeddedInScrollStack]);
 
   // 離開選取模式時清除框選狀態
   useEffect(() => {

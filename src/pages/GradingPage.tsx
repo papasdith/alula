@@ -2024,6 +2024,7 @@ export function GradingPage() {
         store.setActiveDocId(targetPage.documentId);
       }
       store.setActivePageId(targetZone.pageId);
+      setScrollToPageNonce((n) => n + 1);
     }
     setBatchZoneId(zoneId);
     setFocusZoneState({ zoneId, nonce: Date.now() });
@@ -2053,6 +2054,7 @@ export function GradingPage() {
         store.setActiveDocId(targetPage.documentId);
       }
       store.setActivePageId(targetZone.pageId);
+      setScrollToPageNonce((n) => n + 1);
     }
     store.setViewingSchemeZoneId(zoneId);
     setSchemeMinimized(false);
@@ -2074,7 +2076,12 @@ export function GradingPage() {
     const nextZone = scopedZones[nextIdx];
 
     if (nextZone.pageId !== activePage?.id) {
+      const nextPage = pages.find((p) => p.id === nextZone.pageId);
+      if (nextPage && nextPage.documentId !== activeDoc?.id) {
+        store.setActiveDocId(nextPage.documentId);
+      }
       store.setActivePageId(nextZone.pageId);
+      setScrollToPageNonce((n) => n + 1);
     }
 
     if (openSchemeIfClosed || viewingSchemeZoneId !== null) {
