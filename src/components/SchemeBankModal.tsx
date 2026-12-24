@@ -112,6 +112,8 @@ export function SchemeBankModal({
     return merged;
   });
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
+  const [selectedItemIds, setSelectedItemIds] = useState<Set<string>>(() => new Set());
+  const [batchScoreDraft, setBatchScoreDraft] = useState<string>('');
   const [aiPatchItemId, setAiPatchItemId] = useState<string | null>(null);
   const [aiPatchDraft, setAiPatchDraft] = useState('');
   const [showSampleRef, setShowSampleRef] = useState(false);
@@ -671,25 +673,126 @@ export function SchemeBankModal({
                 </div>
               )}
 
+              {/* 快速批量改滿分工具列（毋須打開即見即所得即可全選／勾選批量改分） */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E5DEC9] bg-[#FCF9F1] px-3.5 py-2.5 text-xs">
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 font-extrabold text-[#383B38]">
+                    <input
+                      type="checkbox"
+                      checked={
+                        items.length > 0 && items.every((it) => selectedItemIds.has(it.id))
+                      }
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setSelectedItemIds(new Set(items.map((it) => it.id)));
+                        } else {
+                          setSelectedItemIds(new Set());
+                        }
+                      }}
+                      className="h-4 w-4 accent-[#355570]"
+                    />
+                    <span>全選（{selectedItemIds.size}/{items.length} 題）</span>
+                  </label>
+                  <span className="text-[11px] font-semibold text-[#8C7A6B]">
+                    全卷合計：{items.reduce((acc, it) => acc + (Number(it.maxScore) || 0), 0)} 分
+                  </span>
+                </div>
+
+                {selectedItemIds.size > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-bold text-[#57534E]">
+                      批量設滿分為：
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={200}
+                      step="0.5"
+                      value={batchScoreDraft}
+                      onChange={(e) => setBatchScoreDraft(e.target.value)}
+                      placeholder="例如 2"
+                      className="w-20 rounded-lg border border-[#DCDCD5] bg-white px-2 py-1 text-center text-xs font-extrabold text-[#1C1917] outline-none focus:border-[#537B9C]"
+                    />
+                    <span className="text-[11px] font-bold text-[#57534E]">分</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const n = Number(batchScoreDraft);
+                        if (!Number.isFinite(n) || n < 0) return;
+                        setItems((prev) =>
+                          prev.map((it) =>
+                            selectedItemIds.has(it.id) ? { ...it, maxScore: n } : it,
+                          ),
+                        );
+                        setImportNotice(`已將所選 ${selectedItemIds.size} 題滿分批量設為 ${n} 分（記得按右下角「儲存並同步」）`);
+                        setSelectedItemIds(new Set());
+                        setBatchScoreDraft('');
+                      }}
+                      className="rounded-lg bg-[#355570] px-2.5 py-1 text-[11px] font-extrabold text-white hover:bg-[#294359]"
+                    >
+                      套用至 {selectedItemIds.size} 題
+                    </button>
+                  </div>
+                )}
+              </div>
+
               {items.map((item, idx) => {
                 const isEditing = editingItemId === item.id;
                 const isAiPatching = aiPatchItemId === item.id;
+                const isChecked = selectedItemIds.has(item.id);
 
                 return (
                   <div
                     key={item.id}
-                    className="rounded-2xl border border-slate-200 bg-[#F8F9FB] p-3.5 space-y-2.5"
+                    className={`rounded-2xl border p-3.5 space-y-2.5 transition ${
+                      isChecked
+                        ? 'border-[#537B9C] bg-[#F4F8FB]'
+                        : 'border-slate-200 bg-[#F8F9FB]'
+                    }`}
                   >
-                    {/* 精簡題目標題列 */}
+                    {/* 精簡題目標題列（支援勾選與行內直接改每題總分，免入即見即所得） */}
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={(e) => {
+                            setSelectedItemIds((prev) => {
+                              const next = new Set(prev);
+                              if (e.target.checked) next.add(item.id);
+                              else next.delete(item.id);
+                              return next;
+                            });
+                          }}
+                          aria-label={`勾選 ${item.label}`}
+                          className="h-4 w-4 accent-[#355570]"
+                        />
                         <span className="rounded-lg bg-[#6C7278] px-2 py-0.5 text-[11px] font-bold text-white">
                           #{idx + 1}
                         </span>
                         <span className="text-xs font-extrabold text-[#383B38]">{item.label}</span>
-                        <span className="rounded-md bg-[#FEF6E7] px-2 py-0.5 text-[11px] font-bold text-[#9A5B13] ring-1 ring-[#F3D299]">
-                          {item.maxScore} 分
-                        </span>
+                        <label className="inline-flex items-center gap-1 rounded-lg bg-[#FEF6E7] px-2 py-0.5 text-[11px] font-bold text-[#9A5B13] ring-1 ring-[#F3D299]">
+                          <span>滿分</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={200}
+                            step="0.5"
+                            value={item.maxScore}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              setItems((prev) =>
+                                prev.map((x) =>
+                                  x.id === item.id
+                                    ? { ...x, maxScore: Number.isFinite(val) && val >= 0 ? val : 0 }
+                                    : x,
+                                ),
+                              );
+                            }}
+                            className="w-12 rounded bg-white px-1 py-0.2 text-center font-extrabold text-[#9A5B13] outline-none ring-1 ring-[#F3D299] focus:ring-[#9A5B13]"
+                          />
+                          <span>分</span>
+                        </label>
                         {item.modelAnswer?.trim() && (
                           <span className="rounded-md bg-[#EDF3EF] px-2 py-0.5 text-[10px] font-bold text-[#4A6B57]">
                             含參考答案

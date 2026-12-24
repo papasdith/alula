@@ -386,10 +386,13 @@ export function GradingPage() {
     const rawEarned = studentScoreSummary?.totalScore ?? null;
     const rawMax = studentScoreSummary?.maxScore ?? 0;
     if (scoringConfig.mode === 'standard') {
+      // 有框選題目（rawMax > 0）一律預設直接加總各題滿分；無框選題目時才沿用自訂滿分
       const appliedMax =
-        scoringConfig.customMaxScore !== null && scoringConfig.customMaxScore > 0
-          ? scoringConfig.customMaxScore
-          : rawMax;
+        rawMax > 0
+          ? rawMax
+          : scoringConfig.customMaxScore !== null && scoringConfig.customMaxScore > 0
+            ? scoringConfig.customMaxScore
+            : 0;
       return { earned: rawEarned, max: appliedMax };
     }
     const displayMax = scoringConfig.customMaxScore ?? (rawMax > 0 ? rawMax : 100);
@@ -2291,13 +2294,11 @@ export function GradingPage() {
         onSelectDoc={store.setActiveDocId}
         onStepPage={stepPage}
         onOpenPageGrid={() => store.setPageGridOpen(true)}
-        onOpenScoringFormula={() => {
-          if (gradingViewMode === 'matrix') {
-            setIsScoringFormulaOpen(true);
-          } else {
-            setIsRubricPanelOpen((v) => !v);
-          }
-        }}
+        onOpenScoringFormula={
+          gradingViewMode !== 'matrix' && (zones.length === 0 || scoringConfig.enabled)
+            ? () => setIsRubricPanelOpen((v) => !v)
+            : undefined
+        }
         hasCustomScoringFormula={scoringConfig.enabled}
         classroomControlNode={
           lesson.mode !== 'batch' ? (

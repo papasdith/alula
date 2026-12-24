@@ -131,7 +131,7 @@ export function ScoringFormulaModal({
     mode,
     enabled: mode !== 'standard',
     formula: formula.trim() || 'raw',
-    customMaxScore: customMaxStr.trim() ? parsedTargetMax : null,
+    customMaxScore: mode === 'standard' ? null : customMaxStr.trim() ? parsedTargetMax : null,
     rounding,
     sections,
     rubricItems,

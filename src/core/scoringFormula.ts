@@ -93,7 +93,7 @@ export const DEFAULT_SCORING_CONFIG: LessonScoringConfig = {
   mode: 'standard',
   enabled: false,
   formula: 'raw / max * 100',
-  customMaxScore: 100,
+  customMaxScore: null,
   rounding: 'half',
   sections: [
     { id: 'sec_a', name: '甲部（指定篇章）', zoneIds: [], weightPercent: 30 },
@@ -425,9 +425,11 @@ export function loadLessonScoringConfig(lessonId: string): LessonScoringConfig {
           ? parsed.formula
           : 'raw / max * 100',
       customMaxScore:
-        typeof parsed.customMaxScore === 'number' && Number.isFinite(parsed.customMaxScore)
-          ? parsed.customMaxScore
-          : 100,
+        mode === 'standard'
+          ? null
+          : typeof parsed.customMaxScore === 'number' && Number.isFinite(parsed.customMaxScore)
+            ? parsed.customMaxScore
+            : null,
       rounding:
         parsed.rounding === 'int' || parsed.rounding === 'half' || parsed.rounding === 'one_decimal'
           ? parsed.rounding
