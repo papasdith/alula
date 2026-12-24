@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Hash, Loader2, LogOut, User } from 'lucide-react';
+import { ArrowRight, ChevronDown, Hash, Loader2, LogOut, User } from 'lucide-react';
 import { normalizeWorkCode } from '@/core';
 import {
   getSupabaseClient,
@@ -69,6 +69,7 @@ export function StudentJoinPage({
   const [savedHint, setSavedHint] = useState<SavedStudentHint | null>(null);
   const [googleStudent, setGoogleStudent] = useState<{ name: string; email: string } | null>(null);
   const [googleBusy, setGoogleBusy] = useState(false);
+  const [showManualFallback, setShowManualFallback] = useState(false);
   const cloudEnabled = isSupabaseConfigured();
 
   // 檢查學生是否已透過學校 Google 帳號登入（自動帶入真實姓名＋電郵，並支援共用 iPad 登出換人）
@@ -327,14 +328,22 @@ export function StudentJoinPage({
                       )}
                       <span>使用學校 Google 帳號一鍵入座</span>
                     </button>
-                    <div className="flex items-center gap-3 text-[11px] font-semibold text-[#8C7A6B]">
-                      <div className="h-px flex-1 bg-[#EFE8DB]" />
-                      <span>或手動輸入學號與姓名</span>
-                      <div className="h-px flex-1 bg-[#EFE8DB]" />
+                    <div className="pt-1 text-center">
+                      <button
+                        type="button"
+                        onClick={() => setShowManualFallback((v) => !v)}
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8C7A6B] transition hover:text-[#1C1917]"
+                      >
+                        <span>學校 Google 帳號有故障？按此改用手動輸入學號與姓名</span>
+                        <ChevronDown
+                          className={`h-3.5 w-3.5 transition-transform ${showManualFallback ? 'rotate-180' : ''}`}
+                        />
+                      </button>
                     </div>
                   </div>
                 ))}
 
+              {(!cloudEnabled || googleStudent || showManualFallback) && (
               <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
                 <div>
                   <label
@@ -401,10 +410,22 @@ export function StudentJoinPage({
                   )}
                 </button>
               </form>
+              )}
 
-              <p className="text-center text-[11px] leading-relaxed text-slate-400">
-                進入後系統會自動為你建立個人作答連結，作答筆跡會自動儲存。
-              </p>
+              <div className="flex flex-col items-center gap-1.5 text-center text-[11px] leading-relaxed text-slate-400">
+                <p>進入後系統會自動為你建立個人作答連結，作答筆跡會自動儲存。</p>
+                <a
+                  href="/student"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    window.history.pushState(null, '', '/student');
+                    window.dispatchEvent(new Event('alula:routechange'));
+                  }}
+                  className="font-bold text-[#537B9C] hover:underline"
+                >
+                  ← 前往我的課業一覽表
+                </a>
+              </div>
             </div>
           )}
         </div>
