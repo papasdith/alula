@@ -22,6 +22,7 @@ import type {
   StudentPageData,
   TextBox,
 } from '../types';
+import type { LessonScoringConfig } from '../scoringFormula';
 import type { LessonWorkspaceBundle } from './lessonRepo';
 import type { LoadedPageImage } from './pdfLoader';
 import {
@@ -53,6 +54,7 @@ interface LessonRow {
   inspect_enabled?: boolean | null;
   inspect_passcode?: string | null;
   inspect_expires_at?: string | null;
+  scoring_config?: LessonScoringConfig | null;
   inspect_allow_download?: boolean | null;
   submission_locked?: boolean | null;
   grading_published?: boolean | null;
@@ -192,6 +194,7 @@ function mapLesson(row: LessonRow): Lesson {
     submissionLocked: Boolean(row.submission_locked),
     gradingPublished: Boolean(row.grading_published),
     correctionEnabled: Boolean(row.correction_enabled),
+    scoringConfig: row.scoring_config ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -1069,6 +1072,22 @@ export const cloudLessonRepo = {
     const next = bank.map((item) => ({ ...item }));
     await sb.from('lessons').update({ scheme_bank: next }).eq('id', lessonId);
     return next;
+  },
+
+  async saveScoringConfig(
+    lessonId: string,
+    config: LessonScoringConfig,
+  ): Promise<LessonScoringConfig> {
+    const sb = requireSupabase();
+    const { error } = await sb
+      .from('lessons')
+      .update({ scoring_config: config })
+      .eq('id', lessonId);
+    if (error) {
+      // 若老師尚未於 Supabase 執行 scoring_config_column.sql，保持靜默降級至本機快取，不阻斷備課或批改
+      console.warn('[Alula] 雲端同步 scoring_config 失敗（請確認已執行 scoring_config_column.sql）：', error.message);
+    }
+    return config;
   },
 };
 

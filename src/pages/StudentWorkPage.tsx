@@ -19,7 +19,7 @@ import {
   createCommand,
   type Stroke,
   extractStudentRubricBreakdown,
-  loadLessonScoringConfig,
+  resolveLessonScoringConfig,
   prepareCanvasImageUpload,
   type StudentDoc,
   type StudentPageData,
@@ -641,8 +641,8 @@ export function StudentWorkPage({
   );
 
   const lessonScoringConfig = useMemo(
-    () => loadLessonScoringConfig(bundle?.lesson.id ?? ''),
-    [bundle?.lesson.id],
+    () => resolveLessonScoringConfig(bundle?.lesson),
+    [bundle?.lesson],
   );
 
   const effectiveStudentScore = useMemo(

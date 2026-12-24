@@ -574,55 +574,70 @@ export function resetBuiltinRubricTemplate(id: string): RubricTemplate[] {
   return saveRubricTemplate(def);
 }
 
+export function normalizeLessonScoringConfig(raw: unknown): LessonScoringConfig {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_SCORING_CONFIG };
+  const parsed = raw as Partial<LessonScoringConfig>;
+  const mode: LessonScoringMode =
+    parsed.mode === 'sections' ||
+    parsed.mode === 'formula' ||
+    parsed.mode === 'rubric' ||
+    parsed.mode === 'standard'
+      ? parsed.mode
+      : parsed.enabled
+        ? 'formula'
+        : 'standard';
+  return {
+    mode,
+    enabled: mode !== 'standard',
+    formula:
+      typeof parsed.formula === 'string' && parsed.formula.trim()
+        ? parsed.formula
+        : 'raw / max * 100',
+    customMaxScore:
+      mode === 'standard'
+        ? null
+        : typeof parsed.customMaxScore === 'number' && Number.isFinite(parsed.customMaxScore)
+          ? parsed.customMaxScore
+          : null,
+    rounding:
+      parsed.rounding === 'int' || parsed.rounding === 'half' || parsed.rounding === 'one_decimal'
+        ? parsed.rounding
+        : 'half',
+    sections:
+      Array.isArray(parsed.sections) && parsed.sections.length > 0
+        ? parsed.sections
+        : DEFAULT_SCORING_CONFIG.sections,
+    rubricItems:
+      Array.isArray(parsed.rubricItems) && parsed.rubricItems.length > 0
+        ? parsed.rubricItems
+        : DEFAULT_SCORING_CONFIG.rubricItems,
+    rubricUseWeights: Boolean(parsed.rubricUseWeights),
+    rubricTargetMax:
+      typeof parsed.rubricTargetMax === 'number' && parsed.rubricTargetMax > 0
+        ? parsed.rubricTargetMax
+        : 100,
+  };
+}
+
 export function loadLessonScoringConfig(lessonId: string): LessonScoringConfig {
   if (typeof window === 'undefined' || !lessonId) return { ...DEFAULT_SCORING_CONFIG };
   try {
     const raw = window.localStorage.getItem(`${SCORING_STORAGE_PREFIX}${lessonId}`);
     if (!raw) return { ...DEFAULT_SCORING_CONFIG };
-    const parsed = JSON.parse(raw) as Partial<LessonScoringConfig>;
-    const mode: LessonScoringMode =
-      parsed.mode === 'sections' ||
-      parsed.mode === 'formula' ||
-      parsed.mode === 'rubric' ||
-      parsed.mode === 'standard'
-        ? parsed.mode
-        : parsed.enabled
-          ? 'formula'
-          : 'standard';
-    return {
-      mode,
-      enabled: mode !== 'standard',
-      formula:
-        typeof parsed.formula === 'string' && parsed.formula.trim()
-          ? parsed.formula
-          : 'raw / max * 100',
-      customMaxScore:
-        mode === 'standard'
-          ? null
-          : typeof parsed.customMaxScore === 'number' && Number.isFinite(parsed.customMaxScore)
-            ? parsed.customMaxScore
-            : null,
-      rounding:
-        parsed.rounding === 'int' || parsed.rounding === 'half' || parsed.rounding === 'one_decimal'
-          ? parsed.rounding
-          : 'half',
-      sections:
-        Array.isArray(parsed.sections) && parsed.sections.length > 0
-          ? parsed.sections
-          : DEFAULT_SCORING_CONFIG.sections,
-      rubricItems:
-        Array.isArray(parsed.rubricItems) && parsed.rubricItems.length > 0
-          ? parsed.rubricItems
-          : DEFAULT_SCORING_CONFIG.rubricItems,
-      rubricUseWeights: Boolean(parsed.rubricUseWeights),
-      rubricTargetMax:
-        typeof parsed.rubricTargetMax === 'number' && parsed.rubricTargetMax > 0
-          ? parsed.rubricTargetMax
-          : 100,
-    };
+    return normalizeLessonScoringConfig(JSON.parse(raw));
   } catch {
     return { ...DEFAULT_SCORING_CONFIG };
   }
+}
+
+/** 優先採用雲端 lessons.scoring_config（跨裝置 100% 同步），若雲端尚未寫入則退回本機快取 */
+export function resolveLessonScoringConfig(
+  lesson?: { id?: string; scoringConfig?: LessonScoringConfig | null } | null,
+): LessonScoringConfig {
+  if (lesson?.scoringConfig && typeof lesson.scoringConfig === 'object') {
+    return normalizeLessonScoringConfig(lesson.scoringConfig);
+  }
+  return loadLessonScoringConfig(lesson?.id ?? '');
 }
 
 export function saveLessonScoringConfig(

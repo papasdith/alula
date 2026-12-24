@@ -14,7 +14,7 @@ import {
   calculateStudentLessonScore,
   computeEffectiveLessonScore,
   extractStudentRubricBreakdown,
-  loadLessonScoringConfig,
+  resolveLessonScoringConfig,
   type Page,
   type StudentDoc,
 } from '@/core';
@@ -151,8 +151,8 @@ export function StudentReadOnlyPreviewPage({
   );
 
   const lessonScoringConfig = useMemo(
-    () => loadLessonScoringConfig(bundle?.lesson.id ?? ''),
-    [bundle?.lesson.id],
+    () => resolveLessonScoringConfig(bundle?.lesson),
+    [bundle?.lesson],
   );
 
   const pageZones = useMemo(() => {

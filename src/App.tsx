@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { Loader2 } from 'lucide-react';
 import {
@@ -14,17 +14,48 @@ import {
   isTeacherUser,
   lessonRepo,
 } from '@/core/storage';
-import { TeacherAuthGate } from '@/components/TeacherAuthGate';
 import { ToastBanner } from '@/components/ToastBanner';
-import { ClassInspectionPage } from '@/pages/ClassInspectionPage';
-import { DashboardPage } from '@/pages/DashboardPage';
-import { GradingPage } from '@/pages/GradingPage';
-import { PrepPage } from '@/pages/PrepPage';
-import { StudentJoinPage } from '@/pages/StudentJoinPage';
-import { StudentPortalPage } from '@/pages/StudentPortalPage';
-import { StudentReadOnlyPreviewPage } from '@/pages/StudentReadOnlyPreviewPage';
-import { StudentWorkPage } from '@/pages/StudentWorkPage';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
+
+// 按路由懶加載（Code Splitting）：學生端開啟 /student 或 /l/ 時免下載老師批改、Excel、PDF 匯出等大型模組，大幅加快學校 Wi-Fi 初次載入速度
+const TeacherAuthGate = lazy(() =>
+  import('@/components/TeacherAuthGate').then((m) => ({ default: m.TeacherAuthGate })),
+);
+const ClassInspectionPage = lazy(() =>
+  import('@/pages/ClassInspectionPage').then((m) => ({ default: m.ClassInspectionPage })),
+);
+const DashboardPage = lazy(() =>
+  import('@/pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+);
+const GradingPage = lazy(() =>
+  import('@/pages/GradingPage').then((m) => ({ default: m.GradingPage })),
+);
+const PrepPage = lazy(() =>
+  import('@/pages/PrepPage').then((m) => ({ default: m.PrepPage })),
+);
+const StudentJoinPage = lazy(() =>
+  import('@/pages/StudentJoinPage').then((m) => ({ default: m.StudentJoinPage })),
+);
+const StudentPortalPage = lazy(() =>
+  import('@/pages/StudentPortalPage').then((m) => ({ default: m.StudentPortalPage })),
+);
+const StudentReadOnlyPreviewPage = lazy(() =>
+  import('@/pages/StudentReadOnlyPreviewPage').then((m) => ({
+    default: m.StudentReadOnlyPreviewPage,
+  })),
+);
+const StudentWorkPage = lazy(() =>
+  import('@/pages/StudentWorkPage').then((m) => ({ default: m.StudentWorkPage })),
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F6F2EA] text-[#6E6259]">
+      <Loader2 className="mb-3 h-7 w-7 animate-spin text-[#537B9C]" />
+      <p className="text-sm font-semibold">正在載入頁面…</p>
+    </div>
+  );
+}
 
 function getCurrentRoute(): AppRouteMatch {
   if (typeof window === 'undefined') return { kind: 'teacher-dashboard' };
@@ -219,38 +250,40 @@ export function App() {
 
   return (
     <>
-      {route.kind === 'class-inspect' ? (
-        <ClassInspectionPage workCode={route.workCode} token={route.token} />
-      ) : route.kind === 'student-portal' ? (
-        <StudentPortalPage />
-      ) : route.kind === 'student-preview' ? (
-        <StudentReadOnlyPreviewPage
-          workCode={route.workCode}
-          studentKey={route.studentKey}
-        />
-      ) : route.kind === 'student-correction' ? (
-        <StudentWorkPage
-          workCode={route.workCode}
-          studentKey={route.studentKey}
-          mode="correction"
-          onRedirectToJoin={handleGoToStudentJoin}
-        />
-      ) : route.kind === 'student-work' ? (
-        <StudentWorkPage
-          workCode={route.workCode}
-          studentKey={route.studentKey}
-          mode="work"
-          onRedirectToJoin={handleGoToStudentJoin}
-        />
-      ) : route.kind === 'student-join' ? (
-        <StudentJoinPage
-          workCode={route.workCode}
-          onEnterWorkspace={handleEnterStudentWorkspace}
-          onChangeWorkCode={handleGoToStudentJoin}
-        />
-      ) : (
-        renderTeacherApp()
-      )}
+      <Suspense fallback={<RouteLoadingFallback />}>
+        {route.kind === 'class-inspect' ? (
+          <ClassInspectionPage workCode={route.workCode} token={route.token} />
+        ) : route.kind === 'student-portal' ? (
+          <StudentPortalPage />
+        ) : route.kind === 'student-preview' ? (
+          <StudentReadOnlyPreviewPage
+            workCode={route.workCode}
+            studentKey={route.studentKey}
+          />
+        ) : route.kind === 'student-correction' ? (
+          <StudentWorkPage
+            workCode={route.workCode}
+            studentKey={route.studentKey}
+            mode="correction"
+            onRedirectToJoin={handleGoToStudentJoin}
+          />
+        ) : route.kind === 'student-work' ? (
+          <StudentWorkPage
+            workCode={route.workCode}
+            studentKey={route.studentKey}
+            mode="work"
+            onRedirectToJoin={handleGoToStudentJoin}
+          />
+        ) : route.kind === 'student-join' ? (
+          <StudentJoinPage
+            workCode={route.workCode}
+            onEnterWorkspace={handleEnterStudentWorkspace}
+            onChangeWorkCode={handleGoToStudentJoin}
+          />
+        ) : (
+          renderTeacherApp()
+        )}
+      </Suspense>
       {toast && (
         <ToastBanner
           message={toast.message}

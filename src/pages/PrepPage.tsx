@@ -4,8 +4,8 @@ import {
   createCommand,
   formatCleanStudentLabel,
   getSchemeBankPairingStatus,
-  loadLessonScoringConfig,
   normalizeZoneLabelKey,
+  resolveLessonScoringConfig,
   saveLessonScoringConfig,
   type LessonScoringConfig,
   type NormalizedRect,
@@ -82,13 +82,13 @@ export function PrepPage() {
   const [isSchemeBankOpen, setIsSchemeBankOpen] = useState(false);
   const [isScoringModalOpen, setIsScoringModalOpen] = useState(false);
   const [scoringConfig, setScoringConfig] = useState<LessonScoringConfig>(() =>
-    loadLessonScoringConfig(lesson?.id ?? ''),
+    resolveLessonScoringConfig(lesson),
   );
   useEffect(() => {
     if (lesson?.id) {
-      setScoringConfig(loadLessonScoringConfig(lesson.id));
+      setScoringConfig(resolveLessonScoringConfig(lesson));
     }
-  }, [lesson?.id]);
+  }, [lesson?.id, lesson?.scoringConfig]);
 
   const scoringBadgeText = useMemo(() => {
     if (scoringConfig.mode === 'sections') return '分部比重';
@@ -1278,8 +1278,9 @@ export function PrepPage() {
           rawMax={totalRawMaxScore}
           initialConfig={scoringConfig}
           onSaveConfig={(next) => {
-            saveLessonScoringConfig(lesson.id, next);
-            setScoringConfig(next);
+            const saved = saveLessonScoringConfig(lesson.id, next);
+            setScoringConfig(saved);
+            void lessonRepo.saveScoringConfig(lesson.id, saved);
             const modeLabel =
               next.mode === 'rubric'
                 ? `靈活分項給分（滿分 ${next.customMaxScore ?? next.rubricTargetMax} 分）`

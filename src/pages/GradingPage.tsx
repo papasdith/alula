@@ -12,8 +12,8 @@ import {
   evaluateSectionWeightedScore,
   extractStudentRubricBreakdown,
   formatCleanStudentLabel,
-  loadLessonScoringConfig,
   prepareCanvasImageUpload,
+  resolveLessonScoringConfig,
   saveLessonScoringConfig,
   serializeLessonBackup,
   serializeLessonTemplateBackup,
@@ -219,14 +219,14 @@ export function GradingPage() {
     [lesson?.id, classroomControl.frozen, classroomControl.timerEndsAt],
   );
   const [scoringConfig, setScoringConfig] = useState<LessonScoringConfig>(() =>
-    loadLessonScoringConfig(lesson?.id ?? ''),
+    resolveLessonScoringConfig(lesson),
   );
 
   useEffect(() => {
     if (lesson?.id) {
-      setScoringConfig(loadLessonScoringConfig(lesson.id));
+      setScoringConfig(resolveLessonScoringConfig(lesson));
     }
-  }, [lesson?.id]);
+  }, [lesson?.id, lesson?.scoringConfig]);
   const [airplaySchemeZoneId, setAirplaySchemeZoneId] = useState<string | null>(null);
   const [schemeDockSide, setSchemeDockSide] = useState<'right' | 'left'>('right');
   const [schemeLayoutMode, setSchemeLayoutMode] = useState<'floating' | 'split'>('floating');
@@ -3260,12 +3260,12 @@ export function GradingPage() {
                 );
               }
               if (scoringConfig.customMaxScore !== breakdown.maxScore) {
-                setScoringConfig(
-                  saveLessonScoringConfig(lesson.id, {
-                    ...scoringConfig,
-                    customMaxScore: breakdown.maxScore,
-                  }),
-                );
+                const updated = saveLessonScoringConfig(lesson.id, {
+                  ...scoringConfig,
+                  customMaxScore: breakdown.maxScore,
+                });
+                setScoringConfig(updated);
+                void lessonRepo.saveScoringConfig(lesson.id, updated);
               }
               store.showToast(
                 `已儲存分項與總分（${breakdown.total} / ${breakdown.maxScore}）`,
@@ -3318,12 +3318,12 @@ export function GradingPage() {
                 );
               }
               if (scoringConfig.customMaxScore !== breakdown.maxScore) {
-                setScoringConfig(
-                  saveLessonScoringConfig(lesson.id, {
-                    ...scoringConfig,
-                    customMaxScore: breakdown.maxScore,
-                  }),
-                );
+                const updated = saveLessonScoringConfig(lesson.id, {
+                  ...scoringConfig,
+                  customMaxScore: breakdown.maxScore,
+                });
+                setScoringConfig(updated);
+                void lessonRepo.saveScoringConfig(lesson.id, updated);
               }
               store.showToast(
                 `已儲存分項與總分（${breakdown.total} / ${breakdown.maxScore}）`,
@@ -3664,7 +3664,9 @@ export function GradingPage() {
           rawMax={studentScoreSummary?.maxScore ?? 0}
           initialConfig={scoringConfig}
           onSaveConfig={(next) => {
-            setScoringConfig(saveLessonScoringConfig(lesson.id, next));
+            const saved = saveLessonScoringConfig(lesson.id, next);
+            setScoringConfig(saved);
+            void lessonRepo.saveScoringConfig(lesson.id, saved);
             store.showToast(
               next.mode === 'sections'
                 ? '已套用「分部比重折算」至本功課'
@@ -3688,6 +3690,7 @@ export function GradingPage() {
                     customMaxScore: targetMax,
                   });
                   setScoringConfig(savedCfg);
+                  void lessonRepo.saveScoringConfig(lesson.id, savedCfg);
                   store.showToast(`已套用分項總分至目前學生：${breakdownText}`, 'success');
                 }
           }

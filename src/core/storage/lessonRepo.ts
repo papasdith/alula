@@ -1,5 +1,6 @@
 import { generateWorkCode, normalizeWorkCode } from '../constants';
 import { buildClassInspectToken } from '../studentRoute';
+import type { LessonScoringConfig } from '../scoringFormula';
 import type {
   AnswerZone,
   Lesson,
@@ -509,5 +510,21 @@ export const lessonRepo = {
     lesson.updatedAt = new Date().toISOString();
     await saveLocalWorkspaceData(data);
     return lesson.schemeBank;
+  },
+
+  /** 儲存並雲端同步功課計分規則（跨 Mac／iPad／學生端一致讀取） */
+  async saveScoringConfig(
+    lessonId: string,
+    config: LessonScoringConfig,
+  ): Promise<LessonScoringConfig> {
+    if (isSupabaseConfigured()) return cloudLessonRepo.saveScoringConfig(lessonId, config);
+    const data = await loadLocalWorkspaceData();
+    const lesson = data.lessons.find((l) => l.id === lessonId);
+    if (lesson) {
+      lesson.scoringConfig = { ...config };
+      lesson.updatedAt = new Date().toISOString();
+      await saveLocalWorkspaceData(data);
+    }
+    return config;
   },
 };

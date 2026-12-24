@@ -227,6 +227,8 @@ export interface Lesson {
   gradingPublished?: boolean;
   /** 是否開放學生專屬「改正模式」（/c/，鎖死原卷與老師紅筆，僅可書寫獨立改正層） */
   correctionEnabled?: boolean;
+  /** 雲端同步之計分規則（標準純加總／分部比重／折算公式／靈活分項給分） */
+  scoringConfig?: import('./scoringFormula').LessonScoringConfig | null;
 }
 
 /** 老師總管理頁面（Teacher Dashboard）列表摘要 */
