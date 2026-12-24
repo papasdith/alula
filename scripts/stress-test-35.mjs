@@ -119,18 +119,26 @@ async function main() {
   }
 
   console.log('======================================================');
-  console.log('🚀 Alula 35 人課堂即時互動壓測（階段一：模擬壓測）');
+  console.log(`🚀 Alula ${cfg.students} 人課堂全動作壓力測試（登入＋門戶＋下載底圖＋寫字＋落盤＋模擬匯出）`);
   console.log('======================================================');
   console.log(`課堂代碼：${cfg.code}`);
   console.log(`模擬學生：${cfg.students} 人`);
   console.log(`測試時長：${cfg.duration} 秒`);
-  console.log(`畫筆頻率：每人每 ~${cfg.strokeMs}ms 畫 1 筆（即時 Broadcast）`);
+  console.log(`畫筆頻率：每人每 ~${cfg.strokeMs}ms 畫 1 筆（單向老師信箱 Broadcast）`);
   console.log(`落盤頻率：每人每 ~${cfg.saveMs}ms ± 4000ms 寫入 1 次快照（DB Upsert）`);
   console.log('------------------------------------------------------');
 
   const stats = {
     joined: 0,
     joinFailed: 0,
+    portalOk: 0,
+    portalErrors: 0,
+    portalLatenciesMs: [],
+    assetDownloads: 0,
+    assetErrors: 0,
+    assetBytes: 0,
+    assetLatenciesMs: [],
+    assetSource: '未知',
     realtimeReady: 0,
     broadcastSent: 0,
     broadcastErrors: 0,
@@ -139,19 +147,22 @@ async function main() {
     dbErrors: 0,
     dbBytes: 0,
     dbLatenciesMs: [],
+    pdfReadsOk: 0,
+    pdfReadsErr: 0,
   };
 
   const workers = [];
-  const waveSize = 5;
+  const waveSize = cfg.students > 80 ? 10 : 5;
+  let warnedSupabaseEgress = false;
 
-  console.log(`⏳ 正在分批模擬 ${cfg.students} 位學生掃 QR Code 入房（每批 ${waveSize} 人）…`);
+  console.log(`⏳ 正在分批模擬 ${cfg.students} 位學生登入、查門戶、下載工作紙並入房（每批 ${waveSize} 人）…`);
 
   for (let i = 0; i < cfg.students; i += waveSize) {
     const batch = [];
     for (let j = i; j < Math.min(cfg.students, i + waveSize); j++) {
       const idx = j + 1;
-      const numStr = String(idx).padStart(2, '0');
-      const displayName = `壓測學生${numStr}`;
+      const numStr = String(9000 + idx);
+      const displayName = `壓測同學${String(idx).padStart(3, '0')}`;
       const studentKey = `${numStr} ${displayName}`;
       const senderId = `stress_${numStr}_${Math.random().toString(36).slice(2, 7)}`;
 
@@ -183,9 +194,23 @@ async function main() {
           const lessonId = joinRows[0].lesson_id;
           const studentDocId = joinRows[0].student_doc_id;
 
+          // 模擬學生開啟 /student 門戶查詢個人功課一覽表
+          const portalT0 = Date.now();
+          const { error: portalErr } = await sb.rpc('get_student_portal_lessons', {
+            p_email: null,
+            p_student_no: numStr,
+            p_display_name: displayName,
+          });
+          if (!portalErr) {
+            stats.portalOk += 1;
+            stats.portalLatenciesMs.push(Date.now() - portalT0);
+          } else if (!portalErr.message?.includes('get_student_portal_lessons')) {
+            stats.portalErrors += 1;
+          }
+
           const { data: pageRows, error: pageErr } = await sb
             .from('pages')
-            .select('id, sort_order')
+            .select('id, sort_order, base_image_url')
             .eq('lesson_id', lessonId)
             .order('sort_order', { ascending: true });
 
@@ -193,6 +218,36 @@ async function main() {
             stats.joinFailed += 1;
             console.error(`  [學生 ${numStr}] 讀取頁面失敗：${pageErr?.message ?? '功課沒有頁面'}`);
             return null;
+          }
+
+          // 模擬學生下載工作紙底圖／PDF（自動辨識是否已走 Cloudflare R2；若仍走 Supabase 且超過 50 人則自動保護只測前 20 人以免爆 Egress）
+          const rawUrl = String(pageRows[0].base_image_url || '').split('#')[0];
+          if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
+            const isSupabaseHost = rawUrl.includes('.supabase.co/');
+            stats.assetSource = isSupabaseHost ? 'Supabase Storage' : 'Cloudflare R2 / 外部 CDN';
+            const shouldFetch = !isSupabaseHost || cfg.students <= 50 || idx <= 20;
+            if (isSupabaseHost && cfg.students > 50 && !warnedSupabaseEgress) {
+              warnedSupabaseEgress = true;
+              console.log(
+                '  🛡️ 偵測到此測試功課底圖仍存於 Supabase Storage（尚未轉用 R2），為免超額只對前 20 人抽樣下載底圖；接好 R2 後用新功課測試即會全班 100% 滿載下載！',
+              );
+            }
+            if (shouldFetch) {
+              const dlT0 = Date.now();
+              try {
+                const resp = await fetch(rawUrl);
+                if (resp.ok) {
+                  const buf = await resp.arrayBuffer();
+                  stats.assetDownloads += 1;
+                  stats.assetBytes += buf.byteLength;
+                  stats.assetLatenciesMs.push(Date.now() - dlT0);
+                } else {
+                  stats.assetErrors += 1;
+                }
+              } catch {
+                stats.assetErrors += 1;
+              }
+            }
           }
 
           const pageId = pageRows[0].id;
@@ -360,7 +415,20 @@ async function main() {
   running = false;
   clearInterval(reportTimer);
 
-  // 模擬落堂／離開前最後一次 flush
+  // 模擬落堂前全班同時讀取整卷資料（模擬點擊「下載 PDF」前的 DB 讀取峰值）
+  console.log(`📥 正在模擬 ${workers.length} 位學生落堂前同時讀取整卷（模擬下載 PDF 併發讀取）…`);
+  await Promise.all(
+    workers.map(async (w) => {
+      const { error } = await w.sb
+        .from('student_page_data')
+        .select('page_id, student_strokes, feedback_strokes, stickers')
+        .eq('student_doc_id', w.studentDocId);
+      if (error) stats.pdfReadsErr += 1;
+      else stats.pdfReadsOk += 1;
+    }),
+  );
+
+  // 模擬落堂／離開前最後一次斷線清理
   console.log('🧹 測試時間到，正在斷開所有模擬連線…');
   for (const w of workers) {
     for (const t of w.timers) clearTimeout(t);
@@ -375,22 +443,44 @@ async function main() {
         )
       : 0;
   const p95Ms = percentile(stats.dbLatenciesMs, 95);
+  const assetAvgMs =
+    stats.assetLatenciesMs.length > 0
+      ? Math.round(
+          stats.assetLatenciesMs.reduce((a, b) => a + b, 0) / stats.assetLatenciesMs.length,
+        )
+      : 0;
+  const assetP95Ms = percentile(stats.assetLatenciesMs, 95);
+  const portalAvgMs =
+    stats.portalLatenciesMs.length > 0
+      ? Math.round(
+          stats.portalLatenciesMs.reduce((a, b) => a + b, 0) / stats.portalLatenciesMs.length,
+        )
+      : 0;
 
   console.log('======================================================');
-  console.log('📊 35 人課堂壓測總結報告');
+  console.log(`📊 ${cfg.students} 人課堂全動作壓測總結報告`);
   console.log('======================================================');
   console.log(`入房成功率：     ${stats.joined}/${cfg.students} (${Math.round((stats.joined / cfg.students) * 100)}%)`);
+  console.log(`學生門戶查詢：   成功 ${stats.portalOk} 次（失敗 ${stats.portalErrors} 次，平均 ${portalAvgMs} ms）`);
+  console.log(`底圖／PDF 下載： 成功 ${stats.assetDownloads} 次（失敗 ${stats.assetErrors} 次，來源：${stats.assetSource}，總下載 ${(stats.assetBytes / 1024 / 1024).toFixed(2)} MB，平均 ${assetAvgMs} ms / P95 ${assetP95Ms} ms）`);
   console.log(`Realtime 就緒：  ${stats.realtimeReady}/${stats.joined}`);
   console.log(`Broadcast 總數： ${stats.broadcastSent} 次（失敗 ${stats.broadcastErrors} 次，總流量 ${(stats.broadcastBytes / 1024 / 1024).toFixed(2)} MB）`);
   console.log(`DB Upsert 總數： ${stats.dbWrites} 次（失敗 ${stats.dbErrors} 次，總寫入 ${(stats.dbBytes / 1024 / 1024).toFixed(2)} MB）`);
   console.log(`DB 寫入延遲：    平均 ${avgMs} ms ｜ P95 ${p95Ms} ms`);
+  console.log(`落堂 PDF 讀卷：  成功 ${stats.pdfReadsOk}/${workers.length}（失敗 ${stats.pdfReadsErr} 次）`);
   console.log('------------------------------------------------------');
-  if (stats.dbErrors === 0 && stats.broadcastErrors === 0 && p95Ms < 1500) {
-    console.log('🟢 結論：壓測順利通過！請順手去 Supabase Dashboard 確認 Disk IO Balance 保持平穩。');
+  if (
+    stats.dbErrors === 0 &&
+    stats.broadcastErrors === 0 &&
+    stats.assetErrors === 0 &&
+    stats.pdfReadsErr === 0 &&
+    p95Ms < 1500
+  ) {
+    console.log('🟢 結論：全動作壓測順利通過！請順手去 Supabase Dashboard 確認 CPU、Disk IO 與 Egress 表現。');
   } else {
     console.log('🟡 結論：偵測到部分錯誤或偏高延遲，請檢查上方 log 同 Supabase Dashboard 報告。');
   }
-  console.log('💡 清理提示：測完直接喺 Alula 總表刪咗呢份測試功課，35 位「壓測學生」就會自動清走。');
+  console.log('💡 清理提示：測完直接喺 Alula 總表刪咗呢份測試功課，所有「壓測同學」紀錄就會自動清走。');
   process.exit(0);
 }
 
