@@ -1,5 +1,6 @@
 import {
   EXPORT_MIN_WIDTH_PX,
+  filterVisibleStudentPages,
   getStickerDefinition,
   isRubricMetaSticker,
   type AnswerZone,
@@ -465,12 +466,15 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
     pageDataMap.set(pd.pageId, pd);
   }
 
+  // 自動略過無任何批註／筆跡的空白擴充頁（保留學生實交頁面與老師新增的個人筆記頁）
+  const visiblePages = filterVisibleStudentPages(orderedPages, studentPageData);
+
   // 檢查整份匯出卷面是否有任何一頁包含氣泡／語音備註：
   // 只要有任一頁有備註，全份所有頁統一保留右側欄（列印比例完全一致）；
   // 若全份皆無備註，則全份皆不展開右側欄（簡潔純淨原卷＋紙面得分小徽章）。
   const docHasAnyPinComments =
     options.includeStickers &&
-    orderedPages.some((page) => {
+    visiblePages.some((page) => {
       const pd = pageDataMap.get(page.id);
       return Boolean(
         pd?.stickers.some(
@@ -479,8 +483,8 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
       );
     });
 
-  for (let i = 0; i < orderedPages.length; i++) {
-    const page = orderedPages[i];
+  for (let i = 0; i < visiblePages.length; i++) {
+    const page = visiblePages[i];
     const pd = pageDataMap.get(page.id);
     const pageZones = zones
       .filter((z) => z.pageId === page.id)
@@ -559,8 +563,8 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
         ctx.fillStyle = '#1C1917';
         const pageRightStr =
           hasMeaningfulTotal && pageEarned !== null && pageMax > 0
-            ? `本頁 ${pageEarned}/${pageMax}  ·  第 ${i + 1}/${orderedPages.length} 頁`
-            : `第 ${i + 1} / ${orderedPages.length} 頁`;
+            ? `本頁 ${pageEarned}/${pageMax}  ·  第 ${i + 1}/${visiblePages.length} 頁`
+            : `第 ${i + 1} / ${visiblePages.length} 頁`;
         ctx.fillText(pageRightStr, totalW - pad, midY);
         ctx.restore();
       }

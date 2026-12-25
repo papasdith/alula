@@ -118,7 +118,7 @@ function createPlaceholderBlankImage(pageIndex: number): LoadedPageImage {
   const dataUrl = canvas.toDataURL('image/png');
   canvas.width = 0;
   canvas.height = 0;
-  return { dataUrl, width, height, sourceName: `blank_${pageIndex + 1}.png` };
+  return { dataUrl, width, height, sourceName: `alula_ext_blank_${pageIndex + 1}.png` };
 }
 
 /** 批次模式最佳化參數：1120px 寬 + JPEG 0.72，把 15MB 掃描機大檔壓成 ~90KB/頁（細 15 倍，換頁秒開） */

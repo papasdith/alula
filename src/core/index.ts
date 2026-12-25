@@ -17,3 +17,4 @@ export * from './storageRouting';
 export * from './rubricMeta';
 export * from './imageStickerUpload';
 export * from './praiseStickerArt';
+export * from './studentPages';

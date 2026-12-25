@@ -1254,13 +1254,13 @@ export const cloudDocumentRepo = {
     const startIdx = (existingPages ?? []).length;
 
     const uploadedUrls = await Promise.all(
-      images.map((img, idx) =>
-        uploadPageDataUrlToStorage(
-          doc.lesson_id as string,
-          `${documentId}_p${startIdx + idx}_${Date.now()}`,
-          img.dataUrl,
-        ),
-      ),
+      images.map((img, idx) => {
+        const isExtSlot = img.sourceName?.startsWith('alula_ext_');
+        const keyPrefix = isExtSlot
+          ? `${documentId}_alula_ext_p${startIdx + idx}_${Date.now()}`
+          : `${documentId}_p${startIdx + idx}_${Date.now()}`;
+        return uploadPageDataUrlToStorage(doc.lesson_id as string, keyPrefix, img.dataUrl);
+      }),
     );
 
     const { data: created, error } = await sb

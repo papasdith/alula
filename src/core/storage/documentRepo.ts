@@ -109,7 +109,9 @@ export const documentRepo = {
       id: createLocalId('page'),
       documentId,
       sortOrder: existing.length + i,
-      baseImageUrl: img.dataUrl,
+      baseImageUrl: img.sourceName?.startsWith('alula_ext_')
+        ? `${img.dataUrl}#alula_ext_`
+        : img.dataUrl,
       width: img.width,
       height: img.height,
       masterStrokes: [],

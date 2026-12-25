@@ -8,9 +8,13 @@ import {
   calculateStudentLessonScore,
   clamp01,
   createCommand,
+  createExtensionSlotImage,
+  createNotePaperImage,
   evaluateScoringFormula,
   evaluateSectionWeightedScore,
   extractStudentRubricBreakdown,
+  filterVisibleStudentPages,
+  findReusableExtensionSlotForStudent,
   formatCleanStudentLabel,
   prepareCanvasImageUpload,
   resolveLessonScoringConfig,
@@ -24,6 +28,7 @@ import {
   type StickerItem,
   type Stroke,
   type StudentDoc,
+  type StudentNotePaperStyle,
   type StudentRubricBreakdown,
   type TextBox,
   type ZoneScoreResult,
@@ -35,6 +40,7 @@ import {
 } from '@/core/exportInspectionList';
 import {
   broadcastLessonEvent,
+  documentRepo,
   enqueueLatestWrite,
   flushAllPendingWrites,
   getSyncClientId,
@@ -48,6 +54,7 @@ import {
   type ClassroomControlState,
   type RealtimeConnectionState,
 } from '@/core/storage';
+import { invalidateLessonWorkspaceCache } from '@/core/storage/supabaseRepos';
 import { WorksheetBoard } from '@/canvas/WorksheetBoard';
 import { exportClassGradedPdf, exportGradedPdf } from '@/canvas/exportStudentPdf';
 import { exportLessonOfflineArchiveZip, type OfflineArchiveOptions } from '@/canvas/exportOfflineArchive';
@@ -242,6 +249,7 @@ export function GradingPage() {
   });
   const [focusZoneState, setFocusZoneState] = useState<{ zoneId: string; nonce: number } | null>(null);
   const [realtimeState, setRealtimeState] = useState<RealtimeConnectionState>('connecting');
+  const [addingNotePage, setAddingNotePage] = useState(false);
   const { isFullscreen, toggleFullscreen } = useRealFullscreen();
 
   const store = useWorkspaceStore();
@@ -256,15 +264,75 @@ export function GradingPage() {
     return documents.find((d) => d.id === activeDocId) ?? documents[0] ?? null;
   }, [documents, activeDocId]);
 
-  const docPages = useMemo(
+  const rawDocPages = useMemo(
     () =>
       activeDoc
         ? pages.filter((p) => p.documentId === activeDoc.id).sort((a, b) => a.sortOrder - b.sortOrder)
         : [],
     [pages, activeDoc],
   );
+
+  // 單人批改時自動隱藏對目前學生而言空白無批註的擴充頁，避免誤寫；其他模式顯示完整頁面
+  const docPages = useMemo(() => {
+    if (!activeStudent) return rawDocPages;
+    const stuPageData = studentPageData.filter((pd) => pd.studentDocId === activeStudent.id);
+    return filterVisibleStudentPages(rawDocPages, stuPageData, { lessonMode: lesson?.mode });
+  }, [rawDocPages, activeStudent, studentPageData, lesson?.mode]);
   const activePageIndex = Math.max(0, docPages.findIndex((p) => p.id === activePageId));
   const activePage = docPages[activePageIndex] ?? null;
+
+  const handleAddStudentNotePage = useCallback(
+    async (style: StudentNotePaperStyle) => {
+      if (!lesson || !activeDoc || !activeStudent || addingNotePage) return;
+      setAddingNotePage(true);
+      try {
+        const stuPageData = studentPageData.filter((pd) => pd.studentDocId === activeStudent.id);
+        const reusable = findReusableExtensionSlotForStudent(rawDocPages, stuPageData, {
+          lessonMode: lesson.mode,
+        });
+
+        let targetPageId = reusable?.id ?? '';
+        if (!targetPageId) {
+          const created = await documentRepo.appendPages(activeDoc.id, [
+            createExtensionSlotImage(rawDocPages.length),
+          ]);
+          targetPageId = created[0]?.id ?? '';
+        }
+        if (!targetPageId) {
+          throw new Error('建立筆記頁槽位失敗');
+        }
+
+        const paper = createNotePaperImage(style);
+        await studentRepo.saveStudentPagesBatchBaseImages({
+          lessonId: lesson.id,
+          studentDocId: activeStudent.id,
+          entries: [{ pageId: targetPageId, dataUrl: paper.dataUrl }],
+        });
+
+        invalidateLessonWorkspaceCache(lesson.id);
+        const fresh = await lessonRepo.getLessonWorkspace(lesson.id);
+        if (fresh) {
+          store.refreshWorkspaceBundle(fresh);
+        }
+        store.setActivePageId(targetPageId);
+        setScrollToPageNonce((n) => n + 1);
+        const styleName =
+          style === 'lined' ? '橫線單行紙' : style === 'grid' ? '中文原稿格' : '純白筆記頁';
+        store.showToast(
+          `已為 ${formatCleanStudentLabel(activeStudent)} 新增「${styleName}」（僅此學生可見）`,
+          'success',
+        );
+      } catch (err) {
+        store.showToast(
+          err instanceof Error ? `新增筆記頁失敗：${err.message}` : '新增筆記頁失敗',
+          'error',
+        );
+      } finally {
+        setAddingNotePage(false);
+      }
+    },
+    [lesson, activeDoc, activeStudent, addingNotePage, studentPageData, rawDocPages, store],
+  );
 
   const pageZones = useMemo(
     () =>
@@ -2375,6 +2443,8 @@ export function GradingPage() {
         onSelectDoc={store.setActiveDocId}
         onStepPage={stepPage}
         onOpenPageGrid={() => store.setPageGridOpen(true)}
+        onAddStudentNotePage={(style) => void handleAddStudentNotePage(style)}
+        addingNotePage={addingNotePage}
         onOpenScoringFormula={
           gradingViewMode !== 'matrix' && isRubricMode
             ? () => setIsRubricPanelOpen((v) => !v)

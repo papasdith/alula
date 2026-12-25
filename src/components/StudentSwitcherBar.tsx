@@ -7,8 +7,10 @@ import {
   Columns2,
   Download,
   EyeOff,
+  FilePlus2,
   Hand,
   LayoutGrid,
+  Loader2,
   Maximize2,
   Minimize2,
   MoreHorizontal,
@@ -19,6 +21,7 @@ import {
   formatCleanStudentLabel,
   type LessonDocument,
   type StudentDoc,
+  type StudentNotePaperStyle,
 } from '@/core';
 import { UiFontScalePicker } from './UiFontScalePicker';
 import { PageViewModeToggle, type PageViewMode } from './ScrollPagesStack';
@@ -59,6 +62,9 @@ export interface StudentSwitcherBarProps {
   onSelectDoc: (docId: string) => void;
   onStepPage: (delta: -1 | 1) => void;
   onOpenPageGrid: () => void;
+  /** 為目前這位學生新增專屬個人筆記頁（空白頁／橫線單行紙／原稿格） */
+  onAddStudentNotePage?: (style: StudentNotePaperStyle) => void;
+  addingNotePage?: boolean;
   onOpenExportPdf?: () => void;
   onOpenScoringFormula?: () => void;
   hasCustomScoringFormula?: boolean;
@@ -97,6 +103,8 @@ export function StudentSwitcherBar({
   onSelectDoc,
   onStepPage,
   onOpenPageGrid,
+  onAddStudentNotePage,
+  addingNotePage = false,
   onOpenExportPdf,
   onOpenScoringFormula,
   hasCustomScoringFormula = false,
@@ -106,6 +114,7 @@ export function StudentSwitcherBar({
   onToggleFullscreen,
 }: StudentSwitcherBarProps) {
   const [showFullscreenMenu, setShowFullscreenMenu] = useState(false);
+  const [showNotePaperMenu, setShowNotePaperMenu] = useState(false);
 
   const stepStudentInBar = (delta: -1 | 1) => {
     if (students.length <= 1 || !activeStudent) return;
@@ -294,6 +303,34 @@ export function StudentSwitcherBar({
                   </div>
                 )}
 
+                {onAddStudentNotePage && gradingViewMode === 'single' && (
+                  <div className="mb-2.5">
+                    <div className="mb-1 text-[10px] font-bold text-[#7A7972]">為此學生加個人筆記頁（僅本人可見）</div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(
+                        [
+                          { id: 'blank', label: '空白頁' },
+                          { id: 'lined', label: '橫線紙' },
+                          { id: 'grid', label: '原稿格' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={addingNotePage}
+                          onClick={() => {
+                            setShowFullscreenMenu(false);
+                            onAddStudentNotePage(opt.id);
+                          }}
+                          className="rounded-lg border border-[#DCDCD5] bg-[#FAF8F4] px-2 py-1.5 text-[11px] font-bold text-[#272A27] transition hover:border-[#537B9C] hover:bg-[#EBF2F7] disabled:opacity-40"
+                        >
+                          ＋ {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
                 {onChangePageViewMode && pageCount > 1 && (
                   <div className="mb-2.5 flex items-center justify-between">
                     <span className="text-[11px] font-bold text-[#7A7972]">閱讀／書寫方式</span>
@@ -309,7 +346,35 @@ export function StudentSwitcherBar({
                 )}
 
                 <div className="grid grid-cols-2 gap-1.5 text-xs font-bold">
-                  {onChangePageViewMode && pageCount > 1 && (
+                  {onAddStudentNotePage && gradingViewMode === 'single' && (
+                  <div className="mb-2.5">
+                    <div className="mb-1 text-[10px] font-bold text-[#7A7972]">為此學生加個人筆記頁（僅本人可見）</div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(
+                        [
+                          { id: 'blank', label: '空白頁' },
+                          { id: 'lined', label: '橫線紙' },
+                          { id: 'grid', label: '原稿格' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          disabled={addingNotePage}
+                          onClick={() => {
+                            setShowFullscreenMenu(false);
+                            onAddStudentNotePage(opt.id);
+                          }}
+                          className="rounded-lg border border-[#DCDCD5] bg-[#FAF8F4] px-2 py-1.5 text-[11px] font-bold text-[#272A27] transition hover:border-[#537B9C] hover:bg-[#EBF2F7] disabled:opacity-40"
+                        >
+                          ＋ {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {onChangePageViewMode && pageCount > 1 && (
               <PageViewModeToggle
                 mode={pageViewMode}
                 onChange={onChangePageViewMode}
@@ -591,6 +656,57 @@ export function StudentSwitcherBar({
                   <LayoutGrid className="h-3 w-3 text-[#4A4D4A]" />
                   總覽
                 </button>
+                {onAddStudentNotePage && gradingViewMode === 'single' && (
+                  <div className="relative">
+                    <button
+                      type="button"
+                      disabled={addingNotePage}
+                      onClick={() => setShowNotePaperMenu((v) => !v)}
+                      title="只為此學生新增一頁專屬筆記紙（其他學生不會看到），方便手寫補充講解"
+                      className="inline-flex items-center gap-1 rounded-[7px] border border-[#C2D4E3] bg-[#F4F8FB] px-2 py-1 text-[11px] font-bold text-[#355570] shadow-2xs transition hover:bg-[#EBF2F7] disabled:opacity-50"
+                    >
+                      {addingNotePage ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <FilePlus2 className="h-3 w-3" />
+                      )}
+                      <span>加筆記頁</span>
+                    </button>
+                    {showNotePaperMenu && (
+                      <>
+                        <div
+                          className="fixed inset-0 z-30"
+                          onClick={() => setShowNotePaperMenu(false)}
+                        />
+                        <div className="absolute left-0 top-full z-40 mt-1.5 w-48 rounded-2xl border border-[#E6E5DF] bg-white p-1.5 shadow-xl">
+                          <div className="px-2.5 py-1 text-[10px] font-bold text-[#8C7A6B]">
+                            選擇筆記紙款式（僅此學生可見）
+                          </div>
+                          {(
+                            [
+                              { id: 'lined', label: '橫線單行紙', desc: '適合手寫文字講解與總評' },
+                              { id: 'blank', label: '純白筆記頁', desc: '自由繪圖、腦圖或圈畫' },
+                              { id: 'grid', label: '中文原稿格', desc: '示範段落改寫或範文' },
+                            ] as const
+                          ).map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => {
+                                setShowNotePaperMenu(false);
+                                onAddStudentNotePage(opt.id);
+                              }}
+                              className="flex w-full flex-col rounded-xl px-2.5 py-2 text-left transition hover:bg-[#F4F8FB]"
+                            >
+                              <span className="text-xs font-bold text-[#1C1917]">{opt.label}</span>
+                              <span className="text-[10px] text-[#7A7972]">{opt.desc}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
               </div>
             )}
           </div>

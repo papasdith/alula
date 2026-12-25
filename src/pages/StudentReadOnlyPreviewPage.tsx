@@ -14,6 +14,7 @@ import {
   calculateStudentLessonScore,
   computeEffectiveLessonScore,
   extractStudentRubricBreakdown,
+  filterVisibleStudentPages,
   resolveLessonScoringConfig,
   type Page,
   type StudentDoc,
@@ -103,15 +104,18 @@ export function StudentReadOnlyPreviewPage({
 
   const docPages = useMemo(() => {
     if (!bundle || !activeDocId) return [];
-    return bundle.pages
+    const raw = bundle.pages
       .filter((p) => p.documentId === activeDocId)
       .sort((a, b) => a.sortOrder - b.sortOrder);
-  }, [bundle, activeDocId]);
+    if (!student) return raw;
+    const stuPageData = bundle.studentPageData.filter((pd) => pd.studentDocId === student.id);
+    return filterVisibleStudentPages(raw, stuPageData, { lessonMode: bundle.lesson.mode });
+  }, [bundle, activeDocId, student]);
 
   const activePage = useMemo(() => {
-    if (!bundle || !activePageId) return null;
-    return bundle.pages.find((p) => p.id === activePageId) ?? null;
-  }, [bundle, activePageId]);
+    if (!docPages.length) return null;
+    return docPages.find((p) => p.id === activePageId) ?? docPages[0] ?? null;
+  }, [docPages, activePageId]);
 
   const activePageIndex = useMemo(
     () => docPages.findIndex((p) => p.id === activePageId),
