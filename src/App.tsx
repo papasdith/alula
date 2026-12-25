@@ -1,6 +1,16 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import {
+  Component,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+  type ComponentType,
+  type ErrorInfo,
+  type ReactNode,
+} from 'react';
 import type { User } from '@supabase/supabase-js';
-import { Loader2 } from 'lucide-react';
+import { Loader2, RefreshCw } from 'lucide-react';
 import {
   buildStudentJoinPath,
   buildStudentWorkPath,
@@ -17,34 +27,121 @@ import {
 import { ToastBanner } from '@/components/ToastBanner';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
+const CHUNK_RELOAD_GUARD_KEY = 'alula_chunk_reload_at_ms';
+
+function isChunkLoadError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return (
+    /Failed to fetch dynamically imported module/i.test(msg) ||
+    /Importing a module script failed/i.test(msg) ||
+    /Loading chunk [\d]+ failed/i.test(msg) ||
+    /error loading dynamically imported module/i.test(msg)
+  );
+}
+
+function triggerSafeOneTimeReload(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const lastMs = Number(window.sessionStorage.getItem(CHUNK_RELOAD_GUARD_KEY) || '0');
+    if (Date.now() - lastMs < 15_000) {
+      return false;
+    }
+    window.sessionStorage.setItem(CHUNK_RELOAD_GUARD_KEY, String(Date.now()));
+  } catch {
+    // 忽略 sessionStorage 異常
+  }
+  window.location.reload();
+  return true;
+}
+
+/**
+ * 帶自動重整保護的 React.lazy：
+ * 當網站剛剛發佈新版本、舊分頁嘗試載入已更名的分包 JS 時，自動重新整理一次取得最新程式，徹底杜絕「白畫面要手動 Refresh」。
+ */
+function lazyWithRetry<T extends ComponentType<any>>(
+  loader: () => Promise<{ default: T }>,
+) {
+  return lazy(() =>
+    loader().catch((err) => {
+      if (isChunkLoadError(err) && triggerSafeOneTimeReload()) {
+        // 保持 pending 狀態直到瀏覽器完成 reload，避免閃現錯誤畫面
+        return new Promise<{ default: T }>(() => {});
+      }
+      throw err;
+    }),
+  );
+}
+
+class AppErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; message: string }
+> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false, message: '' };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || '頁面載入發生異常' };
+  }
+
+  componentDidCatch(error: Error, _info: ErrorInfo) {
+    if (isChunkLoadError(error)) {
+      triggerSafeOneTimeReload();
+    }
+  }
+
+  render() {
+    if (!this.state.hasError) return this.props.children;
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#F6F2EA] px-6 text-center text-[#1C1917]">
+        <div className="max-w-sm rounded-3xl border border-[#DDD4C7] bg-[#FAF8F4] p-7 shadow-sm">
+          <p className="text-base font-bold text-[#1C1917]">頁面需要更新</p>
+          <p className="mt-2 text-xs leading-relaxed text-[#6E6259]">
+            系統剛剛更新了最新版本，或暫時未能載入頁面資源。請點下方按鈕重新整理即可恢復正常。
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#537B9C] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#466B8A]"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            立即重新整理
+          </button>
+        </div>
+      </div>
+    );
+  }
+}
+
 // 按路由懶加載（Code Splitting）：學生端開啟 /student 或 /l/ 時免下載老師批改、Excel、PDF 匯出等大型模組，大幅加快學校 Wi-Fi 初次載入速度
-const TeacherAuthGate = lazy(() =>
+const TeacherAuthGate = lazyWithRetry(() =>
   import('@/components/TeacherAuthGate').then((m) => ({ default: m.TeacherAuthGate })),
 );
-const ClassInspectionPage = lazy(() =>
+const ClassInspectionPage = lazyWithRetry(() =>
   import('@/pages/ClassInspectionPage').then((m) => ({ default: m.ClassInspectionPage })),
 );
-const DashboardPage = lazy(() =>
+const DashboardPage = lazyWithRetry(() =>
   import('@/pages/DashboardPage').then((m) => ({ default: m.DashboardPage })),
 );
-const GradingPage = lazy(() =>
+const GradingPage = lazyWithRetry(() =>
   import('@/pages/GradingPage').then((m) => ({ default: m.GradingPage })),
 );
-const PrepPage = lazy(() =>
+const PrepPage = lazyWithRetry(() =>
   import('@/pages/PrepPage').then((m) => ({ default: m.PrepPage })),
 );
-const StudentJoinPage = lazy(() =>
+const StudentJoinPage = lazyWithRetry(() =>
   import('@/pages/StudentJoinPage').then((m) => ({ default: m.StudentJoinPage })),
 );
-const StudentPortalPage = lazy(() =>
+const StudentPortalPage = lazyWithRetry(() =>
   import('@/pages/StudentPortalPage').then((m) => ({ default: m.StudentPortalPage })),
 );
-const StudentReadOnlyPreviewPage = lazy(() =>
+const StudentReadOnlyPreviewPage = lazyWithRetry(() =>
   import('@/pages/StudentReadOnlyPreviewPage').then((m) => ({
     default: m.StudentReadOnlyPreviewPage,
   })),
 );
-const StudentWorkPage = lazy(() =>
+const StudentWorkPage = lazyWithRetry(() =>
   import('@/pages/StudentWorkPage').then((m) => ({ default: m.StudentWorkPage })),
 );
 
@@ -76,11 +173,17 @@ export function App() {
 
   useEffect(() => {
     const onRouteChange = () => setRoute(getCurrentRoute());
+    const onVitePreloadError = (ev: Event) => {
+      ev.preventDefault();
+      triggerSafeOneTimeReload();
+    };
     window.addEventListener('popstate', onRouteChange);
     window.addEventListener('alula:routechange', onRouteChange);
+    window.addEventListener('vite:preloadError', onVitePreloadError);
     return () => {
       window.removeEventListener('popstate', onRouteChange);
       window.removeEventListener('alula:routechange', onRouteChange);
+      window.removeEventListener('vite:preloadError', onVitePreloadError);
     };
   }, []);
 
@@ -249,7 +352,7 @@ export function App() {
   };
 
   return (
-    <>
+    <AppErrorBoundary>
       <Suspense fallback={<RouteLoadingFallback />}>
         {route.kind === 'class-inspect' ? (
           <ClassInspectionPage workCode={route.workCode} token={route.token} />
@@ -291,6 +394,6 @@ export function App() {
           onClose={clearToast}
         />
       )}
-    </>
+    </AppErrorBoundary>
   );
 }
