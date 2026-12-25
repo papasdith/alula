@@ -48,6 +48,7 @@ export function CourseworkGradebookView({
 }: CourseworkGradebookViewProps) {
   const [search, setSearch] = useState('');
   const [modeFilter, setModeFilter] = useState<'all' | 'live' | 'batch'>('all');
+  const [rosterFilter, setRosterFilter] = useState<string>('all');
   const [isLessonListOpen, setIsLessonListOpen] = useState(true);
   const [excludedLessonIds, setExcludedLessonIds] = useState<Set<string>>(() => new Set());
   const [portfolioStudent, setPortfolioStudent] = useState<{
@@ -56,20 +57,50 @@ export function CourseworkGradebookView({
     displayName: string;
   } | null>(null);
 
+  // 統計目前清單內出現的 Roster（學年／班別），供頂部按 Roster 一鍵篩選
+  const rosterOptions = useMemo(() => {
+    if (!rosterRegistry) return { items: [] as Array<{ id: string; label: string; count: number }>, unassignedCount: 0 };
+    const counts = new Map<string, number>();
+    let unassignedCount = 0;
+    for (const b of bundles) {
+      const rid = rosterRegistry.lessonRosterMap[b.lesson.id];
+      if (rid && rosterRegistry.rosters.some((r) => r.id === rid)) {
+        counts.set(rid, (counts.get(rid) ?? 0) + 1);
+      } else {
+        unassignedCount += 1;
+      }
+    }
+    const items = rosterRegistry.rosters
+      .filter((r) => (counts.get(r.id) ?? 0) > 0)
+      .map((r) => ({ id: r.id, label: formatRosterLabel(r), count: counts.get(r.id) ?? 0 }));
+    return { items, unassignedCount };
+  }, [bundles, rosterRegistry]);
+
+  const rosterFilteredBundles = useMemo(() => {
+    if (rosterFilter === 'all' || !rosterRegistry) return bundles;
+    if (rosterFilter === '__unassigned__') {
+      return bundles.filter((b) => {
+        const rid = rosterRegistry.lessonRosterMap[b.lesson.id];
+        return !rid || !rosterRegistry.rosters.some((r) => r.id === rid);
+      });
+    }
+    return bundles.filter((b) => rosterRegistry.lessonRosterMap[b.lesson.id] === rosterFilter);
+  }, [bundles, rosterFilter, rosterRegistry]);
+
   const liveBundles = useMemo(
-    () => bundles.filter((b) => b.lesson.mode !== 'batch'),
-    [bundles],
+    () => rosterFilteredBundles.filter((b) => b.lesson.mode !== 'batch'),
+    [rosterFilteredBundles],
   );
   const batchBundles = useMemo(
-    () => bundles.filter((b) => b.lesson.mode === 'batch'),
-    [bundles],
+    () => rosterFilteredBundles.filter((b) => b.lesson.mode === 'batch'),
+    [rosterFilteredBundles],
   );
 
   const modeFilteredBundles = useMemo(() => {
     if (modeFilter === 'live') return liveBundles;
     if (modeFilter === 'batch') return batchBundles;
-    return bundles;
-  }, [bundles, liveBundles, batchBundles, modeFilter]);
+    return rosterFilteredBundles;
+  }, [rosterFilteredBundles, liveBundles, batchBundles, modeFilter]);
 
   const activeBundles = useMemo(
     () => modeFilteredBundles.filter((b) => !excludedLessonIds.has(b.lesson.id)),
@@ -247,7 +278,7 @@ export function CourseworkGradebookView({
               <div className="inline-flex items-center rounded-xl border border-[#E6E5DF] bg-[#F4F3EF] p-0.5 text-[11px] font-bold">
                 {(
                   [
-                    { id: 'all', label: `全部 (${bundles.length})` },
+                    { id: 'all', label: `全部 (${rosterFilteredBundles.length})` },
                     { id: 'live', label: `互動課堂 Live (${liveBundles.length})` },
                     { id: 'batch', label: `批次批改 Batch (${batchBundles.length})` },
                   ] as const
@@ -271,6 +302,26 @@ export function CourseworkGradebookView({
                   );
                 })}
               </div>
+              {rosterOptions.items.length > 0 && (
+                <select
+                  aria-label="按學年或班別（Roster）篩選功課"
+                  value={rosterFilter}
+                  onChange={(e) => setRosterFilter(e.target.value)}
+                  className="rounded-xl border border-[#E6E5DF] bg-[#FAF9F6] px-2.5 py-1 text-[11px] font-bold text-[#383B38] outline-none focus:border-[#537B9C]"
+                >
+                  <option value="all">全部學年／班別（{bundles.length}）</option>
+                  {rosterOptions.items.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.label}（{r.count}）
+                    </option>
+                  ))}
+                  {rosterOptions.unassignedCount > 0 && (
+                    <option value="__unassigned__">
+                      未歸類班別（{rosterOptions.unassignedCount}）
+                    </option>
+                  )}
+                </select>
+              )}
             </div>
             <div className="flex items-center gap-2 text-[11px] font-bold">
               <button
@@ -372,20 +423,24 @@ export function CourseworkGradebookView({
                                 {isBatch ? 'Batch' : 'Live'}
                               </span>
                               <span className="truncate font-bold">{b.lesson.title}</span>
-                              {assignedRoster && (
-                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E6E5DF] bg-[#F8F6F1] px-2 py-0.5 text-[10px] font-bold text-[#5C605C]">
-                                  <span
-                                    className="h-1.5 w-1.5 rounded-full bg-[#CE8461]"
-                                  />
-                                  <span>{formatRosterLabel(assignedRoster)}</span>
-                                </span>
-                              )}
                             </div>
-                            <div className="flex shrink-0 items-center gap-2 text-[11px] font-semibold text-[#8C7A6B]">
-                              <span className="font-mono text-[10px]">{b.lesson.workCode}</span>
-                              <span className="hidden sm:inline">
-                                · {b.students.length} 人
-                              </span>
+                            <div className="flex shrink-0 items-center gap-3 text-[11px] font-semibold text-[#8C7A6B]">
+                              <div className="hidden w-36 justify-end sm:flex">
+                                {assignedRoster ? (
+                                  <span className="inline-flex max-w-full items-center gap-1 truncate rounded-full border border-[#E6E5DF] bg-[#F8F6F1] px-2 py-0.5 text-[10px] font-bold text-[#5C605C]">
+                                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#CE8461]" />
+                                    <span className="truncate">{formatRosterLabel(assignedRoster)}</span>
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] text-[#C5BEB2]">—</span>
+                                )}
+                              </div>
+                              <div className="flex w-28 items-center justify-end gap-1.5">
+                                <span className="font-mono text-[10px]">{b.lesson.workCode}</span>
+                                <span className="hidden sm:inline">
+                                  · {b.students.length} 人
+                                </span>
+                              </div>
                             </div>
                           </label>
                         );
