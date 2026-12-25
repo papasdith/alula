@@ -2866,7 +2866,7 @@ export function GradingPage() {
               type="button"
               onClick={() => setShowCorrectionLayer((v) => !v)}
               title="顯示或隱藏學生的綠色改正層"
-              className={`absolute top-2 right-3 z-25 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-extrabold shadow-xs backdrop-blur-xs transition ${
+              className={`absolute top-11 right-2.5 z-25 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-extrabold shadow-xs backdrop-blur-xs transition xl:top-2.5 xl:right-3 ${
                 showCorrectionLayer
                   ? 'border-emerald-300 bg-emerald-50/95 text-emerald-800'
                   : 'border-[#DCDCD5] bg-white/90 text-[#6E6259]'
