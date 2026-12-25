@@ -1087,3 +1087,76 @@ export async function exportStudentPdf(params: ExportStudentPdfParams): Promise<
     onProgress: params.onProgress,
   });
 }
+
+export interface TermPortfolioLessonEntry {
+  lessonTitle: string;
+  documents: readonly LessonDocument[];
+  pages: readonly Page[];
+  zones: readonly AnswerZone[];
+  zoneScoreMap: ReadonlyMap<string, number | null>;
+  totalEarned: number | null;
+  totalMax: number;
+  studentPageData: readonly StudentPageData[];
+}
+
+/**
+ * 學期級「學生全學期作品集 PDF」一鍵合併匯出（家長日／科主任查簿專用）：
+ * - 依時間順將該生全學期已繳交／已批改功課全部合併為單一高清 PDF
+ * - 每份功課自動帶上該功課專屬頁首（總分或功課名＋學生姓名＋頁碼）及原卷／紅筆／改正層
+ */
+export async function exportStudentTermPortfolioPdf(params: {
+  studentDisplayName: string;
+  lessons: readonly TermPortfolioLessonEntry[];
+  onProgress?: (lessonIndex: number, totalLessons: number, lessonTitle: string) => void;
+}): Promise<void> {
+  const validLessons = params.lessons.filter((l) => l.pages.length > 0);
+  if (validLessons.length === 0) {
+    throw new Error('該學生目前沒有可匯出的已繳交功課頁面。');
+  }
+
+  const { PDFDocument } = await import('pdf-lib');
+  const pdfDoc = await PDFDocument.create();
+  const imageCache = new Map<string, HTMLImageElement>();
+
+  for (let i = 0; i < validLessons.length; i += 1) {
+    const entry = validLessons[i];
+    params.onProgress?.(i + 1, validLessons.length, entry.lessonTitle);
+
+    const orderedPages = resolveOrderedPages(entry.documents, entry.pages, 'all_docs', null, null);
+    if (orderedPages.length === 0) continue;
+
+    const hasAnyScore =
+      (entry.totalEarned !== null && entry.totalEarned > 0) ||
+      Array.from(entry.zoneScoreMap.values()).some((v) => v !== null && v > 0);
+
+    await appendStudentPagesToPdfDoc({
+      pdfDoc,
+      orderedPages,
+      lessonTitle: entry.lessonTitle,
+      labelName: params.studentDisplayName,
+      zones: entry.zones,
+      zoneScoreMap: entry.zoneScoreMap,
+      totalEarned: entry.totalEarned,
+      totalMax: entry.totalMax,
+      studentPageData: entry.studentPageData,
+      options: {
+        scope: 'all_docs',
+        includeStudentLayer: true,
+        includeFeedbackLayer: true,
+        includeStickers: true,
+        includeScoreBoxes: hasAnyScore,
+        includeMasterLayer: true,
+        includeHeaderSummary: true,
+        includeSidePanel: false,
+        anonymousMode: false,
+      },
+      imageCache,
+    });
+  }
+
+  const pdfBytes = await pdfDoc.save();
+  const blob = new Blob([pdfBytes as unknown as BlobPart], { type: 'application/pdf' });
+  const safeStu = sanitizeFileName(params.studentDisplayName, '學生');
+  const dateTag = new Date().toISOString().slice(0, 10);
+  triggerBlobDownload(blob, `${safeStu}_全學期作品集_${dateTag}.pdf`);
+}

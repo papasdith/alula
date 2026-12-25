@@ -35,6 +35,7 @@ import {
   createDualTrackLessonSubscription,
   type LessonRealtimeHandlers,
 } from './realtimeSync';
+import { deleteR2Keys, extractR2KeyFromUrl } from './r2Manage';
 
 // ---------------------------------------------------------------------------
 // Row -> Domain Mappers
@@ -963,8 +964,58 @@ export const cloudLessonRepo = {
 
   async deleteLesson(lessonId: string): Promise<void> {
     const sb = requireSupabase();
+
+    // 刪除前先收集此功課所有在 Cloudflare R2 上的檔案 Key（底圖、PDF、語音、圖片貼紙），刪完後自動同步清理以保護 10GB 免費額度
+    const r2KeysToDelete: string[] = [];
+    try {
+      const [docsRes, stuRes] = await Promise.all([
+        sb.from('documents').select('id').eq('lesson_id', lessonId),
+        sb.from('student_docs').select('id').eq('lesson_id', lessonId),
+      ]);
+      const docIds = ((docsRes.data ?? []) as Array<{ id: string }>).map((d) => d.id);
+      const stuIds = ((stuRes.data ?? []) as Array<{ id: string }>).map((s) => s.id);
+
+      if (docIds.length > 0) {
+        const { data: pagesData } = await sb
+          .from('pages')
+          .select('base_image_url')
+          .in('document_id', docIds);
+        for (const p of (pagesData ?? []) as Array<{ base_image_url?: string | null }>) {
+          const k = extractR2KeyFromUrl(p.base_image_url);
+          if (k) r2KeysToDelete.push(k);
+        }
+      }
+      if (stuIds.length > 0) {
+        const { data: spdData } = await sb
+          .from('student_page_data')
+          .select('custom_base_image_url, stickers')
+          .in('student_doc_id', stuIds);
+        for (const pd of (spdData ?? []) as Array<{
+          custom_base_image_url?: string | null;
+          stickers?: Array<{ audioUrl?: string; imageUrl?: string }> | null;
+        }>) {
+          const k = extractR2KeyFromUrl(pd.custom_base_image_url);
+          if (k) r2KeysToDelete.push(k);
+          if (Array.isArray(pd.stickers)) {
+            for (const st of pd.stickers) {
+              const ak = extractR2KeyFromUrl(st?.audioUrl);
+              if (ak) r2KeysToDelete.push(ak);
+              const ik = extractR2KeyFromUrl(st?.imageUrl);
+              if (ik) r2KeysToDelete.push(ik);
+            }
+          }
+        }
+      }
+    } catch {
+      // 收集 R2 key 失敗絕不阻斷功課刪除
+    }
+
     const { error } = await sb.from('lessons').delete().eq('id', lessonId);
     if (error) throw new Error(`刪除功課失敗：${error.message}`);
+
+    if (r2KeysToDelete.length > 0) {
+      void deleteR2Keys(r2KeysToDelete);
+    }
   },
 
   async addCustomComment(lessonId: string, rawText: string): Promise<CustomCommentSticker[]> {

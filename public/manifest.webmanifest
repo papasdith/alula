@@ -1,0 +1,37 @@
+{
+  "name": "Alula · 中文科互動工作紙與實時課堂批改",
+  "short_name": "Alula",
+  "description": "香港中學中文科 iPad 互動工作紙、實時課堂批改與學生成長檔案平台",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F6F2EA",
+  "theme_color": "#FAF6EE",
+  "icons": [
+    {
+      "src": "/alula-mark.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/alula-logo.jpg",
+      "sizes": "192x192",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "學生功課一覽表",
+      "short_name": "學生入口",
+      "url": "/student"
+    },
+    {
+      "name": "老師工作台",
+      "short_name": "老師入口",
+      "url": "/"
+    }
+  ]
+}

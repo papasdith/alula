@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import {
   Bookmark,
+  Download,
   ExternalLink,
+  Loader2,
   MessageSquareText,
   PenTool,
   Printer,
@@ -12,11 +14,16 @@ import {
 import {
   buildStudentPreviewPath,
   calculateStudentLessonScore,
+  computeEffectiveLessonScore,
+  extractStudentRubricBreakdown,
   getStickerDefinition,
+  isRubricMetaSticker,
+  resolveLessonScoringConfig,
   stripEmailFromName,
   type StickerItem,
 } from '@/core';
 import type { LessonWorkspaceBundle } from '@/core/storage';
+import { exportStudentTermPortfolioPdf } from '@/canvas/exportStudentPdf';
 import { VoiceAudioPlayer } from './VoiceAudioPlayer';
 
 export interface StudentPortfolioModalProps {
@@ -59,6 +66,8 @@ export function StudentPortfolioModal({
 }: StudentPortfolioModalProps) {
   const [filter, setFilter] = useState<PortfolioFilter>('all');
   const [hoveredChartIdx, setHoveredChartIdx] = useState<number | null>(null);
+  const [exportingPdfMsg, setExportingPdfMsg] = useState<string | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const cleanName = stripEmailFromName(displayName) || displayName;
   const fullStudentTitle = studentNo ? `${studentNo} ${cleanName}` : cleanName;
@@ -76,11 +85,15 @@ export function StudentPortfolioModal({
         return {
           bundle,
           student: null,
+          stuPd: [] as LessonWorkspaceBundle['studentPageData'],
+          zoneScoreMap: new Map<string, number | null>(),
           submitted: false,
           score: null as number | null,
           maxScore,
           pct: null as number | null,
           bookmarks: [] as StickerItem[],
+          commentStickers: [] as StickerItem[],
+          typoCount: 0,
           pins: [] as StickerItem[],
           voiceCount: 0,
           previewUrl: null as string | null,
@@ -98,17 +111,50 @@ export function StudentPortfolioModal({
         scoreRecords: stuScores,
       });
 
+      const zoneScoreMap = new Map<string, number | null>();
+      for (const ds of summary.documentSummaries) {
+        for (const zs of ds.zoneScores) {
+          zoneScoreMap.set(zs.zone.id, zs.score);
+        }
+      }
+      const scoringConfig = resolveLessonScoringConfig(bundle.lesson);
+      const rawRubric = extractStudentRubricBreakdown(stuPd, stu.id);
+      const eff = computeEffectiveLessonScore({
+        config: scoringConfig,
+        rawEarned: summary.totalScore,
+        rawMax: summary.maxScore,
+        manualTotalScore: stu.manualTotalScore ?? null,
+        zones: bundle.zones,
+        zoneScoreMap,
+        rubricBreakdown: rawRubric,
+      });
+
       const hasWork = stuPd.some(
-        (pd) => pd.studentStrokes.length > 0 || pd.studentTexts.length > 0,
+        (pd) =>
+          pd.studentStrokes.length > 0 ||
+          pd.studentTexts.length > 0 ||
+          (pd.correctionStrokes?.length ?? 0) > 0 ||
+          (pd.correctionTexts?.length ?? 0) > 0,
       );
-      const effectiveMax = summary.maxScore > 0 ? summary.maxScore : maxScore;
+      const effectiveMax = eff.max > 0 ? eff.max : maxScore;
+      const effectiveScore = eff.earned !== null && eff.earned > 0 ? eff.earned : null;
       const pct =
-        summary.totalScore !== null && effectiveMax > 0
-          ? Math.round((summary.totalScore / effectiveMax) * 100)
+        effectiveScore !== null && effectiveMax > 0
+          ? Math.round((effectiveScore / effectiveMax) * 100)
           : null;
 
-      const allStickers = stuPd.flatMap((pd) => pd.stickers);
+      const allStickers = stuPd.flatMap((pd) => pd.stickers).filter((st) => !isRubricMetaSticker(st));
       const bookmarks = allStickers.filter((st) => st.category === 'tag');
+      const commentStickers = allStickers.filter(
+        (st) => st.category === 'comment' && st.label.trim() !== '',
+      );
+      const typoCount = allStickers.filter(
+        (st) =>
+          st.presetId === 'typo_box' ||
+          st.presetId === 'tag_typo' ||
+          st.label.includes('錯別字') ||
+          st.label === '□',
+      ).length;
       const pins = allStickers.filter(
         (st) => st.category === 'pin' && (st.label.trim() !== '' || Boolean(st.audioUrl)),
       );
@@ -117,11 +163,15 @@ export function StudentPortfolioModal({
       return {
         bundle,
         student: stu,
-        submitted: hasWork || summary.totalScore !== null || allStickers.length > 0,
-        score: summary.totalScore,
+        stuPd,
+        zoneScoreMap,
+        submitted: hasWork || effectiveScore !== null || allStickers.length > 0,
+        score: effectiveScore,
         maxScore: effectiveMax,
         pct,
         bookmarks,
+        commentStickers,
+        typoCount,
         pins,
         voiceCount,
         previewUrl: buildStudentPreviewPath(bundle.lesson.workCode, stu.studentKey),
@@ -137,11 +187,18 @@ export function StudentPortfolioModal({
         ? Math.round(pctPoints.reduce((acc, t) => acc + (t.pct ?? 0), 0) / pctPoints.length)
         : null;
     const bookmarkCounts = new Map<string, number>();
+    const commentCounts = new Map<string, number>();
     let totalVoice = 0;
+    let totalTypos = 0;
     for (const item of timeline) {
       totalVoice += item.voiceCount;
+      totalTypos += item.typoCount;
       for (const b of item.bookmarks) {
         bookmarkCounts.set(b.label, (bookmarkCounts.get(b.label) ?? 0) + 1);
+      }
+      for (const c of item.commentStickers) {
+        const clean = c.label.trim();
+        if (clean) commentCounts.set(clean, (commentCounts.get(clean) ?? 0) + 1);
       }
     }
     return {
@@ -149,9 +206,46 @@ export function StudentPortfolioModal({
       totalCount: timeline.length,
       avgPct,
       bookmarkCounts: Array.from(bookmarkCounts.entries()).sort((a, b) => b[1] - a[1]),
+      topComments: Array.from(commentCounts.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 8),
+      totalTypos,
       totalVoice,
     };
   }, [timeline]);
+
+  const handleExportTermPdf = async () => {
+    if (exportingPdfMsg) return;
+    const submittedItems = timeline.filter((t) => t.submitted && t.student && t.bundle.pages.length > 0);
+    if (submittedItems.length === 0) {
+      setExportError('該學生暫未有已繳交的功課可供匯出。');
+      return;
+    }
+    setExportError(null);
+    setExportingPdfMsg(`正在準備打包 ${submittedItems.length} 份功課…`);
+    try {
+      await exportStudentTermPortfolioPdf({
+        studentDisplayName: fullStudentTitle,
+        lessons: submittedItems.map((item) => ({
+          lessonTitle: item.bundle.lesson.title,
+          documents: item.bundle.documents,
+          pages: item.bundle.pages,
+          zones: item.bundle.zones,
+          zoneScoreMap: item.zoneScoreMap,
+          totalEarned: item.score,
+          totalMax: item.maxScore,
+          studentPageData: item.stuPd,
+        })),
+        onProgress: (idx, total, title) => {
+          setExportingPdfMsg(`正在打包第 ${idx}/${total} 份：${title}`);
+        },
+      });
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : '匯出全學期作品集 PDF 失敗');
+    } finally {
+      setExportingPdfMsg(null);
+    }
+  };
 
   // 走勢圖資料點（僅含已評分且有滿分的功課）
   const chartPoints = useMemo(
@@ -243,11 +337,25 @@ export function StudentPortfolioModal({
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={Boolean(exportingPdfMsg) || stats.submittedCount === 0}
+              onClick={() => void handleExportTermPdf()}
+              title="將該生全學期所有已繳交／已批改功課合併為單一高清 PDF（家長日／科主任查簿專用）"
+              className="inline-flex items-center gap-1.5 rounded-[8px] bg-[#537B9C] px-3 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-[#446785] disabled:opacity-50"
+            >
+              {exportingPdfMsg ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Download className="h-3.5 w-3.5" />
+              )}
+              <span>{exportingPdfMsg ? exportingPdfMsg : '一鍵匯出全學期作品集 PDF'}</span>
+            </button>
             <button
               type="button"
               onClick={() => window.print()}
-              title="列印或另存 PDF（適合家長日展示）"
+              title="列印或另存摘要（適合家長日展示）"
               className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#DCDCD5] bg-white px-3 py-1.5 text-xs font-bold text-[#2F3330] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4]"
             >
               <Printer className="h-3.5 w-3.5 text-[#537B9C]" />
@@ -263,6 +371,11 @@ export function StudentPortfolioModal({
             </button>
           </div>
         </div>
+        {exportError && (
+          <div className="border-b border-rose-200 bg-rose-50 px-5 py-2 text-xs font-semibold text-rose-700">
+            {exportError}
+          </div>
+        )}
 
         {/* 主體捲動區 */}
         <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
@@ -297,24 +410,55 @@ export function StudentPortfolioModal({
             </div>
           </div>
 
-          {/* 書籤分布標籤 */}
-          {stats.bookmarkCounts.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[#E6E5DF] bg-white px-4 py-2.5">
-              <span className="mr-1 inline-flex items-center gap-1 text-xs font-extrabold text-[#4A4D4A]">
-                <Bookmark className="h-3.5 w-3.5 text-[#537B9C]" />
-                全學期書籤統計：
-              </span>
-              {stats.bookmarkCounts.map(([label, count]) => (
-                <span
-                  key={label}
-                  className="inline-flex items-center gap-1 rounded-[7px] border border-[#E6E5DF] bg-[#F8F9F7] px-2.5 py-0.5 text-xs font-bold text-[#2F3330]"
-                >
-                  <span>{label}</span>
-                  <span className="rounded bg-[#EBF2F7] px-1.5 py-0.2 text-[10px] font-black text-[#355570]">
-                    ×{count}
+          {/* 書籤、錯別字與高頻評語統計 */}
+          {(stats.bookmarkCounts.length > 0 || stats.totalTypos > 0 || stats.topComments.length > 0) && (
+            <div className="space-y-2 rounded-xl border border-[#E6E5DF] bg-white px-4 py-3">
+              {(stats.bookmarkCounts.length > 0 || stats.totalTypos > 0) && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 inline-flex items-center gap-1 text-xs font-extrabold text-[#4A4D4A]">
+                    <Bookmark className="h-3.5 w-3.5 text-[#537B9C]" />
+                    全學期書籤與錯別字：
                   </span>
-                </span>
-              ))}
+                  {stats.totalTypos > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded-[7px] border border-[#E8C5BE] bg-[#FCF6F5] px-2.5 py-0.5 text-xs font-bold text-[#B55647]">
+                      <span>錯別字標記</span>
+                      <span className="rounded bg-white/80 px-1.5 py-0.2 text-[10px] font-black">
+                        ×{stats.totalTypos}
+                      </span>
+                    </span>
+                  )}
+                  {stats.bookmarkCounts.map(([label, count]) => (
+                    <span
+                      key={label}
+                      className="inline-flex items-center gap-1 rounded-[7px] border border-[#E6E5DF] bg-[#F8F9F7] px-2.5 py-0.5 text-xs font-bold text-[#2F3330]"
+                    >
+                      <span>{label}</span>
+                      <span className="rounded bg-[#EBF2F7] px-1.5 py-0.2 text-[10px] font-black text-[#355570]">
+                        ×{count}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              )}
+              {stats.topComments.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 inline-flex items-center gap-1 text-xs font-extrabold text-[#4A4D4A]">
+                    <MessageSquareText className="h-3.5 w-3.5 text-[#4A6B57]" />
+                    高頻評語貼紙：
+                  </span>
+                  {stats.topComments.map(([label, count]) => (
+                    <span
+                      key={label}
+                      className="inline-flex items-center gap-1 rounded-[7px] border border-[#CFDCD4] bg-[#EDF3EF] px-2.5 py-0.5 text-xs font-bold text-[#2F4A39]"
+                    >
+                      <span>{label}</span>
+                      <span className="rounded bg-white/80 px-1.5 py-0.2 text-[10px] font-black text-[#4A6B57]">
+                        ×{count}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

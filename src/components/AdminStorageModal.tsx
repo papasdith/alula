@@ -16,6 +16,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Square,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -33,10 +34,15 @@ import {
   type StorageProviderKind,
 } from '@/core';
 import {
+  collectActiveR2KeysFromSupabase,
+  deleteR2Keys,
+  fetchR2StorageStats,
+  formatBytesCompact,
   getSupabaseClient,
   lessonRepo,
   loadAccessWhitelists,
   saveAccessWhitelists,
+  type R2StorageStats,
 } from '@/core/storage';
 
 export interface AdminStorageModalProps {
@@ -118,11 +124,79 @@ export function AdminStorageModal({
     text: string;
   } | null>(null);
 
-  // ── 分頁 3：儲存與連線狀態 ──
+  // ── 分頁 3：儲存與連線狀態（含 Cloudflare R2 免費額度護盾） ──
   const [showScriptUrl, setShowScriptUrl] = useState(false);
   const [testState, setTestState] = useState<'idle' | 'testing' | 'ok' | 'fail'>('idle');
   const [testMsg, setTestMsg] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
+  const [r2Stats, setR2Stats] = useState<R2StorageStats | null>(null);
+  const [r2Loading, setR2Loading] = useState(false);
+  const [r2Cleaning, setR2Cleaning] = useState(false);
+  const [r2OrphanKeys, setR2OrphanKeys] = useState<Array<{ key: string; size: number }> | null>(null);
+  const [r2Message, setR2Message] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const handleScanR2Usage = async () => {
+    setR2Loading(true);
+    setR2Message(null);
+    try {
+      const [stats, activeKeys] = await Promise.all([
+        fetchR2StorageStats(),
+        collectActiveR2KeysFromSupabase(),
+      ]);
+      setR2Stats(stats);
+      if (stats.enabled) {
+        const orphans = stats.objects.filter((o) => !activeKeys.has(o.key));
+        setR2OrphanKeys(orphans);
+        const orphanBytes = orphans.reduce((acc, o) => acc + o.size, 0);
+        setR2Message({
+          kind: 'ok',
+          text:
+            orphans.length > 0
+              ? `掃描完成：發現 ${orphans.length} 個孤兒檔案（共 ${formatBytesCompact(orphanBytes)}），可一鍵清理騰出免費空間。`
+              : `掃描完成：R2 檔案全部使用中，目前沒有孤兒垃圾檔！`,
+        });
+      } else {
+        setR2OrphanKeys(null);
+        setR2Message({
+          kind: 'err',
+          text: '尚未偵測到 Vercel R2 環境變數（設定好 R2_ACCOUNT_ID / ACCESS_KEY / SECRET / BUCKET / PUBLIC_URL 後即可即時監控）。',
+        });
+      }
+    } catch (err) {
+      setR2Message({
+        kind: 'err',
+        text: err instanceof Error ? err.message : '掃描 R2 用量失敗',
+      });
+    } finally {
+      setR2Loading(false);
+    }
+  };
+
+  const handlePurgeR2Orphans = async () => {
+    if (!r2OrphanKeys || r2OrphanKeys.length === 0 || r2Cleaning) return;
+    const orphanBytes = r2OrphanKeys.reduce((acc, o) => acc + o.size, 0);
+    const ok = window.confirm(
+      `確定永久清理 ${r2OrphanKeys.length} 個未被引用的 R2 孤兒檔案（釋放約 ${formatBytesCompact(orphanBytes)}）？\n\n此操作不會影響任何現存功課與學生資料。`,
+    );
+    if (!ok) return;
+    setR2Cleaning(true);
+    setR2Message(null);
+    try {
+      const deleted = await deleteR2Keys(r2OrphanKeys.map((o) => o.key));
+      setR2Message({
+        kind: 'ok',
+        text: `已清理 ${deleted} 個 R2 孤兒檔案，正在重新計算空間…`,
+      });
+      await handleScanR2Usage();
+    } catch (err) {
+      setR2Message({
+        kind: 'err',
+        text: err instanceof Error ? err.message : '清理孤兒檔案失敗',
+      });
+    } finally {
+      setR2Cleaning(false);
+    }
+  };
 
   useEffect(() => {
     void pullAdminStorageConfigFromCloud().then((fresh) => {
@@ -899,6 +973,92 @@ export function AdminStorageModal({
               </div>
             ) : (
               <div className="flex-1 space-y-4 overflow-y-auto p-5">
+                {/* 0. Cloudflare R2 免費額度護盾（10GB 免費上限＋孤兒檔自動清理） */}
+                <div className="rounded-2xl border border-[#CAD8E4] bg-[#F4F8FB] p-4">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#22394D]">
+                      <ShieldCheck className="h-4 w-4 text-[#355570]" />
+                      <span>Cloudflare R2 免費額度護盾（10 GB 免費上限 · 刪除功課自動清舊檔）</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={r2Loading || r2Cleaning}
+                        onClick={() => void handleScanR2Usage()}
+                        className="inline-flex items-center gap-1 rounded-xl border border-[#C2D4E3] bg-white px-2.5 py-1 text-[11px] font-bold text-[#355570] transition hover:bg-[#EBF2F7] disabled:opacity-50"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${r2Loading ? 'animate-spin' : ''}`} />
+                        <span>{r2Loading ? '掃描中…' : '掃描 R2 用量與孤兒檔'}</span>
+                      </button>
+                      {r2OrphanKeys && r2OrphanKeys.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={r2Cleaning}
+                          onClick={() => void handlePurgeR2Orphans()}
+                          className="inline-flex items-center gap-1 rounded-xl bg-[#B55647] px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-[#9D4638] disabled:opacity-50"
+                        >
+                          {r2Cleaning ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-3 w-3" />
+                          )}
+                          <span>一鍵清理 {r2OrphanKeys.length} 個孤兒檔</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {r2Stats?.enabled ? (
+                    <div className="space-y-2 rounded-xl border border-[#D4E0EA] bg-white p-3">
+                      <div className="flex items-center justify-between text-xs font-bold">
+                        <span className="text-[#2F3330]">
+                          已用空間：{formatBytesCompact(r2Stats.totalBytes)} / 10 GB（{r2Stats.objectCount} 個檔案）
+                        </span>
+                        <span
+                          className={
+                            r2Stats.usagePercent >= 85
+                              ? 'text-[#B55647]'
+                              : r2Stats.usagePercent >= 65
+                                ? 'text-[#9A5B13]'
+                                : 'text-[#3F5F4B]'
+                          }
+                        >
+                          {r2Stats.usagePercent.toFixed(2)}%
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-[#ECEAE3]">
+                        <div
+                          style={{ width: `${Math.max(1.5, Math.min(100, r2Stats.usagePercent))}%` }}
+                          className={`h-full rounded-full transition-all ${
+                            r2Stats.usagePercent >= 85
+                              ? 'bg-[#B55647]'
+                              : r2Stats.usagePercent >= 65
+                                ? 'bg-[#D9913B]'
+                                : 'bg-[#587865]'
+                          }`}
+                        />
+                      </div>
+                      <p className="text-[11px] text-[#6E6259]">
+                        刪除任何功課時，系統會自動同步刪除 R2 上的對應圖片與 PDF；定期點「掃描」即可清除重傳殘留的孤兒檔案，長保免費額度內。
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-[#5C666F]">
+                      點右上角「掃描 R2 用量與孤兒檔」即可即時檢查目前 Cloudflare R2 已用空間，並一鍵清除已刪除功課殘留的實體檔案。
+                    </p>
+                  )}
+
+                  {r2Message && (
+                    <p
+                      className={`mt-2 text-[11px] font-semibold ${
+                        r2Message.kind === 'ok' ? 'text-[#3F5F4B]' : 'text-[#B55647]'
+                      }`}
+                    >
+                      {r2Message.text}
+                    </p>
+                  )}
+                </div>
+
                 {/* 1. 私人 Google Drive Apps Script 網址（預設遮罩保護） */}
                 <div className="rounded-2xl border border-[#E6E5DF] bg-white p-4">
                   <div className="mb-1.5 flex items-center justify-between gap-2">

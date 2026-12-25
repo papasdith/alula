@@ -102,6 +102,10 @@ export function StudentWorkPage({
   const [penWidthRatio, setPenWidthRatio] = useState(0.0034);
   const [highlighterWidthRatio, setHighlighterWidthRatio] = useState(0.02);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine,
+  );
+  const [pendingOfflineCount, setPendingOfflineCount] = useState<number>(0);
   const [realtimeState, setRealtimeState] = useState<RealtimeConnectionState>('connecting');
   const [dismissedQuickStampIds, setDismissedQuickStampIds] = useState<string[]>([]);
   const [classroomControl, setClassroomControl] = useState<ClassroomControlState>({
@@ -269,16 +273,58 @@ export function StudentWorkPage({
         void syncLatestStudentWorkspace();
       }
     };
+    const refreshPendingDraftCount = () => {
+      if (!student?.id) return;
+      setPendingOfflineCount(loadPendingStudentLocalDrafts(student.id).length);
+    };
+    const onOffline = () => {
+      setIsOnline(false);
+      refreshPendingDraftCount();
+    };
     const onOnline = () => {
+      setIsOnline(true);
       lastSyncAt = Date.now();
       flushAllPendingWrites();
+      // 斷網恢復後自動補傳本機暫存草稿，確保課室 Wi-Fi 閃斷零筆跡流失
+      if (student?.id) {
+        const drafts = loadPendingStudentLocalDrafts(student.id);
+        setPendingOfflineCount(drafts.length);
+        if (drafts.length > 0) {
+          showToast(`Wi-Fi 已恢復，正在自動補傳 ${drafts.length} 頁暫存筆跡…`, 'info');
+          void Promise.all(
+            drafts.map(async (draft) => {
+              try {
+                await studentRepo.saveStudentLayer({
+                  studentDocId: student.id,
+                  pageId: draft.pageId,
+                  studentStrokes: draft.studentStrokes,
+                  studentTexts: draft.studentTexts,
+                });
+                clearStudentLocalDraftIfUnchanged(student.id, draft.pageId, draft.updatedAt);
+              } catch {
+                // 保留草稿待下次重試
+              }
+            }),
+          ).finally(() => {
+            const left = loadPendingStudentLocalDrafts(student.id).length;
+            setPendingOfflineCount(left);
+            if (left === 0) {
+              showToast('所有離線暫存筆跡已自動同步至雲端', 'success');
+            }
+          });
+        }
+      }
       void syncLatestStudentWorkspace();
     };
+    window.addEventListener('offline', onOffline);
     window.addEventListener('online', onOnline);
     document.addEventListener('visibilitychange', onVisibility);
+    const pendingPoll = window.setInterval(refreshPendingDraftCount, 5000);
     return () => {
+      window.removeEventListener('offline', onOffline);
       window.removeEventListener('online', onOnline);
       document.removeEventListener('visibilitychange', onVisibility);
+      window.clearInterval(pendingPoll);
     };
   }, [bundle?.lesson.id, student?.id, syncLatestStudentWorkspace]);
 
@@ -1066,16 +1112,27 @@ export function StudentWorkPage({
             <h1 className="truncate text-sm font-extrabold text-[#1C1917]">
               {bundle.lesson.title}
             </h1>
-            {saveState === 'saving' && (
+            {!isOnline ? (
+              <span
+                title="目前 Wi-Fi 暫時中斷，你的筆跡已安全暫存在本機，恢復連線後會自動補傳"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800"
+              >
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-500" />
+                離線暫存中{pendingOfflineCount > 0 ? `（待補傳 ${pendingOfflineCount} 頁）` : ''}
+              </span>
+            ) : pendingOfflineCount > 0 ? (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#C2D4E3] bg-[#EBF2F7] px-2 py-0.5 text-[11px] font-bold text-[#355570]">
+                補傳中（{pendingOfflineCount}）…
+              </span>
+            ) : saveState === 'saving' ? (
               <span className="hidden text-[11px] font-semibold text-[#8C7A6B] sm:inline">
                 儲存中…
               </span>
-            )}
-            {saveState === 'saved' && (
+            ) : saveState === 'saved' ? (
               <span className="hidden text-[11px] font-semibold text-[#4A6B57] sm:inline">
                 已自動儲存
               </span>
-            )}
+            ) : null}
           </div>
 
           {/* 右側：已批改總分、頁碼、舉手、個人連結、匯出 PDF */}

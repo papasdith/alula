@@ -15,3 +15,4 @@ export * from './lessonBackupRestore';
 export * from './studentLocalDraft';
 export * from './assetBlobCache';
 export * from './r2Upload';
+export * from './r2Manage';
