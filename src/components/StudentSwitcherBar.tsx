@@ -1118,9 +1118,9 @@ export function WorksheetPaneOverlays({
     <>
       {/* 全螢幕模式已完整保留頂欄所有按鈕與明顯「退出全螢幕」掣，不再於畫布頂部覆蓋模糊浮條 */}
 
-      {/* 右下角精簡快速導覽膠囊（iPad 窄屏自動上移至 bottom-16 避開底部工具箱，寬屏貼底右下角，絕不重疊） */}
+      {/* 快速跳題／跳頁膠囊（iPad 放左上角與右上角縮放膠囊左右對稱，徹底避開底部工具箱與選色條；寬屏貼底右下角） */}
       {questionCount > 0 && onStepQuestion ? (
-        <div className="no-touch-select absolute right-2.5 bottom-16 z-35 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/92 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md xl:bottom-2.5">
+        <div className="no-touch-select absolute top-2.5 left-2.5 z-35 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/92 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md xl:top-auto xl:right-2.5 xl:bottom-2.5 xl:left-auto">
           <button
             type="button"
             disabled={questionCount <= 1}
@@ -1167,7 +1167,7 @@ export function WorksheetPaneOverlays({
         </div>
       ) : (
         pageCount > 1 && (
-          <div className="no-touch-select absolute right-2.5 bottom-16 z-35 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/92 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md xl:bottom-2.5">
+          <div className="no-touch-select absolute top-2.5 left-2.5 z-35 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/92 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md xl:top-auto xl:right-2.5 xl:bottom-2.5 xl:left-auto">
             <button
               type="button"
               disabled={pageCount <= 1}
@@ -1263,7 +1263,7 @@ export function WorksheetPaneOverlays({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="absolute right-3 bottom-36 z-36 flex max-h-72 w-56 flex-col overflow-hidden rounded-2xl border border-[#E7DFD1] bg-white/98 shadow-2xl sm:bottom-32"
+            className="absolute top-12 left-2.5 z-36 flex max-h-72 w-56 flex-col overflow-hidden rounded-2xl border border-[#E7DFD1] bg-white/98 shadow-2xl xl:top-auto xl:right-3 xl:bottom-14 xl:left-auto"
           >
             <div className="flex items-center justify-between border-b border-[#EFE8DB] bg-[#FAF6EE] px-3.5 py-2">
               <span className="text-xs font-extrabold text-[#1C1917]">

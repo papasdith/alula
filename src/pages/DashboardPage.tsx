@@ -1739,9 +1739,9 @@ export function DashboardPage() {
               )}
 
             <div className="overflow-x-auto rounded-2xl border border-[#E6E5DF] bg-white shadow-2xs">
-              <table className="w-full border-collapse text-left">
+              <table className="w-full min-w-[820px] border-collapse text-left">
                 <thead>
-                  <tr className="border-b border-[#E6E5DF] bg-[#F8F9F7] text-[11px] font-extrabold text-[#6B6F6B]">
+                  <tr className="border-b border-[#E6E5DF] bg-[#F8F9F7] text-[11px] font-extrabold whitespace-nowrap text-[#6B6F6B]">
                     <th className="w-10 px-3 py-3 text-center">
                       <input
                         type="checkbox"
@@ -1760,7 +1760,7 @@ export function DashboardPage() {
                         className="h-4 w-4 rounded accent-[#1C1917]"
                       />
                     </th>
-                    <th className="px-3 py-3">功課名稱</th>
+                    <th className="min-w-[180px] px-3 py-3">功課名稱</th>
                     <th className="px-3 py-3">Work Code</th>
                     <th className="px-3 py-3 text-center">頁數 / 學生</th>
                     <th className="hidden px-3 py-3 md:table-cell">最後更新</th>
@@ -1838,20 +1838,20 @@ export function DashboardPage() {
                           )}
                         </div>
                       </td>
-                      <td className="px-3 py-3">
+                      <td className="whitespace-nowrap px-3 py-3">
                         <button
                           type="button"
                           onClick={() => void handleCopyLink(summary.lesson.workCode)}
                           title="點擊複製學生入座連結"
-                          className="rounded-lg bg-[#FAF6EE] px-2 py-1 font-mono text-xs font-medium text-[#1C1917] ring-1 ring-[#E7DFD1] transition hover:bg-[#EFE7DA]"
+                          className="inline-block whitespace-nowrap rounded-lg bg-[#FAF6EE] px-2 py-1 font-mono text-xs font-medium text-[#1C1917] ring-1 ring-[#E7DFD1] transition hover:bg-[#EFE7DA]"
                         >
                           {summary.lesson.workCode}
                         </button>
                       </td>
-                      <td className="px-3 py-3 text-center text-xs font-normal text-[#57534E] tabular-nums">
+                      <td className="whitespace-nowrap px-3 py-3 text-center text-xs font-normal text-[#57534E] tabular-nums">
                         {summary.pageCount} 頁 · {summary.studentCount} 位
                       </td>
-                      <td className="hidden px-3 py-3 text-xs font-normal text-[#8C7A6B] tabular-nums md:table-cell">
+                      <td className="hidden whitespace-nowrap px-3 py-3 text-xs font-normal text-[#8C7A6B] tabular-nums md:table-cell">
                         {formatShortDate(summary.lastUpdatedAt)}
                       </td>
                       <td className="px-4 py-3">
