@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import {
   calculateStudentLessonScore,
+  filterVisibleStudentPages,
   formatCleanStudentLabel,
   getStickerDefinition,
   type AnswerZone,
@@ -453,6 +454,24 @@ export function ClassViewWorkMatrix({
     return map;
   }, [students, documents, pages, zones, studentPageData, scoreRecords]);
 
+  const matrixScrollRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollMatrixHorizontally = (deltaPx: number) => {
+    matrixScrollRef.current?.scrollBy({ left: deltaPx, behavior: 'smooth' });
+  };
+
+  // 每位學生在目前顯示頁集合中真正可見的頁碼（自動隱藏無批註的空白擴充頁）
+  const visiblePageIdsByStudent = useMemo(() => {
+    const rawPages = orderedPages.map((item) => item.page);
+    const map = new Map<string, Set<string>>();
+    for (const stu of students) {
+      const stuPd = studentPageData.filter((pd) => pd.studentDocId === stu.id);
+      const visible = filterVisibleStudentPages(rawPages, stuPd);
+      map.set(stu.id, new Set(visible.map((p) => p.id)));
+    }
+    return map;
+  }, [orderedPages, students, studentPageData]);
+
   // 篩選與排序後的學生列表
   const filteredStudents = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -791,6 +810,32 @@ export function ClassViewWorkMatrix({
             </select>
 
             {/* 三種總覽共用：縮圖放大／縮細控制 */}
+            {mode === 'matrix' && orderedPages.length > 3 && (
+              <div
+                className="inline-flex items-center overflow-hidden rounded-[8px] border border-[#DCDCD5] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
+                title="左右捲動檢視更多頁數"
+              >
+                <button
+                  type="button"
+                  onClick={() => scrollMatrixHorizontally(-Math.max(360, matrixCellWidthPx * 2))}
+                  title="向左捲動頁數"
+                  className="inline-flex h-7 items-center gap-0.5 px-2 text-[11px] font-bold text-[#4A4D4A] transition hover:bg-[#F4F3EF]"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">前頁</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollMatrixHorizontally(Math.max(360, matrixCellWidthPx * 2))}
+                  title="向右捲動檢視後面頁數"
+                  className="inline-flex h-7 items-center gap-0.5 border-l border-[#E6E5DF] px-2 text-[11px] font-bold text-[#4A4D4A] transition hover:bg-[#F4F3EF]"
+                >
+                  <span className="hidden sm:inline">後頁</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            )}
+
             <div
               className="inline-flex items-center overflow-hidden rounded-[8px] border border-[#DCDCD5] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.04)]"
               title="調整三種總覽模式的卷面縮圖大小"
@@ -1228,8 +1273,9 @@ export function ClassViewWorkMatrix({
         )}
       </div>
 
-      {/* 主內容區（按頁總覽／按題總覽支援 iPad 單指左右撥動切頁／切題） */}
+      {/* 主內容區（按頁總覽／按題總覽支援 iPad 單指左右撥動切頁／切題；矩陣模式單一捲動容器讓橫向拉巴常駐視窗底部） */}
       <div
+        ref={matrixScrollRef}
         onTouchStart={(e) => {
           if ((mode !== 'by_page' && mode !== 'by_question') || e.touches.length !== 1) {
             overviewSwipeRef.current = null;
@@ -1258,7 +1304,9 @@ export function ClassViewWorkMatrix({
         onTouchCancel={() => {
           overviewSwipeRef.current = null;
         }}
-        className="min-h-0 flex-1 overflow-auto p-4"
+        className={`min-h-0 flex-1 p-4 ${
+          mode === 'matrix' ? 'overflow-x-scroll overflow-y-auto' : 'overflow-auto'
+        }`}
       >
         {filteredStudents.length === 0 ? (
           <div className="mx-auto mt-12 max-w-md rounded-3xl border border-dashed border-[#D6CBB8] bg-white/80 p-8 text-center">
@@ -1267,11 +1315,11 @@ export function ClassViewWorkMatrix({
           </div>
         ) : mode === 'matrix' ? (
           /* ===================== 模式 A：Classkick VIEW WORK 矩陣 ===================== */
-          <div className="overflow-x-auto rounded-2xl border border-[#E6E5DF] bg-white shadow-xs">
+          <div className="w-max min-w-full rounded-2xl border border-[#E6E5DF] bg-white shadow-xs">
             <table className="w-max min-w-full table-fixed border-collapse text-left">
-              <thead>
+              <thead className="sticky top-0 z-20">
                 <tr className="border-b border-[#E6E5DF] bg-[#F8F9F7]">
-                  <th className="sticky left-0 z-20 w-56 min-w-52 max-w-60 border-r border-[#E6E5DF] bg-[#F8F9F7] px-4 py-3 text-xs font-extrabold text-[#383B38]">
+                  <th className="sticky top-0 left-0 z-30 w-56 min-w-52 max-w-60 border-r border-[#E6E5DF] bg-[#F8F9F7] px-4 py-3 text-xs font-extrabold text-[#383B38]">
                     學生名單（共 {filteredStudents.length} 位）
                   </th>
                   {orderedPages.map(({ page, shortLabel }) => {
@@ -1449,6 +1497,23 @@ export function ClassViewWorkMatrix({
 
                       {/* 每頁即時縮圖格仔 */}
                       {orderedPages.map(({ page }) => {
+                        const stuVisiblePages = visiblePageIdsByStudent.get(stu.id);
+                        if (stuVisiblePages && !stuVisiblePages.has(page.id)) {
+                          return (
+                            <td
+                              key={page.id}
+                              style={{ width: matrixCellWidthPx, minWidth: matrixCellWidthPx }}
+                              className="border-r border-[#F0E9DC] bg-[#FAF8F4]/40 p-2.5 text-center align-middle"
+                            >
+                              <span
+                                className="inline-block select-none text-sm font-semibold text-[#C9C1B6]"
+                                title="此學生沒有此頁"
+                              >
+                                —
+                              </span>
+                            </td>
+                          );
+                        }
                         const pd = pageDataMap.get(`${stu.id}:${page.id}`);
                         const hasStudentWork = Boolean(
                           pd && (pd.studentStrokes.length > 0 || pd.studentTexts.length > 0),
