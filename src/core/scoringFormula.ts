@@ -45,6 +45,8 @@ export interface LessonScoringConfig {
   rubricTargetMax: number;
   /** 是否為本功課啟用「錯別字改正頁」附錄（預設 false；老師勾選後，學生端與匯出 PDF 尾頁自動附上該生錯別字改正頁） */
   includeTypoReport?: boolean;
+  /** 是否為「學生自助交卷（只限 PDF）」批次功課（學生入 Class Code 後只見純 PDF 投遞箱，無畫筆工具） */
+  studentSelfUploadPdf?: boolean;
 }
 
 export interface RubricTemplate {
@@ -114,6 +116,7 @@ export const DEFAULT_SCORING_CONFIG: LessonScoringConfig = {
   rubricUseWeights: false,
   rubricTargetMax: 100,
   includeTypoReport: false,
+  studentSelfUploadPdf: false,
 };
 
 export interface ScoringPreset {
@@ -620,6 +623,7 @@ export function normalizeLessonScoringConfig(raw: unknown): LessonScoringConfig 
         ? parsed.rubricTargetMax
         : 100,
     includeTypoReport: Boolean(parsed.includeTypoReport),
+    studentSelfUploadPdf: Boolean(parsed.studentSelfUploadPdf),
   };
 }
 

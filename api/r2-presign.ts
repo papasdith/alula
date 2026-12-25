@@ -123,7 +123,10 @@ function createR2PresignedPutUrl(params: {
   return `https://${host}${encodedPath}?${canonicalQuery}&X-Amz-Signature=${signature}`;
 }
 
-async function verifyTeacherJwt(token: string): Promise<{ ok: boolean; email?: string; reason?: string }> {
+async function verifyAuthenticatedJwt(
+  token: string,
+  objectKey: string,
+): Promise<{ ok: boolean; email?: string; reason?: string }> {
   const supabaseUrl = (process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '').trim();
   const supabaseAnonKey = (
     process.env.VITE_SUPABASE_ANON_KEY ||
@@ -142,15 +145,17 @@ async function verifyTeacherJwt(token: string): Promise<{ ok: boolean; email?: s
     },
   });
   if (!resp.ok) {
-    return { ok: false, reason: 'Invalid or expired teacher session' };
+    return { ok: false, reason: 'Invalid or expired session' };
   }
   const user = (await resp.json()) as { email?: string; is_anonymous?: boolean };
   if (user.is_anonymous || !user.email) {
     return { ok: false, reason: 'Anonymous users cannot upload to R2' };
   }
 
+  // 若為學生自助交卷頁圖（位於 worksheets/ 路徑下），允許任何已通過學校 Google 登入的學生直傳 R2（免佔 Supabase 流量）
+  const isStudentPageUpload = objectKey.startsWith('worksheets/') || objectKey.startsWith('pages/');
   const allowRaw = (process.env.VITE_TEACHER_EMAIL_ALLOWLIST || '').trim();
-  if (allowRaw) {
+  if (allowRaw && !isStudentPageUpload) {
     const allowed = allowRaw
       .split(',')
       .map((s) => s.trim().toLowerCase())
@@ -191,12 +196,6 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     return;
   }
 
-  const authCheck = await verifyTeacherJwt(bearerMatch[1].trim());
-  if (!authCheck.ok) {
-    res.status(403).json({ ok: false, error: authCheck.reason || 'Forbidden' });
-    return;
-  }
-
   let bodyObj: { key?: string; contentType?: string } = {};
   if (typeof req.body === 'string') {
     try {
@@ -212,6 +211,12 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   const safeKey = sanitizeObjectKey(String(bodyObj.key || ''));
   if (!safeKey) {
     res.status(400).json({ ok: false, error: 'Invalid object key' });
+    return;
+  }
+
+  const authCheck = await verifyAuthenticatedJwt(bearerMatch[1].trim(), safeKey);
+  if (!authCheck.ok) {
+    res.status(403).json({ ok: false, error: authCheck.reason || 'Forbidden' });
     return;
   }
 

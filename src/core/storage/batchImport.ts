@@ -1,3 +1,7 @@
+import {
+  DEFAULT_SCORING_CONFIG,
+  saveLessonScoringConfig,
+} from '../scoringFormula';
 import { stripStudentPaperSuffixes } from '../studentIdentity';
 import type { StudentDoc } from '../types';
 import { documentRepo } from './documentRepo';
@@ -849,4 +853,120 @@ export async function replaceStudentDocumentFile(params: {
     entries,
   });
   return { pageCount: entries.length };
+}
+
+/**
+ * 建立「學生自助交卷（只限 PDF）」批次功課：
+ * - 歸類於 Batch 模式（已做卷批改），建立 1 份空白佔位答卷並自動產生 Class Code
+ * - 雲端寫入 scoring_config.studentSelfUploadPdf = true，學生入房後只見純 PDF 投遞箱
+ */
+export async function createStudentSelfUploadBatchLesson(params: {
+  title: string;
+  workCode: string;
+}): Promise<{ lessonId: string; workCode: string }> {
+  const placeholder = createPlaceholderBlankImage(0);
+  const lesson = await lessonRepo.createLesson({
+    title: params.title.trim() || '學生自助交卷（PDF）',
+    workCode: params.workCode,
+    mode: 'batch',
+  });
+  await documentRepo.addDocument(lesson.id, '學生答卷', [placeholder]);
+
+  const cfg = saveLessonScoringConfig(lesson.id, {
+    ...DEFAULT_SCORING_CONFIG,
+    studentSelfUploadPdf: true,
+  });
+  await lessonRepo.saveScoringConfig(lesson.id, cfg);
+
+  return {
+    lessonId: lesson.id,
+    workCode: lesson.workCode,
+  };
+}
+
+const STUDENT_SELF_PDF_MAX_BYTES = 25 * 1024 * 1024; // 25 MB
+const STUDENT_SELF_PDF_MAX_PAGES = 20;
+
+/**
+ * 學生端「自助上載 PDF 交卷（Strict PDF Only）」：
+ * - 嚴格驗證只接受 .pdf，自動壓縮每頁為高清輕量頁圖（~90KB/頁，省 R2 空間且老師換人秒開）
+ * - 若頁數多於現有文件頁數會自動動態擴充；若重傳較短 PDF 會自動清走舊檔殘留尾頁
+ */
+export async function uploadStudentSelfSubmittedPdf(params: {
+  lessonId: string;
+  documentId: string;
+  studentDocId: string;
+  existingDocPages: readonly { id: string; sortOrder: number }[];
+  file: File;
+  onProgress?: (detail: string) => void;
+}): Promise<{ pageCount: number; updatedUrls: Array<{ pageId: string; url: string }> }> {
+  const { lessonId, documentId, studentDocId, file, onProgress } = params;
+
+  const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+  if (!isPdf) {
+    throw new Error('此功課只接受 PDF 檔案（.pdf），請先將答卷掃描或匯出成 PDF 再上載。');
+  }
+  if (file.size > STUDENT_SELF_PDF_MAX_BYTES) {
+    throw new Error('PDF 檔案過大（上限 25MB），請先壓縮或降低掃描解像度後再試。');
+  }
+
+  onProgress?.('正在檢查 PDF 頁數…');
+  const pageCount = await getPdfPageCount(file);
+  if (pageCount <= 0) {
+    throw new Error('無法讀取 PDF 頁面，請確認檔案沒有損毀或加密。');
+  }
+  if (pageCount > STUDENT_SELF_PDF_MAX_PAGES) {
+    throw new Error(`PDF 頁數超過上限（最多 ${STUDENT_SELF_PDF_MAX_PAGES} 頁，目前 ${pageCount} 頁）。`);
+  }
+
+  onProgress?.(`正在最佳化壓縮第 1–${pageCount} 頁（保護流量與加速開啟）…`);
+  const renderedPages = await loadWorksheetFiles(
+    [file],
+    (p) => {
+      onProgress?.(`正在處理第 ${p.current} / ${p.total} 頁…`);
+    },
+    BATCH_PDF_OPTIONS,
+  );
+  if (renderedPages.length === 0) {
+    throw new Error('未能從 PDF 擷取任何頁面，請重試。');
+  }
+
+  let orderedPages = [...params.existingDocPages].sort((a, b) => a.sortOrder - b.sortOrder);
+
+  // 若學生交的 PDF 頁數多於目前主文件頁數，自動補齊佔位頁
+  if (renderedPages.length > orderedPages.length) {
+    onProgress?.(`正在自動擴充至 ${renderedPages.length} 頁…`);
+    const extras: LoadedPageImage[] = [];
+    for (let i = orderedPages.length; i < renderedPages.length; i += 1) {
+      extras.push(createPlaceholderBlankImage(i));
+    }
+    const appended = await documentRepo.appendPages(documentId, extras);
+    orderedPages = [
+      ...orderedPages,
+      ...appended.map((p) => ({ id: p.id, sortOrder: p.sortOrder })),
+    ].sort((a, b) => a.sortOrder - b.sortOrder);
+  }
+
+  onProgress?.(`正在上載 ${renderedPages.length} 頁答卷至雲端…`);
+  const entries = renderedPages.map((img, idx) => ({
+    pageId: orderedPages[idx].id,
+    dataUrl: img.dataUrl,
+  }));
+
+  await studentRepo.saveStudentPagesBatchBaseImages({
+    lessonId,
+    studentDocId,
+    entries,
+  });
+
+  // 若學生重傳一份較短的 PDF，清走舊檔多出來的尾頁，絕不殘留舊頁
+  if (orderedPages.length > renderedPages.length) {
+    const trailingIds = orderedPages.slice(renderedPages.length).map((p) => p.id);
+    await studentRepo.clearStudentDocumentBaseImages(studentDocId, trailingIds);
+  }
+
+  return {
+    pageCount: renderedPages.length,
+    updatedUrls: entries.map((e) => ({ pageId: e.pageId, url: e.dataUrl })),
+  };
 }

@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Award,
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -11,6 +13,7 @@ import {
   Loader2,
   Lock,
   Timer,
+  Upload,
 } from 'lucide-react';
 import {
   buildStudentPreviewPath,
@@ -39,10 +42,12 @@ import {
   saveStudentLocalDraft,
   studentRepo,
   subscribeLessonRealtime,
+  uploadStudentSelfSubmittedPdf,
   type ClassroomControlState,
   type LessonWorkspaceBundle,
   type RealtimeConnectionState,
 } from '@/core/storage';
+import { LivePageThumbnail } from '@/canvas/LivePageThumbnail';
 import { WorksheetBoard } from '@/canvas/WorksheetBoard';
 import { exportStudentPdf } from '@/canvas/exportStudentPdf';
 import { formatRemainingSeconds } from '@/components/ClassroomControlPopover';
@@ -141,6 +146,9 @@ export function StudentWorkPage({
   );
   const [copiedLink, setCopiedLink] = useState(false);
   const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null);
+  const [selfPdfUploadingMsg, setSelfPdfUploadingMsg] = useState<string | null>(null);
+  const [selfPdfError, setSelfPdfError] = useState<string | null>(null);
+  const selfPdfInputRef = useRef<HTMLInputElement | null>(null);
   const [showScoreBreakdown, setShowScoreBreakdown] = useState(false);
 
   const applePencilOnly = useToolStore((s) => s.applePencilOnly);
@@ -1091,6 +1099,218 @@ export function StudentWorkPage({
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#F2F2F7] text-slate-500">
         <Loader2 className="mb-3 h-7 w-7 animate-spin text-[#383B38]" />
         <p className="text-sm font-semibold">正在開啟個人工作紙…</p>
+      </div>
+    );
+  }
+
+  // ── 學生自助交卷模式（Batch · Strict PDF Only）：無畫筆與其他多餘掣，純 PDF 投遞箱＋即時預覽 ──
+  if (
+    mode === 'work' &&
+    bundle.lesson.mode === 'batch' &&
+    lessonScoringConfig.studentSelfUploadPdf
+  ) {
+    const primaryDoc = bundle.documents[0] ?? null;
+    const primaryDocPages = primaryDoc
+      ? bundle.pages
+          .filter((p) => p.documentId === primaryDoc.id)
+          .sort((a, b) => a.sortOrder - b.sortOrder)
+      : [];
+    const submittedPageEntries = primaryDocPages
+      .map((page, idx) => {
+        const pd =
+          bundle.studentPageData.find(
+            (item) => item.studentDocId === student.id && item.pageId === page.id,
+          ) ?? null;
+        return { page, pd, pageNum: idx + 1 };
+      })
+      .filter((entry) => Boolean(entry.pd?.customBaseImageUrl));
+    const hasSubmittedPdf = submittedPageEntries.length > 0;
+    const isSubmissionClosed = Boolean(bundle.lesson.submissionLocked);
+
+    const handleStudentPickPdf = async (file: File | null) => {
+      if (!file || !primaryDoc || selfPdfUploadingMsg || isSubmissionClosed) return;
+      setSelfPdfError(null);
+      setSelfPdfUploadingMsg('正在驗證 PDF 檔案…');
+      try {
+        const res = await uploadStudentSelfSubmittedPdf({
+          lessonId: bundle.lesson.id,
+          documentId: primaryDoc.id,
+          studentDocId: student.id,
+          existingDocPages: primaryDocPages,
+          file,
+          onProgress: (detail) => setSelfPdfUploadingMsg(detail),
+        });
+        await syncLatestStudentWorkspace();
+        showToast(`已成功提交答卷（共 ${res.pageCount} 頁）`, 'success');
+      } catch (err) {
+        setSelfPdfError(err instanceof Error ? err.message : '上載 PDF 失敗，請重試。');
+      } finally {
+        setSelfPdfUploadingMsg(null);
+      }
+    };
+
+    return (
+      <div className="flex min-h-dvh w-screen flex-col bg-[#F6F2EA]">
+        <header className="z-20 shrink-0 border-b border-[#E7DFD1] bg-[#FAF6EE]/95 pt-[env(safe-area-inset-top)] shadow-2xs backdrop-blur-md">
+          <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <img
+                src="/alula-logo.jpg"
+                alt="Alula"
+                className="h-7 w-7 shrink-0 rounded-lg border border-[#E7DFD1] object-cover"
+              />
+              <span className="inline-flex shrink-0 items-center rounded-xl bg-[#6C7278] px-2.5 py-1 text-xs font-extrabold text-white">
+                {student.studentKey}
+              </span>
+              <h1 className="truncate text-sm font-extrabold text-[#1C1917]">
+                {bundle.lesson.title}
+              </h1>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                window.history.pushState(null, '', '/student');
+                window.dispatchEvent(new Event('alula:routechange'));
+              }}
+              className="inline-flex items-center gap-1 rounded-xl border border-[#DCDCD5] bg-white px-3 py-1.5 text-xs font-bold text-[#44403C] hover:bg-[#FAF6EE]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>返回功課一覽</span>
+            </button>
+          </div>
+        </header>
+
+        <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-5 px-4 py-6">
+          <input
+            ref={selfPdfInputRef}
+            type="file"
+            accept="application/pdf,.pdf"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0] ?? null;
+              e.target.value = '';
+              void handleStudentPickPdf(f);
+            }}
+          />
+
+          {/* 狀態卡片 + 純 PDF 投遞箱 */}
+          <div className="rounded-3xl border border-[#E7DFD1] bg-white p-6 shadow-sm">
+            {isSubmissionClosed ? (
+              <div className="flex flex-col items-center gap-2 py-4 text-center">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-600">
+                  <Lock className="h-6 w-6" />
+                </span>
+                <h2 className="text-base font-extrabold text-[#1C1917]">老師已截止收卷</h2>
+                <p className="text-xs text-[#6E6259]">
+                  {hasSubmittedPdf
+                    ? `你已提交共 ${submittedPageEntries.length} 頁 PDF，目前無法更改；老師批改完畢後可於功課一覽查看批改結果。`
+                    : '此功課已鎖定截止，未能再上載檔案；如有需要請聯絡任課老師。'}
+                </p>
+              </div>
+            ) : hasSubmittedPdf ? (
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#EDF3EF] text-[#3F5F4B]">
+                    <CheckCircle2 className="h-6 w-6" />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-extrabold text-[#1C1917]">
+                      已成功提交答卷（共 {submittedPageEntries.length} 頁 PDF）
+                    </h2>
+                    <p className="mt-0.5 text-xs text-[#6E6259]">
+                      請檢查下方每頁縮圖有否倒轉或漏頁；老師未截止前可隨時重新上載覆蓋。
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={Boolean(selfPdfUploadingMsg)}
+                  onClick={() => selfPdfInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#C2D4E3] bg-[#EBF2F7] px-4 py-2 text-xs font-extrabold text-[#355570] transition hover:bg-[#DFEAF2] disabled:opacity-50"
+                >
+                  {selfPdfUploadingMsg ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Upload className="h-4 w-4" />
+                  )}
+                  <span>{selfPdfUploadingMsg || '重新上載 PDF（覆蓋舊檔）'}</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center py-6 text-center">
+                <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#EBF2F7] text-[#355570]">
+                  {selfPdfUploadingMsg ? (
+                    <Loader2 className="h-7 w-7 animate-spin" />
+                  ) : (
+                    <Upload className="h-7 w-7" />
+                  )}
+                </span>
+                <h2 className="text-lg font-extrabold text-[#1C1917]">上載我的答卷（只限 PDF）</h2>
+                <p className="mt-1.5 max-w-md text-xs leading-relaxed text-[#6E6259]">
+                  系統會自動綁定你的學號與姓名（<strong>{student.studentKey}</strong>），毋須擔心檔名格式。嚴格只接受 <code className="rounded bg-[#FAF6EE] px-1">.pdf</code> 檔案（上限 20 頁 / 25MB）。
+                </p>
+                <button
+                  type="button"
+                  disabled={Boolean(selfPdfUploadingMsg)}
+                  onClick={() => selfPdfInputRef.current?.click()}
+                  className="mt-5 inline-flex items-center gap-2 rounded-2xl bg-[#537B9C] px-6 py-3 text-sm font-extrabold text-white shadow-sm transition hover:bg-[#446785] active:scale-[0.99] disabled:opacity-60"
+                >
+                  {selfPdfUploadingMsg ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>{selfPdfUploadingMsg}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="h-4 w-4" />
+                      <span>選擇 PDF 檔案並提交</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+
+            {selfPdfError && (
+              <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-bold text-rose-700">
+                {selfPdfError}
+              </div>
+            )}
+          </div>
+
+          {/* 已提交頁面即時縮圖預覽（確保冇倒轉／冇漏頁） */}
+          {hasSubmittedPdf && (
+            <div className="rounded-3xl border border-[#E7DFD1] bg-white p-5 shadow-sm">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="text-xs font-extrabold text-[#1C1917]">
+                  已提交頁面預覽（共 {submittedPageEntries.length} 頁）
+                </h3>
+                <span className="text-[11px] font-semibold text-[#8C7A6B]">
+                  老師批改工作台會即時同步顯示此版本
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                {submittedPageEntries.map(({ page, pd, pageNum }) => (
+                  <div
+                    key={page.id}
+                    className="overflow-hidden rounded-xl border border-[#E7DFD1] bg-[#FAF6EE]/50 p-1.5"
+                  >
+                    <LivePageThumbnail
+                      page={page}
+                      baseImageUrlOverride={pd?.customBaseImageUrl}
+                      studentStrokes={pd?.studentStrokes}
+                      feedbackStrokes={pd?.feedbackStrokes}
+                      correctionStrokes={pd?.correctionStrokes}
+                      className="w-full"
+                    />
+                    <div className="mt-1 text-center text-[10px] font-bold text-[#6E6259]">
+                      第 {pageNum} 頁
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </main>
       </div>
     );
   }

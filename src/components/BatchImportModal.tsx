@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { formatRosterLabel, normalizeWorkCode, type RosterFolder } from '@/core';
 import {
+  createStudentSelfUploadBatchLesson,
   executeBatchStudentImport,
   parseStudentIdentityFromFileName,
   type BatchImportProgress,
@@ -47,6 +48,7 @@ export function BatchImportModal({
   onSuccess,
   onClose,
 }: BatchImportModalProps) {
+  const [batchKind, setBatchKind] = useState<'teacher_batch' | 'student_self_pdf'>('teacher_batch');
   const [title, setTitle] = useState('');
   const [workCode, setWorkCode] = useState('');
   const [selectedRoster, setSelectedRoster] = useState<string>(initialRosterId ?? '');
@@ -55,6 +57,7 @@ export function BatchImportModal({
   const [items, setItems] = useState<BatchStudentFileItem[]>([]);
   const [baselineId, setBaselineId] = useState<string>('');
   const [progress, setProgress] = useState<BatchImportProgress | null>(null);
+  const [creatingSelfUpload, setCreatingSelfUpload] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -115,12 +118,55 @@ export function BatchImportModal({
 
   const handleStartImport = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (progress) return;
+    if (progress || creatingSelfUpload) return;
     const cleanTitle = title.trim();
     if (!cleanTitle) {
       setErrorMsg('請輸入批次批改任務名稱。');
       return;
     }
+
+    const isCreatingRoster =
+      selectedRoster === CREATE_NEW_ROSTER_SENTINEL &&
+      (newYear.trim().length > 0 || newClass.trim().length > 0);
+    const rosterPayload = {
+      rosterId:
+        selectedRoster && selectedRoster !== CREATE_NEW_ROSTER_SENTINEL
+          ? selectedRoster
+          : null,
+      ...(isCreatingRoster
+        ? {
+            newRoster: {
+              academicYear: newYear.trim() || '26-27',
+              className: newClass.trim() || '新班別',
+            },
+          }
+        : {}),
+    };
+
+    // 模式 2：學生自助交卷（派 Class Code，只限學生上載 PDF）
+    if (batchKind === 'student_self_pdf') {
+      setErrorMsg(null);
+      setCreatingSelfUpload(true);
+      try {
+        const created = await createStudentSelfUploadBatchLesson({
+          title: cleanTitle,
+          workCode: normalizeWorkCode(workCode),
+        });
+        await onSuccess({
+          lessonId: created.lessonId,
+          studentCount: 0,
+          maxPages: 1,
+          ...rosterPayload,
+        });
+        onClose();
+      } catch (err) {
+        setErrorMsg(err instanceof Error ? err.message : '建立學生交卷任務失敗，請重試。');
+      } finally {
+        setCreatingSelfUpload(false);
+      }
+      return;
+    }
+
     if (items.length === 0) {
       setErrorMsg('請先選擇至少一份學生答卷（PDF 或圖片）。');
       return;
@@ -147,24 +193,9 @@ export function BatchImportModal({
         onProgress: (p) => setProgress(p),
       });
 
-      const isCreatingRoster =
-        selectedRoster === CREATE_NEW_ROSTER_SENTINEL &&
-        (newYear.trim().length > 0 || newClass.trim().length > 0);
-
       await onSuccess({
         ...res,
-        rosterId:
-          selectedRoster && selectedRoster !== CREATE_NEW_ROSTER_SENTINEL
-            ? selectedRoster
-            : null,
-        ...(isCreatingRoster
-          ? {
-              newRoster: {
-                academicYear: newYear.trim() || '26-27',
-                className: newClass.trim() || '新班別',
-              },
-            }
-          : {}),
+        ...rosterPayload,
       });
       onClose();
     } catch (err) {
@@ -174,7 +205,7 @@ export function BatchImportModal({
     }
   };
 
-  const isBusy = Boolean(progress);
+  const isBusy = Boolean(progress) || creatingSelfUpload;
   const progressPct =
     progress && progress.totalFiles > 0
       ? Math.min(100, Math.round(((progress.completedCount + progress.failedCount) / progress.totalFiles) * 100))
@@ -218,6 +249,46 @@ export function BatchImportModal({
         {/* 內容 */}
         <form onSubmit={(e) => void handleStartImport(e)} className="flex min-h-0 flex-1 flex-col">
           <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
+            {/* 雙入口切換：老師批次上載 vs 學生自助交卷（只限 PDF） */}
+            <div className="grid grid-cols-1 gap-2 rounded-2xl border border-[#E7DFD1] bg-[#FAF6EE]/80 p-1.5 sm:grid-cols-2">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => {
+                  setBatchKind('teacher_batch');
+                  setErrorMsg(null);
+                }}
+                className={`rounded-xl px-3 py-2.5 text-left transition ${
+                  batchKind === 'teacher_batch'
+                    ? 'bg-white text-[#1C1917] shadow-xs ring-1 ring-[#D6CCBC]'
+                    : 'text-[#6E6259] hover:bg-white/60'
+                }`}
+              >
+                <div className="text-xs font-extrabold">老師批次上載全班 PDF</div>
+                <div className="mt-0.5 text-[10px] font-medium text-[#8C7A6B]">
+                  一次選 30+ 份學生掃描卷匯入批改
+                </div>
+              </button>
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => {
+                  setBatchKind('student_self_pdf');
+                  setErrorMsg(null);
+                }}
+                className={`rounded-xl px-3 py-2.5 text-left transition ${
+                  batchKind === 'student_self_pdf'
+                    ? 'bg-white text-[#22394D] shadow-xs ring-1 ring-[#537B9C]/40'
+                    : 'text-[#6E6259] hover:bg-white/60'
+                }`}
+              >
+                <div className="text-xs font-extrabold">📤 學生自助交卷（派 Class Code · 只限 PDF）</div>
+                <div className="mt-0.5 text-[10px] font-medium text-[#5C666F]">
+                  學生登入 Class Code 直接上載 PDF，自動綁 4 位學號
+                </div>
+              </button>
+            </div>
+
             {/* 基本設定 */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
               <div className="sm:col-span-5">
@@ -296,6 +367,21 @@ export function BatchImportModal({
               </div>
             )}
 
+            {/* 模式切換內容：學生自助交卷說明 vs 老師批次多選上載區 */}
+            {batchKind === 'student_self_pdf' ? (
+              <div className="rounded-2xl border border-[#C2D4E3] bg-[#F4F8FB] p-4 text-xs leading-relaxed text-[#355570]">
+                <p className="font-extrabold text-[#22394D]">
+                  📤 學生自助交卷模式（Strict PDF Only）
+                </p>
+                <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] font-semibold">
+                  <li>建立後即產生 Class Code 與 QR Code，毋須預先上載學生答卷。</li>
+                  <li>學生入房後<strong>只見純 PDF 投遞箱（無畫筆與多餘按鈕）</strong>，嚴格只接受 <code className="rounded bg-white px-1">.pdf</code> 檔（上限 20 頁 / 25MB）。</li>
+                  <li>上載後自動壓縮每頁並綁定學生的 <strong>4 位學號與中文姓名</strong>（完全免對名），即時出現於老師批改總覽！</li>
+                  <li>老師喺總表按「已鎖定（截止）」後，學生即無法再上載或覆蓋。</li>
+                </ul>
+              </div>
+            ) : (
+            <>
             {/* 多選上載區 */}
             <div className="rounded-2xl border-2 border-dashed border-[#D6CCBC] bg-[#FAF6EE]/60 p-4 text-center">
               <input
@@ -466,12 +552,21 @@ export function BatchImportModal({
                 {errorMsg}
               </div>
             )}
+            </>
+            )}
+            {batchKind === 'student_self_pdf' && errorMsg && (
+              <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700">
+                {errorMsg}
+              </div>
+            )}
           </div>
 
           {/* 底部確認掣 */}
           <div className="flex items-center justify-between border-t border-[#EFE8DB] bg-[#FAF6EE]/70 px-6 py-3.5">
             <p className="text-[11px] font-semibold text-[#6E6259]">
-              匯入完成後會先進入「基準卷框題頁」，拉好題框即自動套用全班。
+              {batchKind === 'student_self_pdf'
+                ? '建立後可即時複製 Class Code／QR Code 派發給學生上載 PDF。'
+                : '匯入完成後會先進入「基準卷框題頁」，拉好題框即自動套用全班。'}
             </p>
             <div className="flex items-center gap-2">
               <button
@@ -484,13 +579,18 @@ export function BatchImportModal({
               </button>
               <button
                 type="submit"
-                disabled={isBusy || items.length === 0}
+                disabled={isBusy || (batchKind === 'teacher_batch' && items.length === 0)}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[#6C7278] px-5 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-[#5B6167] disabled:opacity-50"
               >
                 {isBusy ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    <span>分批解析匯入中…</span>
+                    <span>{batchKind === 'student_self_pdf' ? '建立中…' : '分批解析匯入中…'}</span>
+                  </>
+                ) : batchKind === 'student_self_pdf' ? (
+                  <>
+                    <Upload className="h-3.5 w-3.5" />
+                    <span>建立學生交卷任務（PDF Only）</span>
                   </>
                 ) : (
                   <>
