@@ -1357,25 +1357,17 @@ export async function exportStudentTypoWallPdf(params: {
         item.lessonTitle.length > 10 ? `${item.lessonTitle.slice(0, 9)}…` : item.lessonTitle;
       ctx.fillText(`#${pIdx * PER_PAGE + idx + 1} ${shortTitle}`, imgX, imgY + imgH + 8);
 
-      // 底部正字改正練習欄（附原稿紙式正字方格，方便親手重寫）
-      const lineY = cellY + CELL_H - 44;
+      // 底部正字改正練習欄（單條乾淨橫線，自由填寫正字或詞語）
+      const lineY = cellY + CELL_H - 36;
       ctx.fillStyle = '#7F291D';
       ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
-      ctx.fillText('正字：', imgX, lineY + 10);
-
-      // 兩個小正字方格（可寫正字／詞語）
-      const boxW = 34;
-      const boxGap = 6;
-      const startBoxX = imgX + 58;
-      for (let b = 0; b < 3; b += 1) {
-        const bx = startBoxX + b * (boxW + boxGap);
-        if (bx + boxW > imgX + imgW) break;
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(bx, lineY, boxW, boxW);
-        ctx.strokeStyle = '#C8A59E';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(bx, lineY, boxW, boxW);
-      }
+      ctx.fillText('正字：', imgX, lineY - 2);
+      ctx.strokeStyle = '#C8A59E';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(imgX + 56, lineY + 20);
+      ctx.lineTo(imgX + imgW - 4, lineY + 20);
+      ctx.stroke();
 
       ctx.restore();
 
