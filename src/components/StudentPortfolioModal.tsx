@@ -21,7 +21,6 @@ import {
   resolveCanonicalStudentIdentity,
   resolveLessonScoringConfig,
   stripEmailFromName,
-  type StickerItem,
 } from '@/core';
 import type { LessonWorkspaceBundle } from '@/core/storage';
 import {
@@ -97,42 +96,16 @@ export function StudentPortfolioModal({
       .slice()
       .sort((a, b) => a.lesson.createdAt.localeCompare(b.lesson.createdAt));
 
-    return sortedBundles.map((bundle) => {
-      const stu =
-        bundle.students.find(
-          (s) => resolveCanonicalStudentIdentity(s).canonicalId === targetCanonicalId,
-        ) ??
-        bundle.students.find((s) => s.studentKey === studentKey) ??
-        null;
-      const maxScore = bundle.zones.reduce((acc, z) => acc + z.maxScore, 0);
-      if (!stu) {
-        return {
-          bundle,
-          student: null,
-          stuPd: [] as LessonWorkspaceBundle['studentPageData'],
-          zoneScoreMap: new Map<string, number | null>(),
-          submitted: false,
-          score: null as number | null,
-          maxScore,
-          pct: null as number | null,
-          bookmarks: [] as StickerItem[],
-          commentStickers: [] as StickerItem[],
-          typoCount: 0,
-          typoCrops: [] as Array<{
-            id: string;
-            lessonTitle: string;
-            lessonDate: string;
-            bundle: LessonWorkspaceBundle;
-            studentId: string;
-            page: LessonWorkspaceBundle['pages'][number];
-            pd: LessonWorkspaceBundle['studentPageData'][number];
-            cropZone: LessonWorkspaceBundle['zones'][number];
-          }>,
-          pins: [] as StickerItem[],
-          voiceCount: 0,
-          previewUrl: null as string | null,
-        };
-      }
+    return sortedBundles
+      .map((bundle) => {
+        const stu =
+          bundle.students.find(
+            (s) => resolveCanonicalStudentIdentity(s).canonicalId === targetCanonicalId,
+          ) ??
+          bundle.students.find((s) => s.studentKey === studentKey) ??
+          null;
+        if (!stu) return null;
+        const maxScore = bundle.zones.reduce((acc, z) => acc + z.maxScore, 0);
 
       const stuPd = bundle.studentPageData.filter((pd) => pd.studentDocId === stu.id);
       const stuScores = bundle.scoreRecords.filter((r) => r.studentDocId === stu.id);
@@ -267,7 +240,8 @@ export function StudentPortfolioModal({
         voiceCount,
         previewUrl: buildStudentPreviewPath(bundle.lesson.workCode, stu.studentKey),
       };
-    });
+    })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
   }, [bundles, studentKey, targetCanonicalId]);
 
   const stats = useMemo(() => {
@@ -629,131 +603,7 @@ export function StudentPortfolioModal({
             </div>
           </div>
 
-          {/* 書籤、錯別字與高頻評語統計（常駐顯示，方便家長日／科主任一眼查看） */}
-          <div className="space-y-2 rounded-xl border border-[#E6E5DF] bg-white px-4 py-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 inline-flex items-center gap-1 text-xs font-extrabold text-[#4A4D4A]">
-                <Bookmark className="h-3.5 w-3.5 text-[#537B9C]" />
-                錯別字與書籤統計：
-              </span>
-              <span
-                className={`inline-flex items-center gap-1 rounded-[7px] border px-2.5 py-0.5 text-xs font-bold ${
-                  stats.totalTypos > 0
-                    ? 'border-[#E8C5BE] bg-[#FCF6F5] text-[#B55647]'
-                    : 'border-[#E6E5DF] bg-[#FAF9F6] text-[#8C7A6B]'
-                }`}
-                title="自動統計老師於批改頁貼上的「□ 錯別字框」及「錯別字」書籤次數"
-              >
-                <span>□ 錯別字標記</span>
-                <span className="rounded bg-white/80 px-1.5 py-0.2 text-[10px] font-black">
-                  ×{stats.totalTypos}
-                </span>
-              </span>
-              {stats.bookmarkCounts.map(([label, count]) => (
-                <span
-                  key={label}
-                  className="inline-flex items-center gap-1 rounded-[7px] border border-[#E6E5DF] bg-[#F8F9F7] px-2.5 py-0.5 text-xs font-bold text-[#2F3330]"
-                >
-                  <span>{label}</span>
-                  <span className="rounded bg-[#EBF2F7] px-1.5 py-0.2 text-[10px] font-black text-[#355570]">
-                    ×{count}
-                  </span>
-                </span>
-              ))}
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 inline-flex items-center gap-1 text-xs font-extrabold text-[#4A4D4A]">
-                <MessageSquareText className="h-3.5 w-3.5 text-[#4A6B57]" />
-                高頻評語貼紙：
-              </span>
-              {stats.topComments.length > 0 ? (
-                stats.topComments.map(([label, count]) => (
-                  <span
-                    key={label}
-                    className="inline-flex items-center gap-1 rounded-[7px] border border-[#CFDCD4] bg-[#EDF3EF] px-2.5 py-0.5 text-xs font-bold text-[#2F4A39]"
-                  >
-                    <span>{label}</span>
-                    <span className="rounded bg-white/80 px-1.5 py-0.2 text-[10px] font-black text-[#4A6B57]">
-                      ×{count}
-                    </span>
-                  </span>
-                ))
-              ) : (
-                <span className="text-[11px] font-medium text-[#8C7A6B]">
-                  暫未有文字評語貼紙紀錄（於批改頁貼上評語貼紙或「□ 錯別字框」後會自動累計）
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* 1.5 全學期手寫錯字牆（自動從每個 □ 錯別字框裁切出學生手寫原字，零 AI、零成本） */}
-          {stats.allTypoCrops.length > 0 && (
-            <div className="rounded-2xl border border-[#E8C5BE] bg-[#FCF8F7] p-4">
-              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <span className="inline-flex h-5 w-5 items-center justify-center rounded border-2 border-[#C83E2B] text-[10px] font-black text-[#C83E2B]">
-                    □
-                  </span>
-                  <h3 className="text-xs font-extrabold text-[#7F291D]">
-                    全學期手寫錯字牆（共 {stats.allTypoCrops.length} 個 · 點擊可跳回原卷）
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  disabled={Boolean(exportingTypoWallMsg)}
-                  onClick={() => void handleExportTypoWallPdf()}
-                  title="匯出 A4 個人錯別字檢討牆 PDF（每格附「正字：＿＿＿」練習線，適合派給學生重溫或家長日展示）"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#B55647] px-2.5 py-1 text-[11px] font-bold text-white shadow-2xs transition hover:bg-[#9D4638] disabled:opacity-50"
-                >
-                  {exportingTypoWallMsg ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : (
-                    <Download className="h-3 w-3" />
-                  )}
-                  <span>{exportingTypoWallMsg || '匯出錯字牆 PDF（附正字練習線）'}</span>
-                </button>
-              </div>
-              <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5 md:grid-cols-6">
-                {stats.allTypoCrops.slice(0, 24).map((tc) => (
-                  <button
-                    key={tc.id}
-                    type="button"
-                    onClick={() => onOpenStudentInLesson(tc.bundle, tc.studentId)}
-                    title={`點擊打開《${tc.lessonTitle}》查看原句`}
-                    className="group flex flex-col overflow-hidden rounded-xl border border-[#E8C5BE] bg-white p-1 text-left shadow-2xs transition hover:-translate-y-0.5 hover:border-[#C83E2B] hover:shadow-sm"
-                  >
-                    <div className="relative w-full overflow-hidden rounded-lg bg-white">
-                      <LivePageThumbnail
-                        page={tc.page}
-                        baseImageUrlOverride={tc.pd.customBaseImageUrl}
-                        studentStrokes={tc.pd.studentStrokes}
-                        feedbackStrokes={tc.pd.feedbackStrokes}
-                        correctionStrokes={tc.pd.correctionStrokes}
-                        cropZone={tc.cropZone}
-                        highRes
-                        className="w-full"
-                      />
-                      {/* 中央淡紅指示框提示被框住的錯字位置 */}
-                      <span
-                        aria-hidden="true"
-                        className="pointer-events-none absolute top-1/2 left-1/2 h-[44%] w-[44%] -translate-x-1/2 -translate-y-1/2 rounded-[3px] border border-[#C83E2B]/70"
-                      />
-                    </div>
-                    <div className="mt-1 truncate px-0.5 text-[10px] font-bold text-[#57534E] group-hover:text-[#B55647]">
-                      {tc.lessonTitle}
-                    </div>
-                  </button>
-                ))}
-              </div>
-              {stats.allTypoCrops.length > 24 && (
-                <p className="mt-2 text-right text-[10px] font-semibold text-[#9C5B52]">
-                  顯示最近 24 個錯字截圖（全學期共 {stats.allTypoCrops.length} 個）
-                </p>
-              )}
-            </div>
-          )}
-
-          {/* 2. 全學期分數走勢圖（純輕量 SVG） */}
+          {/* 2. 全學期分數走勢圖（放最先，家長日一眼睇清成績變化） */}
           <div className="rounded-2xl border border-[#E6E5DF] bg-white p-4">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-xs font-extrabold text-[#272A27]">📈 歷次功課得分率走勢（%）</h3>
@@ -1024,6 +874,129 @@ export function StudentPortfolioModal({
               ))}
             </div>
           )}
+
+          {/* 4. 全學期手寫錯字牆（放底，附一鍵匯出錯字牆 PDF） */}
+          {stats.allTypoCrops.length > 0 && (
+            <div className="rounded-2xl border border-[#E8C5BE] bg-[#FCF8F7] p-4">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded border-2 border-[#C83E2B] text-[10px] font-black text-[#C83E2B]">
+                    □
+                  </span>
+                  <h3 className="text-xs font-extrabold text-[#7F291D]">
+                    全學期手寫錯字牆（共 {stats.allTypoCrops.length} 個 · 點擊可跳回原卷）
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  disabled={Boolean(exportingTypoWallMsg)}
+                  onClick={() => void handleExportTypoWallPdf()}
+                  title="匯出 A4 個人錯別字檢討牆 PDF（每格附「正字：＿＿＿」練習線，適合派給學生重溫或家長日展示）"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#B55647] px-2.5 py-1 text-[11px] font-bold text-white shadow-2xs transition hover:bg-[#9D4638] disabled:opacity-50"
+                >
+                  {exportingTypoWallMsg ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Download className="h-3 w-3" />
+                  )}
+                  <span>{exportingTypoWallMsg || '匯出錯字牆 PDF（附正字練習線）'}</span>
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5 md:grid-cols-6">
+                {stats.allTypoCrops.slice(0, 24).map((tc) => (
+                  <button
+                    key={tc.id}
+                    type="button"
+                    onClick={() => onOpenStudentInLesson(tc.bundle, tc.studentId)}
+                    title={`點擊打開《${tc.lessonTitle}》查看原句`}
+                    className="group flex flex-col overflow-hidden rounded-xl border border-[#E8C5BE] bg-white p-1 text-left shadow-2xs transition hover:-translate-y-0.5 hover:border-[#C83E2B] hover:shadow-sm"
+                  >
+                    <div className="relative w-full overflow-hidden rounded-lg bg-white">
+                      <LivePageThumbnail
+                        page={tc.page}
+                        baseImageUrlOverride={tc.pd.customBaseImageUrl}
+                        studentStrokes={tc.pd.studentStrokes}
+                        feedbackStrokes={tc.pd.feedbackStrokes}
+                        correctionStrokes={tc.pd.correctionStrokes}
+                        cropZone={tc.cropZone}
+                        highRes
+                        className="w-full"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-1/2 left-1/2 h-[44%] w-[44%] -translate-x-1/2 -translate-y-1/2 rounded-[3px] border border-[#C83E2B]/70"
+                      />
+                    </div>
+                    <div className="mt-1 truncate px-0.5 text-[10px] font-bold text-[#57534E] group-hover:text-[#B55647]">
+                      {tc.lessonTitle}
+                    </div>
+                  </button>
+                ))}
+              </div>
+              {stats.allTypoCrops.length > 24 && (
+                <p className="mt-2 text-right text-[10px] font-semibold text-[#9C5B52]">
+                  顯示最近 24 個錯字截圖（全學期共 {stats.allTypoCrops.length} 個）
+                </p>
+              )}
+            </div>
+          )}
+
+          {/* 5. 錯別字、書籤與高頻評語統計（放底） */}
+          <div className="space-y-2 rounded-xl border border-[#E6E5DF] bg-white px-4 py-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 inline-flex items-center gap-1 text-xs font-extrabold text-[#4A4D4A]">
+                <Bookmark className="h-3.5 w-3.5 text-[#537B9C]" />
+                錯別字與書籤統計：
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-[7px] border px-2.5 py-0.5 text-xs font-bold ${
+                  stats.totalTypos > 0
+                    ? 'border-[#E8C5BE] bg-[#FCF6F5] text-[#B55647]'
+                    : 'border-[#E6E5DF] bg-[#FAF9F6] text-[#8C7A6B]'
+                }`}
+                title="自動統計老師於批改頁貼上的「□ 錯別字框」及「錯別字」書籤次數"
+              >
+                <span>□ 錯別字標記</span>
+                <span className="rounded bg-white/80 px-1.5 py-0.2 text-[10px] font-black">
+                  ×{stats.totalTypos}
+                </span>
+              </span>
+              {stats.bookmarkCounts.map(([label, count]) => (
+                <span
+                  key={label}
+                  className="inline-flex items-center gap-1 rounded-[7px] border border-[#E6E5DF] bg-[#F8F9F7] px-2.5 py-0.5 text-xs font-bold text-[#2F3330]"
+                >
+                  <span>{label}</span>
+                  <span className="rounded bg-[#EBF2F7] px-1.5 py-0.2 text-[10px] font-black text-[#355570]">
+                    ×{count}
+                  </span>
+                </span>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 inline-flex items-center gap-1 text-xs font-extrabold text-[#4A4D4A]">
+                <MessageSquareText className="h-3.5 w-3.5 text-[#4A6B57]" />
+                高頻評語貼紙：
+              </span>
+              {stats.topComments.length > 0 ? (
+                stats.topComments.map(([label, count]) => (
+                  <span
+                    key={label}
+                    className="inline-flex items-center gap-1 rounded-[7px] border border-[#CFDCD4] bg-[#EDF3EF] px-2.5 py-0.5 text-xs font-bold text-[#2F4A39]"
+                  >
+                    <span>{label}</span>
+                    <span className="rounded bg-white/80 px-1.5 py-0.2 text-[10px] font-black text-[#4A6B57]">
+                      ×{count}
+                    </span>
+                  </span>
+                ))
+              ) : (
+                <span className="text-[11px] font-medium text-[#8C7A6B]">
+                  暫未有文字評語貼紙紀錄（於批改頁貼上評語貼紙或「□ 錯別字框」後會自動累計）
+                </span>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </div>
