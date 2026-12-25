@@ -328,6 +328,8 @@ export interface ExportGradedPdfOptions {
   includeHeaderSummary: boolean;
   includeSidePanel: boolean;
   anonymousMode: boolean;
+  /** 尾頁嵌入「本功課手寫錯別字改正頁」（僅在老師勾選且該生有 □ 錯別字框時附加） */
+  includeTypoWallAppendix?: boolean;
 }
 
 export interface ExportGradedPdfParams {
@@ -791,6 +793,25 @@ async function appendStudentPagesToPdfDoc(params: AppendStudentPagesParams): Pro
     // 讓出事件迴圈更新進度條 UI
     await new Promise((resolve) => window.setTimeout(resolve, 0));
   }
+
+  // 若老師勾選「尾頁嵌入錯別字改正頁」，且該學生於本功課有至少 1 個「□ 錯別字框」，自動於尾頁附加 5×6 錯字改正頁
+  if (options.includeTypoWallAppendix) {
+    const typoItems = extractLessonTypoWallItems({
+      lessonTitle,
+      lessonDate: new Date().toLocaleDateString('zh-HK'),
+      pages: orderedPages,
+      studentPageData,
+    });
+    if (typoItems.length > 0) {
+      await appendTypoWallPagesToPdfDoc({
+        pdfDoc,
+        studentDisplayName: labelName,
+        items: typoItems,
+        imageCache,
+        headerSubtitleSuffix: `（${lessonTitle}）`,
+      });
+    }
+  }
 }
 
 export async function buildStudentGradedPdfBytes(
@@ -1048,6 +1069,8 @@ export interface ExportStudentPdfParams {
   totalEarned?: number | null;
   totalMax?: number;
   studentPageData: readonly StudentPageData[];
+  /** 若老師於本功課勾選了「自動附帶錯別字改正頁」，下載 PDF 尾頁自動附上該生本份功課的錯別字改正頁 */
+  includeTypoWallAppendix?: boolean;
   onProgress?: (done: number, total: number) => void;
 }
 
@@ -1083,6 +1106,7 @@ export async function exportStudentPdf(params: ExportStudentPdfParams): Promise<
       includeHeaderSummary: true,
       includeSidePanel: false,
       anonymousMode: false,
+      includeTypoWallAppendix: Boolean(params.includeTypoWallAppendix),
     },
     onProgress: params.onProgress,
   });
@@ -1170,24 +1194,57 @@ export interface TypoWallPdfItem {
   cropZone: { x: number; y: number; w: number; h: number };
 }
 
-/**
- * 匯出「學生全學期手寫錯別字檢討牆 PDF」（A4 排版，每頁 16 格 4×4）：
- * - 每格高清裁切出學生手寫原字（連老師紅筆與綠色改正層）＋中央紅框提示＋出處功課名
- * - 格底附「正字：＿＿＿＿」手寫練習橫線，列印俾學生檢討或家長日展示極具震撼力
- */
-export async function exportStudentTypoWallPdf(params: {
+/** 從單份功課的頁面與學生資料中擷取全部「□ 錯別字框」裁切項目 */
+export function extractLessonTypoWallItems(params: {
+  lessonTitle: string;
+  lessonDate?: string;
+  pages: readonly Page[];
+  studentPageData: readonly StudentPageData[];
+}): TypoWallPdfItem[] {
+  const pageById = new Map(params.pages.map((p) => [p.id, p]));
+  const items: TypoWallPdfItem[] = [];
+  const dateStr = params.lessonDate ?? new Date().toLocaleDateString('zh-HK');
+
+  for (const pd of params.studentPageData) {
+    const page = pageById.get(pd.pageId);
+    if (!page) continue;
+    for (const st of pd.stickers) {
+      const isTypoBox =
+        st.presetId === 'sym_typo_box' ||
+        st.presetId === 'typo_box' ||
+        st.label.trim() === '□' ||
+        st.label.includes('錯別字框');
+      if (!isTypoBox) continue;
+      const wRatio = st.widthRatio ?? 0.036;
+      const aspect = Math.max(0.3, page.width / Math.max(1, page.height));
+      const hRatio = wRatio * aspect;
+      const cropW = Math.min(0.32, Math.max(0.085, wRatio * 2.4));
+      const cropH = Math.min(0.32, Math.max(0.065, hRatio * 2.4));
+      const cropX = Math.max(0, Math.min(1 - cropW, st.x - cropW / 2));
+      const cropY = Math.max(0, Math.min(1 - cropH, st.y - cropH / 2));
+      items.push({
+        lessonTitle: params.lessonTitle,
+        lessonDate: dateStr,
+        page,
+        pd,
+        cropZone: { x: cropX, y: cropY, w: cropW, h: cropH },
+      });
+    }
+  }
+  return items;
+}
+
+async function appendTypoWallPagesToPdfDoc(params: {
+  pdfDoc: import('pdf-lib').PDFDocument;
   studentDisplayName: string;
   items: readonly TypoWallPdfItem[];
+  imageCache: Map<string, HTMLImageElement>;
+  headerSubtitleSuffix?: string;
   onProgress?: (done: number, total: number) => void;
 }): Promise<void> {
-  const { studentDisplayName, items, onProgress } = params;
-  if (items.length === 0) {
-    throw new Error('暫未有「□ 錯別字框」紀錄可供匯出。');
-  }
-
-  const { PDFDocument } = await import('pdf-lib');
-  const pdfDoc = await PDFDocument.create();
-  const imageCache = new Map<string, HTMLImageElement>();
+  const { pdfDoc, studentDisplayName, items, imageCache, headerSubtitleSuffix = '', onProgress } =
+    params;
+  if (items.length === 0) return;
 
   // A4 比例高解析畫布（1654 × 2339 px ≈ 200 DPI）— 5 欄 × 6 列 = 每頁 30 個錯字（慳紙又清晰易寫）
   const PAGE_W = 1654;
@@ -1206,7 +1263,6 @@ export async function exportStudentTypoWallPdf(params: {
   const totalPages = Math.ceil(items.length / PER_PAGE);
   const dateStr = new Date().toLocaleDateString('zh-HK');
 
-  // 預先載入每張底圖（相同 URL 自動復用快取）
   const resolveImage = async (src: string): Promise<HTMLImageElement | null> => {
     const cached = imageCache.get(src);
     if (cached) return cached;
@@ -1235,11 +1291,9 @@ export async function exportStudentTypoWallPdf(params: {
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('無法建立錯字牆 PDF 畫布');
 
-    // 白底
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, PAGE_W, PAGE_H);
 
-    // 頁首暖紙色標題區（精簡高度，留更多空間給錯字格）
     ctx.fillStyle = '#FAF6EE';
     ctx.fillRect(0, 0, PAGE_W, HEADER_H - 14);
     ctx.strokeStyle = '#E7DFD1';
@@ -1253,12 +1307,12 @@ export async function exportStudentTypoWallPdf(params: {
     ctx.textAlign = 'left';
     ctx.fillStyle = '#7F291D';
     ctx.font = '800 38px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
-    ctx.fillText(`□ ${studentDisplayName} · 全學期手寫錯別字改正工作紙`, PAD_X, 34);
+    ctx.fillText(`□ ${studentDisplayName} · 手寫錯別字改正頁${headerSubtitleSuffix}`, PAD_X, 34);
 
     ctx.fillStyle = '#6E6259';
     ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
     ctx.fillText(
-      `累計 ${items.length} 個錯別字 · 匯出日期 ${dateStr} · 請於每格下方方格親手寫上正字，溫故知新！`,
+      `累計 ${items.length} 個錯別字 · 匯出日期 ${dateStr} · 請於每格下方橫線親手寫上正字，溫故知新！`,
       PAD_X,
       92,
     );
@@ -1266,9 +1320,8 @@ export async function exportStudentTypoWallPdf(params: {
     ctx.textAlign = 'right';
     ctx.fillStyle = '#8C7A6B';
     ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
-    ctx.fillText(`第 ${pIdx + 1} / ${totalPages} 頁`, PAGE_W - PAD_X, 42);
+    ctx.fillText(`錯字頁 ${pIdx + 1} / ${totalPages}`, PAGE_W - PAD_X, 42);
 
-    // 繪製 5×6（每頁 30 格）錯字卡片
     for (let idx = 0; idx < slice.length; idx += 1) {
       const item = slice[idx];
       const col = idx % COLS;
@@ -1276,7 +1329,6 @@ export async function exportStudentTypoWallPdf(params: {
       const cellX = PAD_X + col * (CELL_W + GAP_X);
       const cellY = HEADER_H + row * (CELL_H + GAP_Y);
 
-      // 卡片外框
       ctx.save();
       ctx.fillStyle = '#FCF9F6';
       ctx.strokeStyle = '#E6D6CE';
@@ -1286,7 +1338,6 @@ export async function exportStudentTypoWallPdf(params: {
       ctx.fill();
       ctx.stroke();
 
-      // 圖片區（約 2.8cm 闊，清晰不浪費紙張）
       const imgPad = 10;
       const imgX = cellX + imgPad;
       const imgY = cellY + imgPad;
@@ -1306,7 +1357,6 @@ export async function exportStudentTypoWallPdf(params: {
         const sw = Math.max(16, item.cropZone.w * natW);
         const sh = Math.max(16, item.cropZone.h * natH);
 
-        // 保持自然長寬比置中繪製裁切區域（並同步將筆跡對準）
         const scale = Math.min(imgW / sw, imgH / sh);
         const drawW = sw * scale;
         const drawH = sh * scale;
@@ -1320,7 +1370,6 @@ export async function exportStudentTypoWallPdf(params: {
 
         ctx.drawImage(img, sx, sy, sw, sh, drawX, drawY, drawW, drawH);
 
-        // 疊畫學生手寫＋老師紅筆＋學生綠色改正層（依相同裁切座標轉換）
         const fullW = natW * scale;
         const fullH = natH * scale;
         ctx.translate(drawX - sx * scale, drawY - sy * scale);
@@ -1331,7 +1380,6 @@ export async function exportStudentTypoWallPdf(params: {
         for (const s of item.pd.correctionStrokes ?? []) renderStroke(ctx, s, surface);
         ctx.restore();
 
-        // 中央淡紅正方指示框
         const boxSize = Math.min(drawW, drawH) * 0.44;
         ctx.strokeStyle = 'rgba(200, 62, 43, 0.78)';
         ctx.lineWidth = 2.5;
@@ -1343,12 +1391,10 @@ export async function exportStudentTypoWallPdf(params: {
         );
       }
 
-      // 圖片框線
       ctx.strokeStyle = '#E8DFD5';
       ctx.lineWidth = 1.2;
       ctx.strokeRect(imgX, imgY, imgW, imgH);
 
-      // 出處功課標題
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.fillStyle = '#57534E';
@@ -1357,7 +1403,6 @@ export async function exportStudentTypoWallPdf(params: {
         item.lessonTitle.length > 10 ? `${item.lessonTitle.slice(0, 9)}…` : item.lessonTitle;
       ctx.fillText(`#${pIdx * PER_PAGE + idx + 1} ${shortTitle}`, imgX, imgY + imgH + 8);
 
-      // 底部正字改正練習欄（單條乾淨橫線，自由填寫正字或詞語）
       const lineY = cellY + CELL_H - 36;
       ctx.fillStyle = '#7F291D';
       ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
@@ -1378,11 +1423,39 @@ export async function exportStudentTypoWallPdf(params: {
     const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.9);
     const jpegBytes = Uint8Array.from(atob(jpegDataUrl.split(',')[1]), (c) => c.charCodeAt(0));
     const embedded = await pdfDoc.embedJpg(jpegBytes);
-    const pdfPage = pdfDoc.addPage([595.28, 841.89]); // 標準 A4 pt
+    const pdfPage = pdfDoc.addPage([595.28, 841.89]);
     pdfPage.drawImage(embedded, { x: 0, y: 0, width: 595.28, height: 841.89 });
     canvas.width = 0;
     canvas.height = 0;
   }
+}
+
+/**
+ * 匯出「學生全學期手寫錯別字檢討牆 PDF」（A4 排版，每頁 30 格 5×6）：
+ * - 每格高清裁切出學生手寫原字（連老師紅筆與綠色改正層）＋中央紅框提示＋出處功課名
+ * - 格底附「正字：＿＿＿＿」手寫練習橫線，列印俾學生檢討或家長日展示極具震撼力
+ */
+export async function exportStudentTypoWallPdf(params: {
+  studentDisplayName: string;
+  items: readonly TypoWallPdfItem[];
+  onProgress?: (done: number, total: number) => void;
+}): Promise<void> {
+  const { studentDisplayName, items, onProgress } = params;
+  if (items.length === 0) {
+    throw new Error('暫未有「□ 錯別字框」紀錄可供匯出。');
+  }
+
+  const { PDFDocument } = await import('pdf-lib');
+  const pdfDoc = await PDFDocument.create();
+  const imageCache = new Map<string, HTMLImageElement>();
+
+  await appendTypoWallPagesToPdfDoc({
+    pdfDoc,
+    studentDisplayName,
+    items,
+    imageCache,
+    onProgress,
+  });
 
   const pdfBytes = await pdfDoc.save();
   const blob = new Blob([pdfBytes as unknown as BlobPart], { type: 'application/pdf' });

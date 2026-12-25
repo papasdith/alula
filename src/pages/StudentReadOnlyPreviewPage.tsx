@@ -253,6 +253,7 @@ export function StudentReadOnlyPreviewPage({
         totalEarned: effectiveStudentScore.earned,
         totalMax: effectiveStudentScore.max,
         studentPageData: myPageData,
+        includeTypoWallAppendix: Boolean(lessonScoringConfig.includeTypoReport),
         onProgress: (done, total) => setExportProgress({ done, total }),
       });
       showToast('已匯出高清查簿 PDF', 'success');

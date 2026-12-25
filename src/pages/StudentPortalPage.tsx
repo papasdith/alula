@@ -20,6 +20,7 @@ import {
   buildStudentWorkPath,
   calculateStudentLessonScore,
   normalizeWorkCode,
+  resolveLessonScoringConfig,
 } from '@/core';
 import {
   checkCloudEmailAccess,
@@ -299,6 +300,7 @@ export function StudentPortalPage() {
       for (const ds of summary.documentSummaries) {
         for (const zs of ds.zoneScores) zoneScoreMap.set(zs.zone.id, zs.score);
       }
+      const lessonScoringCfg = resolveLessonScoringConfig(bundle.lesson);
       await exportStudentPdf({
         lessonTitle: bundle.lesson.title,
         studentDisplayName: student.studentKey,
@@ -309,6 +311,7 @@ export function StudentPortalPage() {
         totalEarned: summary.totalScore,
         totalMax: summary.maxScore,
         studentPageData: bundle.studentPageData.filter((pd) => pd.studentDocId === student.id),
+        includeTypoWallAppendix: Boolean(lessonScoringCfg.includeTypoReport),
       });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : '下載 PDF 失敗');

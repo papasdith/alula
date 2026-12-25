@@ -43,6 +43,8 @@ export interface LessonScoringConfig {
   rubricUseWeights: boolean;
   /** 分項評分器目標滿分（如 100、50） */
   rubricTargetMax: number;
+  /** 是否為本功課啟用「錯別字改正頁」附錄（預設 false；老師勾選後，學生端與匯出 PDF 尾頁自動附上該生錯別字改正頁） */
+  includeTypoReport?: boolean;
 }
 
 export interface RubricTemplate {
@@ -111,6 +113,7 @@ export const DEFAULT_SCORING_CONFIG: LessonScoringConfig = {
   rubricItems: DSE_RUBRIC_PRESETS.essay_100.items,
   rubricUseWeights: false,
   rubricTargetMax: 100,
+  includeTypoReport: false,
 };
 
 export interface ScoringPreset {
@@ -616,6 +619,7 @@ export function normalizeLessonScoringConfig(raw: unknown): LessonScoringConfig 
       typeof parsed.rubricTargetMax === 'number' && parsed.rubricTargetMax > 0
         ? parsed.rubricTargetMax
         : 100,
+    includeTypoReport: Boolean(parsed.includeTypoReport),
   };
 }
 

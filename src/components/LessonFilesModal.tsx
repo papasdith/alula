@@ -22,6 +22,8 @@ import {
 import {
   encodeQrDataUrl,
   normalizeWorkCode,
+  resolveLessonScoringConfig,
+  saveLessonScoringConfig,
   type Lesson,
   type LessonDocument,
   type Page,
@@ -30,6 +32,7 @@ import {
 } from '@/core';
 import {
   extractReportFilesFromUpload,
+  lessonRepo,
   matchReportFilesToStudents,
   type MatchedStudentReportItem,
   type PdfLoadProgress,
@@ -190,6 +193,25 @@ export function LessonFilesModal({
   };
 
   // ── 功課設定與 QR 狀態 ──
+  const [includeTypoReport, setIncludeTypoReport] = useState<boolean>(() =>
+    Boolean(resolveLessonScoringConfig(lesson).includeTypoReport),
+  );
+  const [typoToggleSaving, setTypoToggleSaving] = useState(false);
+
+  const handleToggleTypoReport = async (checked: boolean) => {
+    setIncludeTypoReport(checked);
+    setTypoToggleSaving(true);
+    try {
+      const current = resolveLessonScoringConfig(lesson);
+      const next = saveLessonScoringConfig(lesson.id, {
+        ...current,
+        includeTypoReport: checked,
+      });
+      await lessonRepo.saveScoringConfig(lesson.id, next);
+    } finally {
+      setTypoToggleSaving(false);
+    }
+  };
   const [lessonTitle, setLessonTitle] = useState(lesson.title);
   const [workCode, setWorkCode] = useState(lesson.workCode);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -1166,6 +1188,30 @@ export function LessonFilesModal({
                   </button>
                 </div>
               </form>
+
+              {/* 本功課專屬「錯別字改正頁」嵌入開關（預設關閉，老師勾選後才於學生端及匯出 PDF 尾頁自動附上） */}
+              <div className="rounded-2xl border border-[#E8C5BE] bg-[#FCF8F7] p-4">
+                <label className="flex cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    disabled={typoToggleSaving}
+                    checked={includeTypoReport}
+                    onChange={(e) => void handleToggleTypoReport(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-[#B55647]"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-extrabold text-[#7F291D]">
+                      <span>□ 批改後於 PDF 尾頁自動嵌入「手寫錯別字改正頁」</span>
+                      <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#9C5B52] ring-1 ring-[#E8C5BE]">
+                        {includeTypoReport ? '已啟用' : '預設關閉'}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] leading-relaxed text-[#6E6259]">
+                      勾選後，凡老師於批改頁用「□ 錯別字框」標記過的錯字，學生下載個人 PDF 或老師匯出已批改 PDF 時，都會自動喺尾頁嵌入一張 5×6 錯字改正頁（附「正字：＿＿＿」橫線）。冇勾選就完全唔會出現。
+                    </p>
+                  </div>
+                </label>
+              </div>
 
               <div className="flex flex-col items-center gap-4 rounded-2xl border border-[#E7DFD1] bg-white p-4 sm:flex-row">
                 {qrDataUrl && (

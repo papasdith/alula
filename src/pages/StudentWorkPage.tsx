@@ -1075,6 +1075,7 @@ export function StudentWorkPage({
         totalEarned: effectiveStudentScore.earned,
         totalMax: effectiveStudentScore.max,
         studentPageData: myPageData,
+        includeTypoWallAppendix: Boolean(lessonScoringConfig.includeTypoReport),
         onProgress: (done, total) => setExportProgress({ done, total }),
       });
       showToast('已匯出個人工作紙 PDF，可直接交上 Google Classroom', 'success');

@@ -9,6 +9,7 @@ export interface TeacherExportPdfModalProps {
   currentPageNumber: number;
   totalPageCount: number;
   defaultAnonymous?: boolean;
+  defaultIncludeTypoWall?: boolean;
   onConfirmExport: (
     options: ExportGradedPdfOptions,
     onProgress: (done: number, total: number) => void,
@@ -26,6 +27,7 @@ export function TeacherExportPdfModal({
   currentPageNumber,
   totalPageCount,
   defaultAnonymous = false,
+  defaultIncludeTypoWall = false,
   onConfirmExport,
   onClose,
 }: TeacherExportPdfModalProps) {
@@ -38,6 +40,7 @@ export function TeacherExportPdfModal({
   const [includeHeaderSummary, setIncludeHeaderSummary] = useState(true);
   const [includeSidePanel, setIncludeSidePanel] = useState(false);
   const [anonymousMode, setAnonymousMode] = useState(defaultAnonymous);
+  const [includeTypoWallAppendix, setIncludeTypoWallAppendix] = useState(defaultIncludeTypoWall);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
 
   const handleExport = async () => {
@@ -54,6 +57,7 @@ export function TeacherExportPdfModal({
           includeHeaderSummary,
           includeSidePanel,
           anonymousMode,
+          includeTypoWallAppendix,
         },
         (done, total) => setProgress({ done, total }),
       );
@@ -186,6 +190,15 @@ export function TeacherExportPdfModal({
                   className="h-3.5 w-3.5 accent-[#CE8461]"
                 />
                 <span>匿名範文模式（隱藏學生姓名，方便課堂佳作展示）</span>
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#E8C5BE] bg-[#FCF8F7] px-3 py-2 text-[#7F291D]">
+                <input
+                  type="checkbox"
+                  checked={includeTypoWallAppendix}
+                  onChange={(e) => setIncludeTypoWallAppendix(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-[#B55647]"
+                />
+                <span>□ 尾頁嵌入本功課「手寫錯別字改正頁」（有 □ 錯字框時自動附加）</span>
               </label>
             </div>
           </div>

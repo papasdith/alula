@@ -3354,6 +3354,7 @@ export function GradingPage() {
           currentPageNumber={Math.max(1, activePageIndex + 1)}
           totalPageCount={pages.length}
           defaultAnonymous={anonymousMode}
+          defaultIncludeTypoWall={Boolean(scoringConfig.includeTypoReport)}
           onConfirmExport={async (options, onProgress) => {
             try {
               await exportGradedPdf({
@@ -3409,6 +3410,7 @@ export function GradingPage() {
             };
           })}
           defaultAnonymous={anonymousMode}
+          defaultIncludeTypoWall={Boolean(scoringConfig.includeTypoReport)}
           onConfirmExport={async (selectedKeys, outputMode, options, onProgress) => {
             const selectedSet = new Set(selectedKeys);
             const entries = students
