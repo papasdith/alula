@@ -229,8 +229,22 @@ export function StudentSwitcherBar({
             </div>
           </div>
 
-          {/* 右：多文件精簡切換 ＋ 「⋯ 更多」全功能選單 ＋ 顯眼退出全螢幕 */}
+          {/* 右：改正層開關 ＋ 多文件精簡切換 ＋ 「⋯ 更多」全功能選單 ＋ 顯眼退出全螢幕 */}
           <div className="flex shrink-0 items-center gap-1.5">
+            {hasCorrectionLayer && onToggleCorrectionLayer && gradingViewMode === 'single' && (
+              <button
+                type="button"
+                onClick={onToggleCorrectionLayer}
+                title="顯示或隱藏學生的綠色改正層"
+                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-[7px] border px-2 py-1 text-[11px] font-bold transition ${
+                  showCorrectionLayer
+                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                    : 'border-[#DCDCD5] bg-white text-[#6E6259] hover:bg-[#F7F7F4]'
+                }`}
+              >
+                <span>{showCorrectionLayer ? '🟢 改正層' : '⚪ 隱藏改正'}</span>
+              </button>
+            )}
             {documents.length > 1 && (
               <select
                 aria-label="切換文件"
@@ -353,43 +367,24 @@ export function StudentSwitcherBar({
                 )}
 
                 <div className="grid grid-cols-2 gap-1.5 text-xs font-bold">
-                  {onAddStudentNotePage && gradingViewMode === 'single' && (
-                  <div className="mb-2.5">
-                    <div className="mb-1 text-[10px] font-bold text-[#7A7972]">為此學生加個人筆記頁（僅本人可見）</div>
-                    <div className="grid grid-cols-3 gap-1">
-                      {(
-                        [
-                          { id: 'blank', label: '空白頁' },
-                          { id: 'lined', label: '橫線紙' },
-                          { id: 'grid', label: '原稿格' },
-                        ] as const
-                      ).map((opt) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          disabled={addingNotePage}
-                          onClick={() => {
-                            setShowFullscreenMenu(false);
-                            onAddStudentNotePage(opt.id);
-                          }}
-                          className="rounded-lg border border-[#DCDCD5] bg-[#FAF8F4] px-2 py-1.5 text-[11px] font-bold text-[#272A27] transition hover:border-[#537B9C] hover:bg-[#EBF2F7] disabled:opacity-40"
-                        >
-                          ＋ {opt.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                  {hasCorrectionLayer && onToggleCorrectionLayer && gradingViewMode === 'single' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onToggleCorrectionLayer();
+                        setShowFullscreenMenu(false);
+                      }}
+                      className={`inline-flex items-center justify-center gap-1 rounded-xl border px-2.5 py-2 ${
+                        showCorrectionLayer
+                          ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                          : 'border-[#DCDCD5] bg-white text-[#6E6259]'
+                      }`}
+                    >
+                      {showCorrectionLayer ? '🟢 顯示改正層' : '⚪ 已隱藏改正'}
+                    </button>
+                  )}
 
-                {onChangePageViewMode && pageCount > 1 && (
-              <PageViewModeToggle
-                mode={pageViewMode}
-                onChange={onChangePageViewMode}
-                compact
-              />
-            )}
-
-            {onToggleSplitMarking && (
+                  {onToggleSplitMarking && (
                     <button
                       type="button"
                       onClick={() => {
