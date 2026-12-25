@@ -376,6 +376,84 @@ export function GradingPage() {
     [lesson, activeDoc, activeStudent, addingNotePage, studentPageData, rawDocPages, store],
   );
 
+  const handleRemoveStudentNotePage = useCallback(
+    async (pageId: string) => {
+      if (!lesson || !activeStudent) return;
+      const ok = window.confirm(
+        `確定從「${formatCleanStudentLabel(activeStudent)}」移除此頁嗎？（只會從此學生移除，不會影響其他同學）`,
+      );
+      if (!ok) return;
+
+      const stuId = activeStudent.id;
+      const nowIso = new Date().toISOString();
+      // 樂觀即時清除，頁碼總覽與畫布即刻隱藏該頁
+      useWorkspaceStore.setState((s) => ({
+        studentPageData: s.studentPageData.map((pd) =>
+          pd.studentDocId === stuId && pd.pageId === pageId
+            ? {
+                ...pd,
+                customBaseImageUrl: null,
+                studentStrokes: [],
+                studentTexts: [],
+                feedbackStrokes: [],
+                feedbackTexts: [],
+                correctionStrokes: [],
+                correctionTexts: [],
+                stickers: [],
+                updatedAt: nowIso,
+              }
+            : pd,
+        ),
+      }));
+
+      if (activePageId === pageId) {
+        const remaining = docPages.filter((p) => p.id !== pageId);
+        if (remaining[0]) {
+          store.setActivePageId(remaining[0].id);
+        }
+      }
+
+      store.showToast('已移除此頁', 'success');
+      invalidateLessonWorkspaceCache(lesson.id);
+      void studentRepo.clearStudentNotePage(stuId, pageId).catch((err) => {
+        store.showToast(
+          err instanceof Error ? `移除頁面雲端同步失敗：${err.message}` : '移除頁面雲端同步失敗',
+          'error',
+        );
+      });
+    },
+    [lesson, activeStudent, activePageId, docPages, store],
+  );
+
+  const pageGridVisiblePages = useMemo(() => {
+    if (!activeStudent) return pages;
+    const stuPd = studentPageData.filter((pd) => pd.studentDocId === activeStudent.id);
+    return filterVisibleStudentPages(pages, stuPd, { lessonMode: lesson?.mode });
+  }, [pages, activeStudent, studentPageData, lesson?.mode]);
+
+  const pageGridImageOverrideMap = useMemo(() => {
+    const map = new Map<string, string>();
+    if (!activeStudent) return map;
+    for (const pd of studentPageData) {
+      if (pd.studentDocId === activeStudent.id && pd.customBaseImageUrl) {
+        map.set(pd.pageId, pd.customBaseImageUrl);
+      }
+    }
+    return map;
+  }, [activeStudent, studentPageData]);
+
+  const pageGridRemovableIds = useMemo(() => {
+    const set = new Set<string>();
+    if (!activeStudent) return set;
+    for (const p of pageGridVisiblePages) {
+      const hasCustom = pageGridImageOverrideMap.has(p.id);
+      if (hasCustom) {
+        set.add(p.id);
+      }
+    }
+    return set;
+  }, [activeStudent, pageGridVisiblePages, pageGridImageOverrideMap]);
+
   const pageZones = useMemo(
     () =>
       activePage
@@ -3816,12 +3894,16 @@ export function GradingPage() {
       {isPageGridOpen && (
         <PageGridModal
           documents={documents}
-          pages={pages}
+          pages={pageGridVisiblePages}
           activeDocId={activeDoc?.id ?? null}
           activePageId={activePage?.id ?? null}
+          pageImageOverrideMap={pageGridImageOverrideMap}
+          removableStudentPageIds={pageGridRemovableIds}
+          onRemoveStudentPage={(pid) => void handleRemoveStudentNotePage(pid)}
           onSelectPage={(docId, pageId) => {
             store.setActiveDocId(docId);
             store.setActivePageId(pageId);
+            setScrollToPageNonce((n) => n + 1);
           }}
           onClose={() => store.setPageGridOpen(false)}
         />

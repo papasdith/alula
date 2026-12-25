@@ -358,6 +358,28 @@ export const studentRepo = {
     await saveLocalWorkspaceData(data);
   },
 
+  /** 移除單一學生的個人筆記頁（清除該頁底圖與筆跡，系統即自動對該學生隱藏） */
+  async clearStudentNotePage(studentDocId: string, pageId: string): Promise<void> {
+    if (isSupabaseConfigured()) {
+      return cloudStudentRepo.clearStudentNotePage(studentDocId, pageId);
+    }
+    const data = await loadLocalWorkspaceData();
+    for (const pd of data.studentPageData) {
+      if (pd.studentDocId === studentDocId && pd.pageId === pageId) {
+        pd.customBaseImageUrl = null;
+        pd.studentStrokes = [];
+        pd.studentTexts = [];
+        pd.feedbackStrokes = [];
+        pd.feedbackTexts = [];
+        pd.correctionStrokes = [];
+        pd.correctionTexts = [];
+        pd.stickers = [];
+        pd.updatedAt = new Date().toISOString();
+      }
+    }
+    await saveLocalWorkspaceData(data);
+  },
+
   /** 儲存學生獨立改正層（不改動原卷作答與老師紅筆） */
   async saveStudentCorrectionLayer(params: {
     studentDocId: string;

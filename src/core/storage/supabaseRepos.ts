@@ -1700,6 +1700,26 @@ export const cloudStudentRepo = {
     }
   },
 
+  /** 移除單一學生的個人筆記頁／多餘擴充頁（清除底圖與該頁圖層，不影響其他同學） */
+  async clearStudentNotePage(studentDocId: string, pageId: string): Promise<void> {
+    const sb = requireSupabase();
+    const { error } = await sb
+      .from('student_page_data')
+      .update({
+        custom_base_image_url: null,
+        student_strokes: [],
+        student_texts: [],
+        feedback_strokes: [],
+        feedback_texts: [],
+        stickers: [],
+      })
+      .eq('student_doc_id', studentDocId)
+      .eq('page_id', pageId);
+    if (error) {
+      throw new Error(`移除筆記頁失敗：${error.message}`);
+    }
+  },
+
   /** 儲存學生獨立改正層（/c/ 或改正模式專用，絕不改動原卷作答或老師紅筆） */
   async saveStudentCorrectionLayer(params: {
     studentDocId: string;

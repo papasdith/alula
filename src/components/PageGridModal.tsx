@@ -7,6 +7,11 @@ export interface PageGridModalProps {
   activeDocId: string | null;
   activePageId: string | null;
   editable?: boolean;
+  /** 批改模式傳入：每位學生獨立底圖覆蓋（例如批次答卷／個人筆記頁），總覽縮圖即時顯示真實紙面 */
+  pageImageOverrideMap?: ReadonlyMap<string, string>;
+  /** 批改模式傳入：允許從此學生移除的個人筆記頁／多餘頁 ID 集合 */
+  removableStudentPageIds?: ReadonlySet<string>;
+  onRemoveStudentPage?: (pageId: string) => void;
   onSelectPage: (docId: string, pageId: string) => void;
   onMovePage?: (pageId: string, delta: -1 | 1) => void;
   onDeletePage?: (pageId: string) => void;
@@ -22,6 +27,9 @@ export function PageGridModal({
   pages,
   activePageId,
   editable = false,
+  pageImageOverrideMap,
+  removableStudentPageIds,
+  onRemoveStudentPage,
   onSelectPage,
   onMovePage,
   onDeletePage,
@@ -110,7 +118,7 @@ export function PageGridModal({
                             className="relative aspect-[1/1.36] w-full overflow-hidden bg-slate-50"
                           >
                             <img
-                              src={page.baseImageUrl}
+                              src={pageImageOverrideMap?.get(page.id) || page.baseImageUrl}
                               alt={`${doc.title} 第 ${index + 1} 頁`}
                               loading="lazy"
                               className="h-full w-full object-contain"
@@ -123,6 +131,22 @@ export function PageGridModal({
                               第 {index + 1} 頁
                             </span>
                           </button>
+
+                          {!editable &&
+                            onRemoveStudentPage &&
+                            removableStudentPageIds?.has(page.id) && (
+                              <div className="flex items-center justify-end border-t border-slate-100 px-2 py-1">
+                                <button
+                                  type="button"
+                                  onClick={() => onRemoveStudentPage(page.id)}
+                                  title="從此學生移除此頁（不影響其他同學）"
+                                  className="inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold text-[#B55647] transition hover:bg-[#FAF0EE]"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                  刪除
+                                </button>
+                              </div>
+                            )}
 
                           {editable && (
                             <div className="flex items-center justify-between border-t border-slate-100 px-2 py-1">
