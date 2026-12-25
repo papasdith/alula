@@ -2303,8 +2303,8 @@ export function WorksheetBoard({
 
       {!embeddedInScrollStack && (
       <div
-        className={`absolute bottom-2.5 z-25 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/88 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md ${
-          zoomPillSide === 'left' ? 'left-2.5' : 'right-2.5'
+        className={`absolute top-2.5 right-2.5 z-25 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/92 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md xl:top-auto xl:bottom-2.5 ${
+          zoomPillSide === 'left' ? 'xl:right-auto xl:left-2.5' : 'xl:right-2.5'
         }`}
       >
         <button

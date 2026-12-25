@@ -294,10 +294,10 @@ export function ScrollPagesStack({
         </div>
       </div>
 
-      {/* 共用懸浮縮放膠囊 */}
+      {/* 共用懸浮縮放膠囊（iPad 窄屏自動移至右上角避開底部工具箱，寬屏貼底左右角，絕不重疊） */}
       <div
-        className={`absolute bottom-2.5 z-25 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/88 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md ${
-          zoomPillSide === 'left' ? 'left-2.5' : 'right-2.5'
+        className={`absolute top-2.5 right-2.5 z-25 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/92 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md xl:top-auto xl:bottom-2.5 ${
+          zoomPillSide === 'left' ? 'xl:right-auto xl:left-2.5' : 'xl:right-2.5'
         }`}
       >
         <button

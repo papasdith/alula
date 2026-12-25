@@ -1058,17 +1058,17 @@ export function DashboardPage() {
           </div>
         </div>
 
-        {/* 導覽選單 */}
-        <nav className="flex gap-1.5 overflow-x-auto px-3 pb-2.5 lg:flex-1 lg:flex-col lg:gap-1 lg:px-3 lg:py-4">
+        {/* 導覽選單（iPad 統一按鈕高度與圓角，橫向整齊單排） */}
+        <nav className="flex flex-nowrap items-center gap-1.5 overflow-x-auto px-3 pb-2.5 lg:flex-1 lg:flex-col lg:items-stretch lg:gap-1 lg:px-3 lg:py-4">
           <button
             type="button"
             onClick={() => {
               setSelectedLessonIds([]);
               setActiveTab('portal');
             }}
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-xs font-extrabold text-[#6E6259] transition hover:bg-[#EFE8DB] hover:text-[#1C1917] lg:mb-1 lg:w-full"
+            className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 text-xs font-bold text-[#6E6259] transition hover:bg-[#EFE8DB] hover:text-[#1C1917] lg:mb-1 lg:w-full"
           >
-            <Home className="h-4 w-4 text-[#CE8461]" />
+            <Home className="h-4 w-4 shrink-0 text-[#CE8461]" />
             分流首頁
           </button>
             <button
@@ -1077,14 +1077,14 @@ export function DashboardPage() {
                 setActiveTab('assignments');
                 setSelectedLessonIds([]);
               }}
-              className={`inline-flex shrink-0 items-center justify-between gap-2 rounded-[6px] px-3 py-2 text-xs font-bold transition lg:w-full ${
+              className={`inline-flex h-9 shrink-0 items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 text-xs font-bold transition lg:w-full ${
                 activeTab === 'assignments'
                   ? 'bg-[#537B9C] text-white shadow-2xs'
                   : 'text-[#4E524E] hover:bg-[#F3F2EE] hover:text-[#383B38]'
               }`}
             >
             <span className="inline-flex items-center gap-2">
-              <FolderOpen className="h-4 w-4" />
+              <FolderOpen className="h-4 w-4 shrink-0" />
               互動課堂（Live）
             </span>
             <span
@@ -1104,14 +1104,14 @@ export function DashboardPage() {
               setActiveTab('batch');
               setSelectedLessonIds([]);
             }}
-            className={`inline-flex shrink-0 items-center justify-between gap-2 rounded-[6px] px-3 py-2 text-xs font-bold transition lg:w-full ${
+            className={`inline-flex h-9 shrink-0 items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 text-xs font-bold transition lg:w-full ${
               activeTab === 'batch'
                 ? 'bg-[#6C7278] text-white shadow-2xs'
                 : 'text-[#4E524E] hover:bg-[#F3F2EE] hover:text-[#383B38]'
             }`}
           >
             <span className="inline-flex items-center gap-2">
-              <FileStack className="h-4 w-4" />
+              <FileStack className="h-4 w-4 shrink-0" />
               已做卷批次批改（Batch）
             </span>
             <span
@@ -1128,14 +1128,14 @@ export function DashboardPage() {
           <button
             type="button"
             onClick={() => setActiveTab('gradebook')}
-            className={`inline-flex shrink-0 items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-xs font-extrabold transition lg:w-full ${
+            className={`inline-flex h-9 shrink-0 items-center justify-between gap-2 whitespace-nowrap rounded-lg px-3 text-xs font-bold transition lg:w-full ${
               activeTab === 'gradebook'
                 ? 'bg-[#6C7278] text-white shadow-2xs'
                 : 'text-[#57534E] hover:bg-[#EFE8DB] hover:text-[#1C1917]'
             }`}
           >
             <span className="inline-flex items-center gap-2">
-              <TableProperties className="h-4 w-4" />
+              <TableProperties className="h-4 w-4 shrink-0" />
               跨功課成績總表
             </span>
             {totalNeedHelp > 0 && (
@@ -1855,7 +1855,7 @@ export function DashboardPage() {
                         {formatShortDate(summary.lastUpdatedAt)}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-1.5">
+                        <div className="flex flex-nowrap items-center justify-end gap-1.5 whitespace-nowrap">
                           <select
                             aria-label={`${summary.lesson.title} 學生階段`}
                             value={
@@ -1874,7 +1874,7 @@ export function DashboardPage() {
                               )
                             }
                             title="設定此功課階段：做功課／已截止（批改中）／已批改（開放睇批改與分數）／做改正"
-                            className={`rounded-lg border px-2 py-1 text-[11px] font-bold outline-none transition ${
+                            className={`h-8 shrink-0 rounded-lg border px-2 text-[11px] font-bold outline-none transition ${
                               !summary.lesson.submissionLocked
                                 ? 'border-[#C2D4E3] bg-[#EBF2F7] text-[#355570]'
                                 : summary.lesson.correctionEnabled
@@ -1896,16 +1896,16 @@ export function DashboardPage() {
                               void openLesson(summary.lesson.id, 'grading', 'matrix')
                             }
                             title="開啟全班總覽矩陣"
-                            className={`inline-flex items-center gap-1 rounded-[8px] border px-2.5 py-1.5 text-xs font-medium shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition active:scale-[0.99] disabled:opacity-60 ${
+                            className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition active:scale-[0.99] disabled:opacity-60 ${
                               activeTab === 'batch'
                                 ? 'border-[#CFD4D8] bg-[#EEF0F2] text-[#3E4347] hover:border-[#BCC3C8] hover:bg-[#E3E7EA]'
                                 : 'border-[#C2D4E3] bg-[#EBF2F7] text-[#355570] hover:border-[#A9C2D6] hover:bg-[#DFEAF2]'
                             }`}
                           >
                             {isOpeningMatrix ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                             ) : (
-                              <Eye className="h-3.5 w-3.5" />
+                              <Eye className="h-3.5 w-3.5 shrink-0" />
                             )}
                             <span className="hidden sm:inline">
                               {isOpeningMatrix ? '載入中…' : '全班總覽'}
@@ -1916,12 +1916,12 @@ export function DashboardPage() {
                             disabled={Boolean(openingKey)}
                             onClick={() => void openLesson(summary.lesson.id, 'prep')}
                             title="備課與框選答題區（EDIT）"
-                            className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1.5 text-xs font-medium text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99] disabled:opacity-60"
+                            className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#DCDCD5] bg-white px-2.5 text-xs font-medium text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99] disabled:opacity-60"
                           >
                             {isOpeningPrep ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                             ) : (
-                              <Pencil className="h-3.5 w-3.5" />
+                              <Pencil className="h-3.5 w-3.5 shrink-0" />
                             )}
                             <span className="hidden sm:inline">
                               {isOpeningPrep ? '載入中…' : '備課'}
@@ -1931,7 +1931,7 @@ export function DashboardPage() {
                             type="button"
                             onClick={() => setQrSummary(summary)}
                             title="派發學生連結與 QR Code（ASSIGN）"
-                            className="rounded-xl border border-[#E7DFD1] bg-white p-1.5 text-[#57534E] transition hover:bg-[#FAF6EE] hover:text-[#1C1917]"
+                            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#E7DFD1] bg-white text-[#57534E] transition hover:bg-[#FAF6EE] hover:text-[#1C1917]"
                           >
                             <QrCode className="h-3.5 w-3.5" />
                           </button>

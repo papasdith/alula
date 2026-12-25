@@ -496,13 +496,13 @@ export function StudentSwitcherBar({
 
   return (
     <header className="safe-top sticky top-0 z-30 border-b border-[#E6E5DF] bg-white shadow-2xs">
-      <div className="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1.5 sm:px-4">
+      <div className="flex flex-nowrap items-center justify-between gap-1.5 overflow-x-auto px-2.5 py-1 sm:px-4">
           {/* 左：返回 + 學生選擇 + 求助 + 直接輸入數字分數 */}
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-200 px-2 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-slate-200 px-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               總表
@@ -605,26 +605,44 @@ export function StudentSwitcherBar({
             )}
           </div>
 
-          {/* 中：文件切換（僅多於 1 份文件時顯示）+ 精簡換頁 + 總覽（非全班總覽矩陣時顯示） */}
+          {/* 中：文件切換（多於 1 份文件時在 iPad 壓縮為下拉選單省位）+ 精簡換頁 + 總覽 + 加筆記頁 */}
           {gradingViewMode !== 'matrix' && (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {documents.length > 1 && documents.map((doc) => {
-              const active = doc.id === activeDocId;
-              return (
-                <button
-                  key={doc.id}
-                  type="button"
-                  onClick={() => onSelectDoc(doc.id)}
-                  className={`rounded-[8px] px-2.5 py-1.5 text-xs font-bold transition ${
-                    active
-                      ? 'border border-[#C2D4E3] bg-[#EBF2F7] text-[#355570]'
-                      : 'border border-[#E4E3DD] bg-[#F4F3EF] text-[#383B38] hover:bg-[#EAE9E3]'
-                  }`}
+          <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
+            {documents.length > 1 && (
+              <>
+                <select
+                  aria-label="切換文件"
+                  value={activeDocId ?? documents[0]?.id ?? ''}
+                  onChange={(e) => onSelectDoc(e.target.value)}
+                  className="h-7 max-w-[130px] shrink-0 truncate rounded-[7px] border border-[#C2D4E3] bg-[#EBF2F7] px-2 text-xs font-bold text-[#355570] outline-none xl:hidden"
                 >
-                  {doc.title}
-                </button>
-              );
-            })}
+                  {documents.map((doc) => (
+                    <option key={doc.id} value={doc.id} className="bg-white text-[#1C2430]">
+                      {doc.title}
+                    </option>
+                  ))}
+                </select>
+                <div className="hidden items-center gap-1 xl:flex">
+                  {documents.map((doc) => {
+                    const active = doc.id === activeDocId;
+                    return (
+                      <button
+                        key={doc.id}
+                        type="button"
+                        onClick={() => onSelectDoc(doc.id)}
+                        className={`h-7 whitespace-nowrap rounded-[7px] px-2.5 text-xs font-bold transition ${
+                          active
+                            ? 'border border-[#C2D4E3] bg-[#EBF2F7] text-[#355570]'
+                            : 'border border-[#E4E3DD] bg-[#F4F3EF] text-[#383B38] hover:bg-[#EAE9E3]'
+                        }`}
+                      >
+                        {doc.title}
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
             {pageCount > 0 && (
               <div className="ml-1 flex items-center gap-1">
                 <button
@@ -761,12 +779,12 @@ export function StudentSwitcherBar({
           </div>
       </div>
 
-      {/* 第 2 行（批改模式專用）：左＝批改檢視＋課堂控制；右＝匯出 PDF＋備課頁（綠） */}
+      {/* 第 2 行（批改模式專用，嚴格單行橫向捲動絕不折成三四行，保留最大 iPad 書寫空間） */}
       {gradingViewMode !== 'matrix' && (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#F0EFEA] px-3 py-1.5 sm:px-5">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-nowrap items-center justify-between gap-2 overflow-x-auto border-t border-[#F0EFEA] px-2.5 py-1 sm:px-4">
+          <div className="flex shrink-0 flex-nowrap items-center gap-1.5">
             {onChangeGradingViewMode && (
-              <div className="flex items-center rounded-xl border border-[#E6E5DF] bg-[#F3F2EE] p-0.5 text-[11px] font-bold">
+              <div className="flex shrink-0 items-center rounded-lg border border-[#E6E5DF] bg-[#F3F2EE] p-0.5 text-[11px] font-bold">
                 {(
                   [
                     { id: 'matrix', label: '全班總覽' },
@@ -781,7 +799,7 @@ export function StudentSwitcherBar({
                       key={item.id}
                       type="button"
                       onClick={() => onChangeGradingViewMode(item.id)}
-                      className={`rounded-lg px-2 py-1 transition ${
+                      className={`whitespace-nowrap rounded-md px-2 py-0.5 transition ${
                         active
                           ? 'bg-white text-[#1C1917] shadow-2xs'
                           : 'text-[#6E6259] hover:bg-white/60 hover:text-[#1C1917]'
@@ -874,16 +892,16 @@ export function StudentSwitcherBar({
           </div>
 
           {/* 置右：匯出 PDF ＋ 備課頁（鼠尾綠） */}
-          <div className="ml-auto flex items-center gap-1.5">
+          <div className="ml-auto flex shrink-0 flex-nowrap items-center gap-1.5">
             {onOpenExportPdf && (
               <button
                 type="button"
                 onClick={onOpenExportPdf}
                 title="匯出此學生高清已批改 PDF（多選項）"
-                className="inline-flex items-center gap-1 rounded-[8px] border border-[#DCDCD5] bg-white px-2.5 py-1.5 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
+                className="inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] border border-[#DCDCD5] bg-white px-2 text-xs font-bold text-[#2F3330] shadow-[0_1px_2px_rgba(0,0,0,0.04)] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4] active:scale-[0.99]"
               >
                 <Download className="h-3.5 w-3.5 text-[#4A4D4A]" />
-                <span className="hidden sm:inline">匯出 PDF</span>
+                <span>匯出</span>
               </button>
             )}
 
@@ -1100,9 +1118,9 @@ export function WorksheetPaneOverlays({
     <>
       {/* 全螢幕模式已完整保留頂欄所有按鈕與明顯「退出全螢幕」掣，不再於畫布頂部覆蓋模糊浮條 */}
 
-      {/* 右下角精簡貼底快速導覽膠囊（大幅縮窄並下移至最底緣，絕不遮擋文章內容） */}
+      {/* 右下角精簡快速導覽膠囊（iPad 窄屏自動上移至 bottom-16 避開底部工具箱，寬屏貼底右下角，絕不重疊） */}
       {questionCount > 0 && onStepQuestion ? (
-        <div className="no-touch-select absolute right-2.5 bottom-2.5 z-35 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/88 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md">
+        <div className="no-touch-select absolute right-2.5 bottom-16 z-35 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/92 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md xl:bottom-2.5">
           <button
             type="button"
             disabled={questionCount <= 1}
@@ -1149,7 +1167,7 @@ export function WorksheetPaneOverlays({
         </div>
       ) : (
         pageCount > 1 && (
-          <div className="no-touch-select absolute right-2.5 bottom-2.5 z-35 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/88 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md">
+          <div className="no-touch-select absolute right-2.5 bottom-16 z-35 flex items-center gap-0.5 rounded-full border border-[#E6E5DF] bg-white/92 px-1 py-0.5 text-[11px] font-bold text-[#2F3330] shadow-md backdrop-blur-md xl:bottom-2.5">
             <button
               type="button"
               disabled={pageCount <= 1}
@@ -1211,7 +1229,7 @@ export function WorksheetPaneOverlays({
             }}
             title={`短按：上一位（${prevStu.studentNo ?? ''} ${prevStu.displayName}）｜長按開啟全班名單`}
             aria-label={`上一位學生：${anonymousMode ? '匿名學生' : prevStu.displayName}`}
-            className="no-touch-select absolute top-1/2 left-0 z-25 flex h-14 w-7 -translate-y-1/2 items-center justify-center rounded-r-xl border border-l-0 border-slate-300/75 bg-white/65 text-[#383B38]/85 shadow-sm backdrop-blur-sm transition hover:w-8 hover:bg-white/95 hover:text-[#1C1917] active:scale-95"
+            className="no-touch-select absolute top-1/2 left-0 z-35 flex h-16 w-8 -translate-y-1/2 items-center justify-center rounded-r-2xl border border-l-0 border-[#D5CFC4] bg-white/92 text-[#1C1917] shadow-md backdrop-blur-sm transition hover:w-9 hover:bg-white active:scale-95"
           >
             <ChevronLeft className="pointer-events-none h-5 w-5" />
           </button>
@@ -1230,7 +1248,7 @@ export function WorksheetPaneOverlays({
             }}
             title={`短按：下一位（${nextStu.studentNo ?? ''} ${nextStu.displayName}）｜長按開啟全班名單`}
             aria-label={`下一位學生：${anonymousMode ? '匿名學生' : nextStu.displayName}`}
-            className="no-touch-select absolute top-1/2 right-0 z-25 flex h-14 w-7 -translate-y-1/2 items-center justify-center rounded-l-xl border border-r-0 border-slate-300/75 bg-white/65 text-[#383B38]/85 shadow-sm backdrop-blur-sm transition hover:w-8 hover:bg-white/95 hover:text-[#1C1917] active:scale-95"
+            className="no-touch-select absolute top-1/2 right-0 z-35 flex h-16 w-8 -translate-y-1/2 items-center justify-center rounded-l-2xl border border-r-0 border-[#D5CFC4] bg-white/92 text-[#1C1917] shadow-md backdrop-blur-sm transition hover:w-9 hover:bg-white active:scale-95"
           >
             <ChevronRight className="pointer-events-none h-5 w-5" />
           </button>
