@@ -12,7 +12,8 @@ import {
 import {
   calculateStudentLessonScore,
   formatRosterLabel,
-  stripEmailFromName,
+  pickPreferredStudentName,
+  resolveCanonicalStudentIdentity,
   type RosterRegistry,
 } from '@/core';
 import type { LessonWorkspaceBundle } from '@/core/storage';
@@ -52,6 +53,7 @@ export function CourseworkGradebookView({
   const [isLessonListOpen, setIsLessonListOpen] = useState(true);
   const [excludedLessonIds, setExcludedLessonIds] = useState<Set<string>>(() => new Set());
   const [portfolioStudent, setPortfolioStudent] = useState<{
+    canonicalId: string;
     studentKey: string;
     studentNo: string;
     displayName: string;
@@ -125,9 +127,12 @@ export function CourseworkGradebookView({
     const studentMap = new Map<
       string,
       {
+        canonicalId: string;
         studentKey: string;
         studentNo: string;
         displayName: string;
+        displayLabel: string;
+        rosterIds: Set<string>;
         cells: Map<
           string,
           {
@@ -142,20 +147,44 @@ export function CourseworkGradebookView({
     >();
 
     for (const { bundle, maxScore } of cols) {
+      const lessonRosterId = rosterRegistry?.lessonRosterMap[bundle.lesson.id] ?? null;
       for (const stu of bundle.students) {
-        let entry = studentMap.get(stu.studentKey);
+        const identity = resolveCanonicalStudentIdentity(stu);
+        let entry = studentMap.get(identity.canonicalId);
         if (!entry) {
           entry = {
+            canonicalId: identity.canonicalId,
             studentKey: stu.studentKey,
-            studentNo: stu.studentNo ?? '',
-            displayName: stu.displayName,
+            studentNo: identity.studentNo,
+            displayName: identity.cleanName,
+            displayLabel: identity.displayLabel,
+            rosterIds: new Set<string>(),
             cells: new Map(),
           };
-          studentMap.set(stu.studentKey, entry);
+          studentMap.set(identity.canonicalId, entry);
+        } else {
+          // 合併同一 4 位學號學生時，自動補全最乾淨完整嘅中文姓名（例如一份寫「5201」，另一份寫「5201 陳一心_甲部」→ 自動顯示「5201 陳一心」）
+          const bestName = pickPreferredStudentName(entry.displayName, identity.cleanName);
+          entry.displayName = bestName;
+          if (!entry.studentNo && identity.studentNo) {
+            entry.studentNo = identity.studentNo;
+          }
+          entry.displayLabel = entry.studentNo
+            ? bestName && bestName !== entry.studentNo
+              ? `${entry.studentNo} ${bestName}`
+              : entry.studentNo
+            : bestName || entry.studentKey;
+        }
+        if (lessonRosterId) {
+          entry.rosterIds.add(lessonRosterId);
         }
         const stuPd = bundle.studentPageData.filter((pd) => pd.studentDocId === stu.id);
         const hasWork = stuPd.some(
-          (pd) => pd.studentStrokes.length > 0 || pd.studentTexts.length > 0,
+          (pd) =>
+            pd.studentStrokes.length > 0 ||
+            pd.studentTexts.length > 0 ||
+            (pd.correctionStrokes?.length ?? 0) > 0 ||
+            (pd.correctionTexts?.length ?? 0) > 0,
         );
         const summary = calculateStudentLessonScore({
           student: stu,
@@ -179,9 +208,11 @@ export function CourseworkGradebookView({
     const rows = Array.from(studentMap.values())
       .filter((r) => {
         if (!q) return true;
-        return `${r.studentNo} ${r.displayName} ${r.studentKey}`.toLowerCase().includes(q);
+        return `${r.studentNo} ${r.displayName} ${r.displayLabel} ${r.studentKey}`
+          .toLowerCase()
+          .includes(q);
       })
-      .sort((a, b) => a.studentKey.localeCompare(b.studentKey, 'zh-Hant', { numeric: true }))
+      .sort((a, b) => a.displayLabel.localeCompare(b.displayLabel, 'zh-Hant', { numeric: true }))
       .map((r) => {
         let submitted = 0;
         let ratioSum = 0;
@@ -501,21 +532,22 @@ export function CourseworkGradebookView({
             </thead>
             <tbody className="divide-y divide-[#F0E9DC]">
               {studentRows.map((row) => (
-                <tr key={row.studentKey} className="transition hover:bg-[#FCF9F2]">
+                <tr key={row.canonicalId} className="transition hover:bg-[#FCF9F2]">
                   <td className="sticky left-0 z-10 border-r border-[#E7DFD1] bg-white px-4 py-2.5 text-xs font-extrabold text-[#1C1917]">
                     <button
                       type="button"
                       onClick={() =>
                         setPortfolioStudent({
+                          canonicalId: row.canonicalId,
                           studentKey: row.studentKey,
                           studentNo: row.studentNo,
                           displayName: row.displayName,
                         })
                       }
-                      title="點擊開啟此學生的「全學期成長檔案」（成績走勢、書籤、語音評語與歷次卷面）"
+                      title="點擊開啟此學生的「全學期成長檔案」（成績走勢、錯別字牆、書籤、語音評語與歷次卷面）"
                       className="group flex items-center gap-1.5 text-left transition hover:text-[#537B9C]"
                     >
-                      <span>{stripEmailFromName(row.studentKey)}</span>
+                      <span>{row.displayLabel}</span>
                       <TrendingUp className="h-3.5 w-3.5 shrink-0 text-[#537B9C] opacity-45 transition group-hover:opacity-100" />
                     </button>
                     <div className="text-[10px] font-semibold text-[#8C7A6B]">
@@ -525,12 +557,18 @@ export function CourseworkGradebookView({
                   {lessonColumns.map(({ bundle }) => {
                     const cell = row.cells.get(bundle.lesson.id);
                     if (!cell) {
+                      const colRosterId = rosterRegistry?.lessonRosterMap[bundle.lesson.id];
+                      const isDifferentRoster =
+                        Boolean(colRosterId) &&
+                        row.rosterIds.size > 0 &&
+                        !row.rosterIds.has(colRosterId!);
                       return (
                         <td
                           key={bundle.lesson.id}
+                          title={isDifferentRoster ? '此功課屬於其他班別／學年' : '尚未入座或繳交'}
                           className="border-r border-[#F0E9DC] px-3 py-2.5 text-center text-[11px] font-semibold text-stone-300"
                         >
-                          未交
+                          {isDifferentRoster ? '—' : '未交'}
                         </td>
                       );
                     }
@@ -583,6 +621,7 @@ export function CourseworkGradebookView({
 
       {portfolioStudent && (
         <StudentPortfolioModal
+          canonicalId={portfolioStudent.canonicalId}
           studentKey={portfolioStudent.studentKey}
           studentNo={portfolioStudent.studentNo}
           displayName={portfolioStudent.displayName}

@@ -1,3 +1,4 @@
+import { stripStudentPaperSuffixes } from '../studentIdentity';
 import type { StudentDoc } from '../types';
 import { documentRepo } from './documentRepo';
 import { lessonRepo } from './lessonRepo';
@@ -30,11 +31,22 @@ export function parseStudentIdentityFromFileName(fileName: string): ParsedFileId
     return { studentNo: '', displayName: base, needsReview: true };
   }
 
+  // 優先辨識「01 5201 陳一心_甲部」或「5201_陳一心_乙部」或「5201」等 4 位標準學號格式（自動剝走開頭序號與 _甲部/_乙部 後綴）
+  const seqAndFourDigit = base.match(/^(?:\d{1,2}[_\-\s.]+)?(\d{4})(?:[_\-\s.]+(.*))?$/);
+  if (seqAndFourDigit && !/^20[2-3]\d$/.test(seqAndFourDigit[1])) {
+    const cleanName = stripStudentPaperSuffixes(seqAndFourDigit[2] ?? '');
+    return {
+      studentNo: seqAndFourDigit[1],
+      displayName: cleanName || seqAndFourDigit[1],
+      needsReview: false,
+    };
+  }
+
   const classNoLead = base.match(/^[1-6][A-Za-z][_\-\s]*(\d{1,2})[_\-\s.]+(.+)$/);
   if (classNoLead) {
     return {
       studentNo: classNoLead[1].padStart(2, '0'),
-      displayName: classNoLead[2].trim(),
+      displayName: stripStudentPaperSuffixes(classNoLead[2]) || classNoLead[2].trim(),
       needsReview: false,
     };
   }
@@ -43,7 +55,7 @@ export function parseStudentIdentityFromFileName(fileName: string): ParsedFileId
   if (noLead) {
     return {
       studentNo: noLead[1].padStart(2, '0'),
-      displayName: noLead[2].trim(),
+      displayName: stripStudentPaperSuffixes(noLead[2]) || noLead[2].trim(),
       needsReview: false,
     };
   }
@@ -52,14 +64,15 @@ export function parseStudentIdentityFromFileName(fileName: string): ParsedFileId
   if (noTrail && noTrail[1].trim().length > 0) {
     return {
       studentNo: noTrail[2].padStart(2, '0'),
-      displayName: noTrail[1].trim(),
+      displayName: stripStudentPaperSuffixes(noTrail[1]) || noTrail[1].trim(),
       needsReview: false,
     };
   }
 
+  const cleanedBase = stripStudentPaperSuffixes(base);
   return {
     studentNo: '',
-    displayName: base,
+    displayName: cleanedBase || base,
     needsReview: /^\d+$/.test(base),
   };
 }

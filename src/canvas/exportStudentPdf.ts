@@ -1160,3 +1160,233 @@ export async function exportStudentTermPortfolioPdf(params: {
   const dateTag = new Date().toISOString().slice(0, 10);
   triggerBlobDownload(blob, `${safeStu}_全學期作品集_${dateTag}.pdf`);
 }
+
+export interface TypoWallPdfItem {
+  lessonTitle: string;
+  lessonDate: string;
+  page: Page;
+  pd: StudentPageData;
+  /** 0..1 正規化裁切區域（以錯別字紅框為中心） */
+  cropZone: { x: number; y: number; w: number; h: number };
+}
+
+/**
+ * 匯出「學生全學期手寫錯別字檢討牆 PDF」（A4 排版，每頁 16 格 4×4）：
+ * - 每格高清裁切出學生手寫原字（連老師紅筆與綠色改正層）＋中央紅框提示＋出處功課名
+ * - 格底附「正字：＿＿＿＿」手寫練習橫線，列印俾學生檢討或家長日展示極具震撼力
+ */
+export async function exportStudentTypoWallPdf(params: {
+  studentDisplayName: string;
+  items: readonly TypoWallPdfItem[];
+  onProgress?: (done: number, total: number) => void;
+}): Promise<void> {
+  const { studentDisplayName, items, onProgress } = params;
+  if (items.length === 0) {
+    throw new Error('暫未有「□ 錯別字框」紀錄可供匯出。');
+  }
+
+  const { PDFDocument } = await import('pdf-lib');
+  const pdfDoc = await PDFDocument.create();
+  const imageCache = new Map<string, HTMLImageElement>();
+
+  // A4 比例高解析畫布（1654 × 2339 px ≈ 200 DPI）
+  const PAGE_W = 1654;
+  const PAGE_H = 2339;
+  const PAD_X = 88;
+  const HEADER_H = 195;
+  const FOOTER_H = 72;
+  const COLS = 4;
+  const ROWS = 4;
+  const PER_PAGE = COLS * ROWS;
+  const GAP_X = 28;
+  const GAP_Y = 30;
+  const CELL_W = Math.floor((PAGE_W - PAD_X * 2 - GAP_X * (COLS - 1)) / COLS);
+  const CELL_H = Math.floor((PAGE_H - HEADER_H - FOOTER_H - GAP_Y * (ROWS - 1)) / ROWS);
+
+  const totalPages = Math.ceil(items.length / PER_PAGE);
+  const dateStr = new Date().toLocaleDateString('zh-HK');
+
+  // 預先載入每張底圖（相同 URL 自動復用快取）
+  const resolveImage = async (src: string): Promise<HTMLImageElement | null> => {
+    const cached = imageCache.get(src);
+    if (cached) return cached;
+    try {
+      const resolvedUrl = await resolveRenderablePageImageUrl(src, 1800);
+      let img: HTMLImageElement;
+      try {
+        img = await loadHtmlImage(resolvedUrl);
+      } catch {
+        img = await loadImageViaCorsFetch(resolvedUrl);
+      }
+      imageCache.set(src, img);
+      return img;
+    } catch {
+      return null;
+    }
+  };
+
+  let processed = 0;
+  for (let pIdx = 0; pIdx < totalPages; pIdx += 1) {
+    const slice = items.slice(pIdx * PER_PAGE, (pIdx + 1) * PER_PAGE);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = PAGE_W;
+    canvas.height = PAGE_H;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('無法建立錯字牆 PDF 畫布');
+
+    // 白底
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+
+    // 頁首暖紙色標題區
+    ctx.fillStyle = '#FAF6EE';
+    ctx.fillRect(0, 0, PAGE_W, HEADER_H - 18);
+    ctx.strokeStyle = '#E7DFD1';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, HEADER_H - 18);
+    ctx.lineTo(PAGE_W, HEADER_H - 18);
+    ctx.stroke();
+
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#7F291D';
+    ctx.font = '800 44px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
+    ctx.fillText(`□ ${studentDisplayName} · 全學期手寫錯別字檢討牆`, PAD_X, 42);
+
+    ctx.fillStyle = '#6E6259';
+    ctx.font = '600 24px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
+    ctx.fillText(
+      `累計 ${items.length} 個錯別字標記 · 匯出日期 ${dateStr} · 溫故知新，把錯過的字一次看清，下次考試絕不再犯！`,
+      PAD_X,
+      106,
+    );
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#8C7A6B';
+    ctx.font = '700 24px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
+    ctx.fillText(`第 ${pIdx + 1} / ${totalPages} 頁`, PAGE_W - PAD_X, 54);
+
+    // 繪製 4×4 錯字格仔
+    for (let idx = 0; idx < slice.length; idx += 1) {
+      const item = slice[idx];
+      const col = idx % COLS;
+      const row = Math.floor(idx / COLS);
+      const cellX = PAD_X + col * (CELL_W + GAP_X);
+      const cellY = HEADER_H + row * (CELL_H + GAP_Y);
+
+      // 卡片外框
+      ctx.save();
+      ctx.fillStyle = '#FCF9F6';
+      ctx.strokeStyle = '#E6D6CE';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(cellX, cellY, CELL_W, CELL_H, 16);
+      ctx.fill();
+      ctx.stroke();
+
+      // 圖片區（正方形為主）
+      const imgPad = 14;
+      const imgX = cellX + imgPad;
+      const imgY = cellY + imgPad;
+      const imgW = CELL_W - imgPad * 2;
+      const imgH = CELL_H - 122;
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(imgX, imgY, imgW, imgH);
+
+      const srcUrl = item.pd.customBaseImageUrl || item.page.baseImageUrl;
+      const img = await resolveImage(srcUrl);
+      if (img) {
+        const natW = Math.max(1, img.naturalWidth || item.page.width);
+        const natH = Math.max(1, img.naturalHeight || item.page.height);
+        const sx = item.cropZone.x * natW;
+        const sy = item.cropZone.y * natH;
+        const sw = Math.max(16, item.cropZone.w * natW);
+        const sh = Math.max(16, item.cropZone.h * natH);
+
+        // 保持自然長寬比置中繪製裁切區域（並同步將筆跡對準）
+        const scale = Math.min(imgW / sw, imgH / sh);
+        const drawW = sw * scale;
+        const drawH = sh * scale;
+        const drawX = imgX + (imgW - drawW) / 2;
+        const drawY = imgY + (imgH - drawH) / 2;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(imgX, imgY, imgW, imgH);
+        ctx.clip();
+
+        ctx.drawImage(img, sx, sy, sw, sh, drawX, drawY, drawW, drawH);
+
+        // 疊畫學生手寫＋老師紅筆＋學生綠色改正層（依相同裁切座標轉換）
+        const fullW = natW * scale;
+        const fullH = natH * scale;
+        ctx.translate(drawX - sx * scale, drawY - sy * scale);
+        const surface = { width: fullW, height: fullH };
+        for (const s of item.page.masterStrokes) renderStroke(ctx, s, surface);
+        for (const s of item.pd.studentStrokes) renderStroke(ctx, s, surface);
+        for (const s of item.pd.feedbackStrokes) renderStroke(ctx, s, surface);
+        for (const s of item.pd.correctionStrokes ?? []) renderStroke(ctx, s, surface);
+        ctx.restore();
+
+        // 中央淡紅正方指示框
+        const boxSize = Math.min(drawW, drawH) * 0.44;
+        ctx.strokeStyle = 'rgba(200, 62, 43, 0.78)';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(
+          imgX + (imgW - boxSize) / 2,
+          imgY + (imgH - boxSize) / 2,
+          boxSize,
+          boxSize,
+        );
+      }
+
+      // 圖片框線
+      ctx.strokeStyle = '#E8DFD5';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(imgX, imgY, imgW, imgH);
+
+      // 出處功課標題與日期
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#44403C';
+      ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
+      const shortTitle =
+        item.lessonTitle.length > 13 ? `${item.lessonTitle.slice(0, 12)}…` : item.lessonTitle;
+      ctx.fillText(`#${pIdx * PER_PAGE + idx + 1} ${shortTitle}`, imgX, imgY + imgH + 12);
+
+      // 底部正字改正練習欄（方便學生打印出來親手重寫正字）
+      const lineY = cellY + CELL_H - 40;
+      ctx.fillStyle = '#7F291D';
+      ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
+      ctx.fillText('正字：', imgX, lineY - 4);
+      ctx.strokeStyle = '#C8A59E';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(imgX + 68, lineY + 22);
+      ctx.lineTo(imgX + imgW - 4, lineY + 22);
+      ctx.stroke();
+
+      ctx.restore();
+
+      processed += 1;
+      onProgress?.(processed, items.length);
+    }
+
+    const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.9);
+    const jpegBytes = Uint8Array.from(atob(jpegDataUrl.split(',')[1]), (c) => c.charCodeAt(0));
+    const embedded = await pdfDoc.embedJpg(jpegBytes);
+    const pdfPage = pdfDoc.addPage([595.28, 841.89]); // 標準 A4 pt
+    pdfPage.drawImage(embedded, { x: 0, y: 0, width: 595.28, height: 841.89 });
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+
+  const pdfBytes = await pdfDoc.save();
+  const blob = new Blob([pdfBytes as unknown as BlobPart], { type: 'application/pdf' });
+  const safeStu = sanitizeFileName(studentDisplayName, '學生');
+  const dateTag = new Date().toISOString().slice(0, 10);
+  triggerBlobDownload(blob, `${safeStu}_全學期錯別字檢討牆_${dateTag}.pdf`);
+}

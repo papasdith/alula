@@ -18,16 +18,22 @@ import {
   extractStudentRubricBreakdown,
   getStickerDefinition,
   isRubricMetaSticker,
+  resolveCanonicalStudentIdentity,
   resolveLessonScoringConfig,
   stripEmailFromName,
   type StickerItem,
 } from '@/core';
 import type { LessonWorkspaceBundle } from '@/core/storage';
-import { exportStudentTermPortfolioPdf } from '@/canvas/exportStudentPdf';
+import {
+  exportStudentTermPortfolioPdf,
+  exportStudentTypoWallPdf,
+} from '@/canvas/exportStudentPdf';
 import { LivePageThumbnail } from '@/canvas/LivePageThumbnail';
 import { VoiceAudioPlayer } from './VoiceAudioPlayer';
 
 export interface StudentPortfolioModalProps {
+  /** 跨功課統一身分鍵（優先 4 位學號 id:5201），自動合併甲部／乙部／無姓名批次卷 */
+  canonicalId?: string;
   studentKey: string;
   studentNo: string;
   displayName: string;
@@ -58,6 +64,7 @@ function formatVoiceDuration(sec?: number): string {
  * - 適合家長日展示、班主任面談及科主任查簿
  */
 export function StudentPortfolioModal({
+  canonicalId,
   studentKey,
   studentNo,
   displayName,
@@ -68,19 +75,35 @@ export function StudentPortfolioModal({
   const [filter, setFilter] = useState<PortfolioFilter>('all');
   const [hoveredChartIdx, setHoveredChartIdx] = useState<number | null>(null);
   const [exportingPdfMsg, setExportingPdfMsg] = useState<string | null>(null);
+  const [exportingTypoWallMsg, setExportingTypoWallMsg] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
 
-  const cleanName = stripEmailFromName(displayName) || displayName;
-  const fullStudentTitle = studentNo ? `${studentNo} ${cleanName}` : cleanName;
+  const targetCanonicalId = useMemo(
+    () =>
+      canonicalId ||
+      resolveCanonicalStudentIdentity({ studentKey, studentNo, displayName }).canonicalId,
+    [canonicalId, studentKey, studentNo, displayName],
+  );
 
-  // 依功課建立時間由舊到新整理該生全學期歷次功課紀錄
+  const cleanName = stripEmailFromName(displayName) || displayName;
+  const fullStudentTitle =
+    studentNo && cleanName && cleanName !== studentNo
+      ? `${studentNo} ${cleanName}`
+      : studentNo || cleanName;
+
+  // 依功課建立時間由舊到新整理該生全學期歷次功課紀錄（以 4 位學號為唯一身分證，自動合併甲／乙部與無姓名卷）
   const timeline = useMemo(() => {
     const sortedBundles = bundles
       .slice()
       .sort((a, b) => a.lesson.createdAt.localeCompare(b.lesson.createdAt));
 
     return sortedBundles.map((bundle) => {
-      const stu = bundle.students.find((s) => s.studentKey === studentKey) ?? null;
+      const stu =
+        bundle.students.find(
+          (s) => resolveCanonicalStudentIdentity(s).canonicalId === targetCanonicalId,
+        ) ??
+        bundle.students.find((s) => s.studentKey === studentKey) ??
+        null;
       const maxScore = bundle.zones.reduce((acc, z) => acc + z.maxScore, 0);
       if (!stu) {
         return {
@@ -245,7 +268,7 @@ export function StudentPortfolioModal({
         previewUrl: buildStudentPreviewPath(bundle.lesson.workCode, stu.studentKey),
       };
     });
-  }, [bundles, studentKey]);
+  }, [bundles, studentKey, targetCanonicalId]);
 
   const stats = useMemo(() => {
     const submittedCount = timeline.filter((t) => t.submitted).length;
@@ -314,6 +337,31 @@ export function StudentPortfolioModal({
       setExportError(err instanceof Error ? err.message : '匯出全學期作品集 PDF 失敗');
     } finally {
       setExportingPdfMsg(null);
+    }
+  };
+
+  const handleExportTypoWallPdf = async () => {
+    if (exportingTypoWallMsg || stats.allTypoCrops.length === 0) return;
+    setExportError(null);
+    setExportingTypoWallMsg(`正在製作錯字牆（共 ${stats.allTypoCrops.length} 字）…`);
+    try {
+      await exportStudentTypoWallPdf({
+        studentDisplayName: fullStudentTitle,
+        items: stats.allTypoCrops.map((tc) => ({
+          lessonTitle: tc.lessonTitle,
+          lessonDate: tc.lessonDate,
+          page: tc.page,
+          pd: tc.pd,
+          cropZone: tc.cropZone,
+        })),
+        onProgress: (done, total) => {
+          setExportingTypoWallMsg(`正在裁切錯字 ${done}/${total}…`);
+        },
+      });
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : '匯出錯別字牆 PDF 失敗');
+    } finally {
+      setExportingTypoWallMsg(null);
     }
   };
 
@@ -650,9 +698,20 @@ export function StudentPortfolioModal({
                     全學期手寫錯字牆（共 {stats.allTypoCrops.length} 個 · 點擊可跳回原卷）
                   </h3>
                 </div>
-                <span className="text-[10px] font-semibold text-[#9C5B52]">
-                  自動裁切老師批改時「□ 錯別字框」框住的原字（含手寫＋紅筆＋改正）
-                </span>
+                <button
+                  type="button"
+                  disabled={Boolean(exportingTypoWallMsg)}
+                  onClick={() => void handleExportTypoWallPdf()}
+                  title="匯出 A4 個人錯別字檢討牆 PDF（每格附「正字：＿＿＿」練習線，適合派給學生重溫或家長日展示）"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#B55647] px-2.5 py-1 text-[11px] font-bold text-white shadow-2xs transition hover:bg-[#9D4638] disabled:opacity-50"
+                >
+                  {exportingTypoWallMsg ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : (
+                    <Download className="h-3 w-3" />
+                  )}
+                  <span>{exportingTypoWallMsg || '匯出錯字牆 PDF（附正字練習線）'}</span>
+                </button>
               </div>
               <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5 md:grid-cols-6">
                 {stats.allTypoCrops.slice(0, 24).map((tc) => (

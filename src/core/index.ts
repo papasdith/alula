@@ -8,6 +8,7 @@ export * from './classReport';
 export * from './markingScheme';
 export * from './qrEncoder';
 export * from './studentRoute';
+export * from './studentIdentity';
 export * from './rosterStore';
 export * from './scoringFormula';
 export * from './uiFontScale';
