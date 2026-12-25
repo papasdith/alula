@@ -238,13 +238,34 @@ export function ScrollPagesStack({
     [onVisiblePageChange],
   );
 
-  // 外部點擊「上一頁／下一頁」時平滑捲動到目標頁
+  const hasInitialScrolledRef = useRef(false);
+
+  // 初次掛載（例如從 Matrix 點擊某學生第 6 頁進入批改頁）時，直接定位到該目標頁，避免停留在第 1 頁
+  useEffect(() => {
+    if (hasInitialScrolledRef.current || !activePageId || pages.length <= 1) return;
+    hasInitialScrolledRef.current = true;
+    if (pages[0]?.id === activePageId) return;
+    suppressVisibleUntilRef.current = Date.now() + 800;
+    const raf = window.requestAnimationFrame(() => {
+      const target = slotMapRef.current.get(activePageId);
+      if (target) {
+        target.scrollIntoView({ behavior: 'auto', block: 'start' });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [activePageId, pages]);
+
+  // 外部點擊「上一頁／下一頁」、新增筆記頁或跳題時平滑捲動到目標頁
   useEffect(() => {
     if (!scrollToActiveNonce || !activePageId) return;
-    const target = slotMapRef.current.get(activePageId);
-    if (!target) return;
-    suppressVisibleUntilRef.current = Date.now() + 650;
-    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    suppressVisibleUntilRef.current = Date.now() + 750;
+    const raf = window.requestAnimationFrame(() => {
+      const target = slotMapRef.current.get(activePageId);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
   }, [scrollToActiveNonce, activePageId]);
 
   return (

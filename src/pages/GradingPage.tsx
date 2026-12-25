@@ -1661,6 +1661,7 @@ export function GradingPage() {
       store.setActiveDocId(targetPage.documentId);
     }
     store.setActivePageId(pageId);
+    setScrollToPageNonce((n) => n + 1);
     if (zoneId) {
       setFocusZoneState({ zoneId, nonce: Date.now() });
     }
