@@ -1558,6 +1558,7 @@ export function DashboardPage() {
           {activeTab === 'gradebook' ? (
             <CourseworkGradebookView
               bundles={filteredGradebookBundles}
+              rosterRegistry={rosterRegistry}
               loading={gradebookLoading}
               onRefresh={() => void loadAllGradebookBundles(true)}
               onExportExcel={(selected) => void handleExportFullGradebookExcel(selected)}

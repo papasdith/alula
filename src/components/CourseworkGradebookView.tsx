@@ -9,12 +9,18 @@ import {
   Search,
   TrendingUp,
 } from 'lucide-react';
-import { calculateStudentLessonScore, stripEmailFromName } from '@/core';
+import {
+  calculateStudentLessonScore,
+  formatRosterLabel,
+  stripEmailFromName,
+  type RosterRegistry,
+} from '@/core';
 import type { LessonWorkspaceBundle } from '@/core/storage';
 import { StudentPortfolioModal } from './StudentPortfolioModal';
 
 export interface CourseworkGradebookViewProps {
   bundles: LessonWorkspaceBundle[];
+  rosterRegistry?: RosterRegistry;
   loading: boolean;
   onRefresh: () => void;
   onExportExcel: (selectedBundles: LessonWorkspaceBundle[]) => void;
@@ -31,6 +37,7 @@ export interface CourseworkGradebookViewProps {
  */
 export function CourseworkGradebookView({
   bundles,
+  rosterRegistry,
   loading,
   onRefresh,
   onExportExcel,
@@ -333,6 +340,10 @@ export function CourseworkGradebookView({
                       {group.items.map((b) => {
                         const checked = !excludedLessonIds.has(b.lesson.id);
                         const isBatch = b.lesson.mode === 'batch';
+                        const assignedRosterId = rosterRegistry?.lessonRosterMap[b.lesson.id];
+                        const assignedRoster = assignedRosterId
+                          ? rosterRegistry?.rosters.find((r) => r.id === assignedRosterId) ?? null
+                          : null;
                         return (
                           <label
                             key={b.lesson.id}
@@ -361,6 +372,14 @@ export function CourseworkGradebookView({
                                 {isBatch ? 'Batch' : 'Live'}
                               </span>
                               <span className="truncate font-bold">{b.lesson.title}</span>
+                              {assignedRoster && (
+                                <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#E6E5DF] bg-[#F8F6F1] px-2 py-0.5 text-[10px] font-bold text-[#5C605C]">
+                                  <span
+                                    className="h-1.5 w-1.5 rounded-full bg-[#CE8461]"
+                                  />
+                                  <span>{formatRosterLabel(assignedRoster)}</span>
+                                </span>
+                              )}
                             </div>
                             <div className="flex shrink-0 items-center gap-2 text-[11px] font-semibold text-[#8C7A6B]">
                               <span className="font-mono text-[10px]">{b.lesson.workCode}</span>

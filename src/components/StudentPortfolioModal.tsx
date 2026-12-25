@@ -150,10 +150,11 @@ export function StudentPortfolioModal({
       );
       const typoCount = allStickers.filter(
         (st) =>
+          st.presetId === 'sym_typo_box' ||
           st.presetId === 'typo_box' ||
           st.presetId === 'tag_typo' ||
           st.label.includes('錯別字') ||
-          st.label === '□',
+          st.label.trim() === '□',
       ).length;
       const pins = allStickers.filter(
         (st) => st.category === 'pin' && (st.label.trim() !== '' || Boolean(st.audioUrl)),
@@ -307,6 +308,107 @@ export function StudentPortfolioModal({
         ` L ${svgCoords[svgCoords.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)} Z`
       : '';
 
+  const handlePrintSummary = () => {
+    const esc = (s: string) =>
+      s
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const rowsHtml = timeline
+      .slice()
+      .reverse()
+      .map((item) => {
+        const scoreText =
+          item.score !== null
+            ? `${item.score}${item.maxScore > 0 ? ` / ${item.maxScore}` : ' 分'}`
+            : item.submitted
+              ? '已交（未評分）'
+              : '未交';
+        const pctText = item.pct !== null ? `${item.pct}%` : '--';
+        const notes: string[] = [];
+        if (item.typoCount > 0) notes.push(`錯別字 ×${item.typoCount}`);
+        for (const b of item.bookmarks.slice(0, 3)) notes.push(b.label);
+        for (const c of item.commentStickers.slice(0, 2)) notes.push(c.label);
+        for (const p of item.pins.slice(0, 2)) {
+          if (p.label.trim()) notes.push(p.label.trim());
+        }
+        return `<tr>
+          <td><strong>${esc(item.bundle.lesson.title)}</strong><div class="sub">${esc(item.bundle.lesson.workCode)} · ${esc(formatShortDate(item.bundle.lesson.createdAt))}</div></td>
+          <td class="num">${esc(scoreText)}</td>
+          <td class="num">${esc(pctText)}</td>
+          <td>${notes.length > 0 ? esc(notes.join('；')) : '<span class="muted">—</span>'}</td>
+        </tr>`;
+      })
+      .join('');
+
+    const bookmarkSummary =
+      stats.bookmarkCounts.length > 0
+        ? stats.bookmarkCounts.map(([k, v]) => `${k} ×${v}`).join('　｜　')
+        : '暫無';
+    const commentSummary =
+      stats.topComments.length > 0
+        ? stats.topComments.map(([k, v]) => `${k} ×${v}`).join('　｜　')
+        : '暫無';
+
+    const html = `<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<title>${esc(fullStudentTitle)} · 全學期成長檔案摘要</title>
+<style>
+  @page { size: A4; margin: 14mm; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif; color: #1C1917; margin: 0; padding: 12px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .meta { font-size: 12px; color: #6E6259; margin-bottom: 16px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+  .kpi { border: 1px solid #DDD6C8; border-radius: 10px; padding: 10px 12px; background: #FAF8F4; }
+  .kpi .lbl { font-size: 11px; color: #6E6259; font-weight: 700; }
+  .kpi .val { font-size: 18px; font-weight: 800; margin-top: 4px; }
+  .box { border: 1px solid #E5DFD3; border-radius: 10px; padding: 10px 12px; margin-bottom: 14px; font-size: 12px; line-height: 1.6; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { border-bottom: 1px solid #E5DFD3; padding: 8px 6px; text-align: left; vertical-align: top; }
+  th { background: #F4F1EA; font-weight: 800; font-size: 11px; color: #57534E; }
+  .num { text-align: right; white-space: nowrap; font-weight: 700; }
+  .sub { font-size: 10px; color: #8C7A6B; margin-top: 2px; }
+  .muted { color: #A8A29E; }
+</style>
+</head>
+<body>
+  <h1>${esc(fullStudentTitle)} — 全學期中文科成長檔案</h1>
+  <div class="meta">列印日期：${esc(new Date().toLocaleDateString('zh-HK'))}　·　Alula 中文科互動批改平台</div>
+  <div class="kpis">
+    <div class="kpi"><div class="lbl">繳交進度</div><div class="val">${stats.submittedCount} / ${stats.totalCount} 份</div></div>
+    <div class="kpi"><div class="lbl">平均得分率</div><div class="val">${stats.avgPct !== null ? `${stats.avgPct}%` : '--'}</div></div>
+    <div class="kpi"><div class="lbl">錯別字標記</div><div class="val">${stats.totalTypos} 次</div></div>
+    <div class="kpi"><div class="lbl">語音點評</div><div class="val">${stats.totalVoice} 段</div></div>
+  </div>
+  <div class="box">
+    <div><strong>全學期書籤統計：</strong>${esc(bookmarkSummary)}</div>
+    <div><strong>高頻評語貼紙：</strong>${esc(commentSummary)}</div>
+  </div>
+  <table>
+    <thead><tr><th style="width:36%">功課名稱</th><th class="num" style="width:16%">得分</th><th class="num" style="width:12%">得分率</th><th>錯別字／書籤與評語摘要</th></tr></thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>
+</body>
+</html>`;
+
+    const win = window.open('', '_blank', 'width=900,height=720');
+    if (!win) {
+      setExportError('瀏覽器封鎖了列印視窗，請允許彈出視窗或改用「一鍵匯出全學期作品集 PDF」。');
+      return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    window.setTimeout(() => {
+      win.print();
+    }, 250);
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#1C1917]/45 p-3 backdrop-blur-xs sm:p-6"
@@ -354,12 +456,12 @@ export function StudentPortfolioModal({
             </button>
             <button
               type="button"
-              onClick={() => window.print()}
-              title="列印或另存摘要（適合家長日展示）"
+              onClick={handlePrintSummary}
+              title="產生乾淨 A4 列印版摘要（適合家長日展示，不含背景視窗）"
               className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#DCDCD5] bg-white px-3 py-1.5 text-xs font-bold text-[#2F3330] transition hover:border-[#BDBDB4] hover:bg-[#F7F7F4]"
             >
               <Printer className="h-3.5 w-3.5 text-[#537B9C]" />
-              <span>列印摘要</span>
+              <span>列印 A4 摘要</span>
             </button>
             <button
               type="button"
@@ -410,57 +512,62 @@ export function StudentPortfolioModal({
             </div>
           </div>
 
-          {/* 書籤、錯別字與高頻評語統計 */}
-          {(stats.bookmarkCounts.length > 0 || stats.totalTypos > 0 || stats.topComments.length > 0) && (
-            <div className="space-y-2 rounded-xl border border-[#E6E5DF] bg-white px-4 py-3">
-              {(stats.bookmarkCounts.length > 0 || stats.totalTypos > 0) && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="mr-1 inline-flex items-center gap-1 text-xs font-extrabold text-[#4A4D4A]">
-                    <Bookmark className="h-3.5 w-3.5 text-[#537B9C]" />
-                    全學期書籤與錯別字：
+          {/* 書籤、錯別字與高頻評語統計（常駐顯示，方便家長日／科主任一眼查看） */}
+          <div className="space-y-2 rounded-xl border border-[#E6E5DF] bg-white px-4 py-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 inline-flex items-center gap-1 text-xs font-extrabold text-[#4A4D4A]">
+                <Bookmark className="h-3.5 w-3.5 text-[#537B9C]" />
+                錯別字與書籤統計：
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-[7px] border px-2.5 py-0.5 text-xs font-bold ${
+                  stats.totalTypos > 0
+                    ? 'border-[#E8C5BE] bg-[#FCF6F5] text-[#B55647]'
+                    : 'border-[#E6E5DF] bg-[#FAF9F6] text-[#8C7A6B]'
+                }`}
+                title="自動統計老師於批改頁貼上的「□ 錯別字框」及「錯別字」書籤次數"
+              >
+                <span>□ 錯別字標記</span>
+                <span className="rounded bg-white/80 px-1.5 py-0.2 text-[10px] font-black">
+                  ×{stats.totalTypos}
+                </span>
+              </span>
+              {stats.bookmarkCounts.map(([label, count]) => (
+                <span
+                  key={label}
+                  className="inline-flex items-center gap-1 rounded-[7px] border border-[#E6E5DF] bg-[#F8F9F7] px-2.5 py-0.5 text-xs font-bold text-[#2F3330]"
+                >
+                  <span>{label}</span>
+                  <span className="rounded bg-[#EBF2F7] px-1.5 py-0.2 text-[10px] font-black text-[#355570]">
+                    ×{count}
                   </span>
-                  {stats.totalTypos > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-[7px] border border-[#E8C5BE] bg-[#FCF6F5] px-2.5 py-0.5 text-xs font-bold text-[#B55647]">
-                      <span>錯別字標記</span>
-                      <span className="rounded bg-white/80 px-1.5 py-0.2 text-[10px] font-black">
-                        ×{stats.totalTypos}
-                      </span>
+                </span>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 inline-flex items-center gap-1 text-xs font-extrabold text-[#4A4D4A]">
+                <MessageSquareText className="h-3.5 w-3.5 text-[#4A6B57]" />
+                高頻評語貼紙：
+              </span>
+              {stats.topComments.length > 0 ? (
+                stats.topComments.map(([label, count]) => (
+                  <span
+                    key={label}
+                    className="inline-flex items-center gap-1 rounded-[7px] border border-[#CFDCD4] bg-[#EDF3EF] px-2.5 py-0.5 text-xs font-bold text-[#2F4A39]"
+                  >
+                    <span>{label}</span>
+                    <span className="rounded bg-white/80 px-1.5 py-0.2 text-[10px] font-black text-[#4A6B57]">
+                      ×{count}
                     </span>
-                  )}
-                  {stats.bookmarkCounts.map(([label, count]) => (
-                    <span
-                      key={label}
-                      className="inline-flex items-center gap-1 rounded-[7px] border border-[#E6E5DF] bg-[#F8F9F7] px-2.5 py-0.5 text-xs font-bold text-[#2F3330]"
-                    >
-                      <span>{label}</span>
-                      <span className="rounded bg-[#EBF2F7] px-1.5 py-0.2 text-[10px] font-black text-[#355570]">
-                        ×{count}
-                      </span>
-                    </span>
-                  ))}
-                </div>
-              )}
-              {stats.topComments.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="mr-1 inline-flex items-center gap-1 text-xs font-extrabold text-[#4A4D4A]">
-                    <MessageSquareText className="h-3.5 w-3.5 text-[#4A6B57]" />
-                    高頻評語貼紙：
                   </span>
-                  {stats.topComments.map(([label, count]) => (
-                    <span
-                      key={label}
-                      className="inline-flex items-center gap-1 rounded-[7px] border border-[#CFDCD4] bg-[#EDF3EF] px-2.5 py-0.5 text-xs font-bold text-[#2F4A39]"
-                    >
-                      <span>{label}</span>
-                      <span className="rounded bg-white/80 px-1.5 py-0.2 text-[10px] font-black text-[#4A6B57]">
-                        ×{count}
-                      </span>
-                    </span>
-                  ))}
-                </div>
+                ))
+              ) : (
+                <span className="text-[11px] font-medium text-[#8C7A6B]">
+                  暫未有文字評語貼紙紀錄（於批改頁貼上評語貼紙或「□ 錯別字框」後會自動累計）
+                </span>
               )}
             </div>
-          )}
+          </div>
 
           {/* 2. 全學期分數走勢圖（純輕量 SVG） */}
           <div className="rounded-2xl border border-[#E6E5DF] bg-white p-4">
