@@ -204,6 +204,24 @@ export function DashboardPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
+  // 背景閒置時預先載入「批改頁」與「備課頁」程式分包，點擊功課時零等待秒開
+  useEffect(() => {
+    const preloadChunks = () => {
+      void import('@/pages/GradingPage').catch(() => {});
+      void import('@/pages/PrepPage').catch(() => {});
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(preloadChunks, { timeout: 2000 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(preloadChunks, 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   const handleDownloadOfflineArchiveZip = async (
     lessonId: string,
     options: OfflineArchiveOptions,

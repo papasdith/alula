@@ -309,7 +309,7 @@ async function getSignedInTeacherId(): Promise<string> {
 // Workspace 記憶體短時快取（Stale-While-Revalidate，加速首頁進入與分頁切換）
 // ---------------------------------------------------------------------------
 
-const WORKSPACE_CACHE_TTL_MS = 45_000;
+const WORKSPACE_CACHE_TTL_MS = 180_000;
 const workspaceBundleCache = new Map<
   string,
   { bundle: LessonWorkspaceBundle; fetchedAt: number }

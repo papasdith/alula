@@ -161,6 +161,25 @@ export function StudentPortalPage() {
     };
   }, [enteredDashboard, fetchLessons]);
 
+  // 學生進入一覽表後於背景閒置時預載書寫頁與閱覽頁分包，iPad 點擊功課秒開
+  useEffect(() => {
+    if (!enteredDashboard) return;
+    const preload = () => {
+      void import('@/pages/StudentWorkPage').catch(() => {});
+      void import('@/pages/StudentReadOnlyPreviewPage').catch(() => {});
+    };
+    const w = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (typeof w.requestIdleCallback === 'function') {
+      const id = w.requestIdleCallback(preload, { timeout: 2000 });
+      return () => w.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(preload, 1000);
+    return () => window.clearTimeout(timer);
+  }, [enteredDashboard]);
+
   // 檢查是否已登入學校 Google 帳號
   useEffect(() => {
     if (!cloudEnabled) {
