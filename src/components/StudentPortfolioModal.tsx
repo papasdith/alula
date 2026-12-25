@@ -24,6 +24,7 @@ import {
 } from '@/core';
 import type { LessonWorkspaceBundle } from '@/core/storage';
 import { exportStudentTermPortfolioPdf } from '@/canvas/exportStudentPdf';
+import { LivePageThumbnail } from '@/canvas/LivePageThumbnail';
 import { VoiceAudioPlayer } from './VoiceAudioPlayer';
 
 export interface StudentPortfolioModalProps {
@@ -94,6 +95,16 @@ export function StudentPortfolioModal({
           bookmarks: [] as StickerItem[],
           commentStickers: [] as StickerItem[],
           typoCount: 0,
+          typoCrops: [] as Array<{
+            id: string;
+            lessonTitle: string;
+            lessonDate: string;
+            bundle: LessonWorkspaceBundle;
+            studentId: string;
+            page: LessonWorkspaceBundle['pages'][number];
+            pd: LessonWorkspaceBundle['studentPageData'][number];
+            cropZone: LessonWorkspaceBundle['zones'][number];
+          }>,
           pins: [] as StickerItem[],
           voiceCount: 0,
           previewUrl: null as string | null,
@@ -156,6 +167,61 @@ export function StudentPortfolioModal({
           st.label.includes('錯別字') ||
           st.label.trim() === '□',
       ).length;
+
+      // 收集每個「□ 錯別字框」的實體頁面與座標，供「全學期手寫錯字牆」自動裁切出原字小格仔
+      const pageById = new Map(bundle.pages.map((p) => [p.id, p]));
+      const typoCrops: Array<{
+        id: string;
+        lessonTitle: string;
+        lessonDate: string;
+        bundle: LessonWorkspaceBundle;
+        studentId: string;
+        page: LessonWorkspaceBundle['pages'][number];
+        pd: LessonWorkspaceBundle['studentPageData'][number];
+        cropZone: LessonWorkspaceBundle['zones'][number];
+      }> = [];
+      for (const pd of stuPd) {
+        const page = pageById.get(pd.pageId);
+        if (!page) continue;
+        for (const st of pd.stickers) {
+          const isTypoBox =
+            st.presetId === 'sym_typo_box' ||
+            st.presetId === 'typo_box' ||
+            st.label.trim() === '□' ||
+            st.label.includes('錯別字框');
+          if (!isTypoBox) continue;
+          const wRatio = st.widthRatio ?? 0.036;
+          const aspect = Math.max(0.3, page.width / Math.max(1, page.height));
+          const hRatio = wRatio * aspect;
+          // 裁切範圍比紅框略大 2.4 倍，方便一眼睇清錯字連帶前後文脈
+          const cropW = Math.min(0.32, Math.max(0.085, wRatio * 2.4));
+          const cropH = Math.min(0.32, Math.max(0.065, hRatio * 2.4));
+          const cropX = Math.max(0, Math.min(1 - cropW, st.x - cropW / 2));
+          const cropY = Math.max(0, Math.min(1 - cropH, st.y - cropH / 2));
+          typoCrops.push({
+            id: `${bundle.lesson.id}:${pd.pageId}:${st.id}`,
+            lessonTitle: bundle.lesson.title,
+            lessonDate: formatShortDate(bundle.lesson.createdAt),
+            bundle,
+            studentId: stu.id,
+            page,
+            pd,
+            cropZone: {
+              id: `typo_${st.id}`,
+              pageId: page.id,
+              documentId: page.documentId,
+              label: '錯別字',
+              maxScore: 0,
+              x: cropX,
+              y: cropY,
+              w: cropW,
+              h: cropH,
+              sortOrder: 0,
+              markingScheme: null,
+            },
+          });
+        }
+      }
       const pins = allStickers.filter(
         (st) => st.category === 'pin' && (st.label.trim() !== '' || Boolean(st.audioUrl)),
       );
@@ -173,6 +239,7 @@ export function StudentPortfolioModal({
         bookmarks,
         commentStickers,
         typoCount,
+        typoCrops,
         pins,
         voiceCount,
         previewUrl: buildStudentPreviewPath(bundle.lesson.workCode, stu.studentKey),
@@ -202,6 +269,7 @@ export function StudentPortfolioModal({
         if (clean) commentCounts.set(clean, (commentCounts.get(clean) ?? 0) + 1);
       }
     }
+    const allTypoCrops = timeline.slice().reverse().flatMap((item) => item.typoCrops);
     return {
       submittedCount,
       totalCount: timeline.length,
@@ -211,6 +279,7 @@ export function StudentPortfolioModal({
         .sort((a, b) => b[1] - a[1])
         .slice(0, 8),
       totalTypos,
+      allTypoCrops,
       totalVoice,
     };
   }, [timeline]);
@@ -568,6 +637,62 @@ export function StudentPortfolioModal({
               )}
             </div>
           </div>
+
+          {/* 1.5 全學期手寫錯字牆（自動從每個 □ 錯別字框裁切出學生手寫原字，零 AI、零成本） */}
+          {stats.allTypoCrops.length > 0 && (
+            <div className="rounded-2xl border border-[#E8C5BE] bg-[#FCF8F7] p-4">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded border-2 border-[#C83E2B] text-[10px] font-black text-[#C83E2B]">
+                    □
+                  </span>
+                  <h3 className="text-xs font-extrabold text-[#7F291D]">
+                    全學期手寫錯字牆（共 {stats.allTypoCrops.length} 個 · 點擊可跳回原卷）
+                  </h3>
+                </div>
+                <span className="text-[10px] font-semibold text-[#9C5B52]">
+                  自動裁切老師批改時「□ 錯別字框」框住的原字（含手寫＋紅筆＋改正）
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5 md:grid-cols-6">
+                {stats.allTypoCrops.slice(0, 24).map((tc) => (
+                  <button
+                    key={tc.id}
+                    type="button"
+                    onClick={() => onOpenStudentInLesson(tc.bundle, tc.studentId)}
+                    title={`點擊打開《${tc.lessonTitle}》查看原句`}
+                    className="group flex flex-col overflow-hidden rounded-xl border border-[#E8C5BE] bg-white p-1 text-left shadow-2xs transition hover:-translate-y-0.5 hover:border-[#C83E2B] hover:shadow-sm"
+                  >
+                    <div className="relative w-full overflow-hidden rounded-lg bg-white">
+                      <LivePageThumbnail
+                        page={tc.page}
+                        baseImageUrlOverride={tc.pd.customBaseImageUrl}
+                        studentStrokes={tc.pd.studentStrokes}
+                        feedbackStrokes={tc.pd.feedbackStrokes}
+                        correctionStrokes={tc.pd.correctionStrokes}
+                        cropZone={tc.cropZone}
+                        highRes
+                        className="w-full"
+                      />
+                      {/* 中央淡紅指示框提示被框住的錯字位置 */}
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-1/2 left-1/2 h-[44%] w-[44%] -translate-x-1/2 -translate-y-1/2 rounded-[3px] border border-[#C83E2B]/70"
+                      />
+                    </div>
+                    <div className="mt-1 truncate px-0.5 text-[10px] font-bold text-[#57534E] group-hover:text-[#B55647]">
+                      {tc.lessonTitle}
+                    </div>
+                  </button>
+                ))}
+              </div>
+              {stats.allTypoCrops.length > 24 && (
+                <p className="mt-2 text-right text-[10px] font-semibold text-[#9C5B52]">
+                  顯示最近 24 個錯字截圖（全學期共 {stats.allTypoCrops.length} 個）
+                </p>
+              )}
+            </div>
+          )}
 
           {/* 2. 全學期分數走勢圖（純輕量 SVG） */}
           <div className="rounded-2xl border border-[#E6E5DF] bg-white p-4">
