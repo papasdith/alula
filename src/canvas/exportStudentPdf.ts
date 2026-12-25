@@ -1189,17 +1189,17 @@ export async function exportStudentTypoWallPdf(params: {
   const pdfDoc = await PDFDocument.create();
   const imageCache = new Map<string, HTMLImageElement>();
 
-  // A4 比例高解析畫布（1654 × 2339 px ≈ 200 DPI）
+  // A4 比例高解析畫布（1654 × 2339 px ≈ 200 DPI）— 5 欄 × 6 列 = 每頁 30 個錯字（慳紙又清晰易寫）
   const PAGE_W = 1654;
   const PAGE_H = 2339;
-  const PAD_X = 88;
-  const HEADER_H = 195;
-  const FOOTER_H = 72;
-  const COLS = 4;
-  const ROWS = 4;
+  const PAD_X = 72;
+  const HEADER_H = 168;
+  const FOOTER_H = 56;
+  const COLS = 5;
+  const ROWS = 6;
   const PER_PAGE = COLS * ROWS;
-  const GAP_X = 28;
-  const GAP_Y = 30;
+  const GAP_X = 20;
+  const GAP_Y = 20;
   const CELL_W = Math.floor((PAGE_W - PAD_X * 2 - GAP_X * (COLS - 1)) / COLS);
   const CELL_H = Math.floor((PAGE_H - HEADER_H - FOOTER_H - GAP_Y * (ROWS - 1)) / ROWS);
 
@@ -1239,36 +1239,36 @@ export async function exportStudentTypoWallPdf(params: {
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, PAGE_W, PAGE_H);
 
-    // 頁首暖紙色標題區
+    // 頁首暖紙色標題區（精簡高度，留更多空間給錯字格）
     ctx.fillStyle = '#FAF6EE';
-    ctx.fillRect(0, 0, PAGE_W, HEADER_H - 18);
+    ctx.fillRect(0, 0, PAGE_W, HEADER_H - 14);
     ctx.strokeStyle = '#E7DFD1';
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.moveTo(0, HEADER_H - 18);
-    ctx.lineTo(PAGE_W, HEADER_H - 18);
+    ctx.moveTo(0, HEADER_H - 14);
+    ctx.lineTo(PAGE_W, HEADER_H - 14);
     ctx.stroke();
 
     ctx.textBaseline = 'top';
     ctx.textAlign = 'left';
     ctx.fillStyle = '#7F291D';
-    ctx.font = '800 44px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
-    ctx.fillText(`□ ${studentDisplayName} · 全學期手寫錯別字檢討牆`, PAD_X, 42);
+    ctx.font = '800 38px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
+    ctx.fillText(`□ ${studentDisplayName} · 全學期手寫錯別字改正工作紙`, PAD_X, 34);
 
     ctx.fillStyle = '#6E6259';
-    ctx.font = '600 24px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
+    ctx.font = '600 22px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
     ctx.fillText(
-      `累計 ${items.length} 個錯別字標記 · 匯出日期 ${dateStr} · 溫故知新，把錯過的字一次看清，下次考試絕不再犯！`,
+      `累計 ${items.length} 個錯別字 · 匯出日期 ${dateStr} · 請於每格下方方格親手寫上正字，溫故知新！`,
       PAD_X,
-      106,
+      92,
     );
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#8C7A6B';
-    ctx.font = '700 24px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
-    ctx.fillText(`第 ${pIdx + 1} / ${totalPages} 頁`, PAGE_W - PAD_X, 54);
+    ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
+    ctx.fillText(`第 ${pIdx + 1} / ${totalPages} 頁`, PAGE_W - PAD_X, 42);
 
-    // 繪製 4×4 錯字格仔
+    // 繪製 5×6（每頁 30 格）錯字卡片
     for (let idx = 0; idx < slice.length; idx += 1) {
       const item = slice[idx];
       const col = idx % COLS;
@@ -1280,18 +1280,18 @@ export async function exportStudentTypoWallPdf(params: {
       ctx.save();
       ctx.fillStyle = '#FCF9F6';
       ctx.strokeStyle = '#E6D6CE';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.roundRect(cellX, cellY, CELL_W, CELL_H, 16);
+      ctx.roundRect(cellX, cellY, CELL_W, CELL_H, 12);
       ctx.fill();
       ctx.stroke();
 
-      // 圖片區（正方形為主）
-      const imgPad = 14;
+      // 圖片區（約 2.8cm 闊，清晰不浪費紙張）
+      const imgPad = 10;
       const imgX = cellX + imgPad;
       const imgY = cellY + imgPad;
       const imgW = CELL_W - imgPad * 2;
-      const imgH = CELL_H - 122;
+      const imgH = CELL_H - 96;
 
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(imgX, imgY, imgW, imgH);
@@ -1334,7 +1334,7 @@ export async function exportStudentTypoWallPdf(params: {
         // 中央淡紅正方指示框
         const boxSize = Math.min(drawW, drawH) * 0.44;
         ctx.strokeStyle = 'rgba(200, 62, 43, 0.78)';
-        ctx.lineWidth = 3;
+        ctx.lineWidth = 2.5;
         ctx.strokeRect(
           imgX + (imgW - boxSize) / 2,
           imgY + (imgH - boxSize) / 2,
@@ -1345,29 +1345,37 @@ export async function exportStudentTypoWallPdf(params: {
 
       // 圖片框線
       ctx.strokeStyle = '#E8DFD5';
-      ctx.lineWidth = 1.5;
+      ctx.lineWidth = 1.2;
       ctx.strokeRect(imgX, imgY, imgW, imgH);
 
-      // 出處功課標題與日期
+      // 出處功課標題
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillStyle = '#44403C';
-      ctx.font = '700 20px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
+      ctx.fillStyle = '#57534E';
+      ctx.font = '700 16px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
       const shortTitle =
-        item.lessonTitle.length > 13 ? `${item.lessonTitle.slice(0, 12)}…` : item.lessonTitle;
-      ctx.fillText(`#${pIdx * PER_PAGE + idx + 1} ${shortTitle}`, imgX, imgY + imgH + 12);
+        item.lessonTitle.length > 10 ? `${item.lessonTitle.slice(0, 9)}…` : item.lessonTitle;
+      ctx.fillText(`#${pIdx * PER_PAGE + idx + 1} ${shortTitle}`, imgX, imgY + imgH + 8);
 
-      // 底部正字改正練習欄（方便學生打印出來親手重寫正字）
-      const lineY = cellY + CELL_H - 40;
+      // 底部正字改正練習欄（附原稿紙式正字方格，方便親手重寫）
+      const lineY = cellY + CELL_H - 44;
       ctx.fillStyle = '#7F291D';
-      ctx.font = '700 22px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
-      ctx.fillText('正字：', imgX, lineY - 4);
-      ctx.strokeStyle = '#C8A59E';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(imgX + 68, lineY + 22);
-      ctx.lineTo(imgX + imgW - 4, lineY + 22);
-      ctx.stroke();
+      ctx.font = '700 18px -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", sans-serif';
+      ctx.fillText('正字：', imgX, lineY + 10);
+
+      // 兩個小正字方格（可寫正字／詞語）
+      const boxW = 34;
+      const boxGap = 6;
+      const startBoxX = imgX + 58;
+      for (let b = 0; b < 3; b += 1) {
+        const bx = startBoxX + b * (boxW + boxGap);
+        if (bx + boxW > imgX + imgW) break;
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(bx, lineY, boxW, boxW);
+        ctx.strokeStyle = '#C8A59E';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(bx, lineY, boxW, boxW);
+      }
 
       ctx.restore();
 
