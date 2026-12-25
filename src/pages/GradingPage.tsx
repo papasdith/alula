@@ -285,43 +285,85 @@ export function GradingPage() {
     async (style: StudentNotePaperStyle) => {
       if (!lesson || !activeDoc || !activeStudent || addingNotePage) return;
       setAddingNotePage(true);
+      const stuId = activeStudent.id;
+      const stuLabel = formatCleanStudentLabel(activeStudent);
+      const styleName =
+        style === 'lined' ? '橫線單行紙' : style === 'grid' ? '中文原稿格' : '純白筆記頁';
       try {
-        const stuPageData = studentPageData.filter((pd) => pd.studentDocId === activeStudent.id);
+        const stuPageData = studentPageData.filter((pd) => pd.studentDocId === stuId);
         const reusable = findReusableExtensionSlotForStudent(rawDocPages, stuPageData, {
           lessonMode: lesson.mode,
         });
 
+        const paper = createNotePaperImage(style);
         let targetPageId = reusable?.id ?? '';
+
         if (!targetPageId) {
           const created = await documentRepo.appendPages(activeDoc.id, [
             createExtensionSlotImage(rawDocPages.length),
           ]);
-          targetPageId = created[0]?.id ?? '';
-        }
-        if (!targetPageId) {
-          throw new Error('建立筆記頁槽位失敗');
+          const createdPage = created[0];
+          if (!createdPage) throw new Error('建立筆記頁槽位失敗');
+          targetPageId = createdPage.id;
+          // 即時把新頁槽位加入本地 Store（無須整份功課重載）
+          useWorkspaceStore.setState((s) => ({
+            pages: s.pages.some((p) => p.id === createdPage.id)
+              ? s.pages
+              : [...s.pages, createdPage],
+          }));
         }
 
-        const paper = createNotePaperImage(style);
-        await studentRepo.saveStudentPagesBatchBaseImages({
-          lessonId: lesson.id,
-          studentDocId: activeStudent.id,
-          entries: [{ pageId: targetPageId, dataUrl: paper.dataUrl }],
+        // 樂觀即時套用個人筆記紙底圖並跳至該頁（零等待即可開始寫字）
+        const nowIso = new Date().toISOString();
+        useWorkspaceStore.setState((s) => {
+          const idx = s.studentPageData.findIndex(
+            (pd) => pd.studentDocId === stuId && pd.pageId === targetPageId,
+          );
+          if (idx >= 0) {
+            return {
+              studentPageData: s.studentPageData.map((pd, i) =>
+                i === idx ? { ...pd, customBaseImageUrl: paper.dataUrl, updatedAt: nowIso } : pd,
+              ),
+            };
+          }
+          return {
+            studentPageData: [
+              ...s.studentPageData,
+              {
+                id: `note_${stuId}_${targetPageId}`,
+                studentDocId: stuId,
+                pageId: targetPageId,
+                customBaseImageUrl: paper.dataUrl,
+                studentStrokes: [],
+                studentTexts: [],
+                feedbackStrokes: [],
+                feedbackTexts: [],
+                stickers: [],
+                pageThumbUrl: null,
+                updatedAt: nowIso,
+              },
+            ],
+          };
         });
 
-        invalidateLessonWorkspaceCache(lesson.id);
-        const fresh = await lessonRepo.getLessonWorkspace(lesson.id);
-        if (fresh) {
-          store.refreshWorkspaceBundle(fresh);
-        }
         store.setActivePageId(targetPageId);
         setScrollToPageNonce((n) => n + 1);
-        const styleName =
-          style === 'lined' ? '橫線單行紙' : style === 'grid' ? '中文原稿格' : '純白筆記頁';
-        store.showToast(
-          `已為 ${formatCleanStudentLabel(activeStudent)} 新增「${styleName}」（僅此學生可見）`,
-          'success',
-        );
+        store.showToast(`已為 ${stuLabel} 新增「${styleName}」（僅此學生可見）`, 'success');
+
+        // 背景非同步上傳 R2 並寫入 Supabase（不阻塞老師即時落筆）
+        invalidateLessonWorkspaceCache(lesson.id);
+        void studentRepo
+          .saveStudentPagesBatchBaseImages({
+            lessonId: lesson.id,
+            studentDocId: stuId,
+            entries: [{ pageId: targetPageId, dataUrl: paper.dataUrl }],
+          })
+          .catch((err) => {
+            store.showToast(
+              err instanceof Error ? `筆記頁雲端同步失敗：${err.message}` : '筆記頁雲端同步失敗',
+              'error',
+            );
+          });
       } catch (err) {
         store.showToast(
           err instanceof Error ? `新增筆記頁失敗：${err.message}` : '新增筆記頁失敗',

@@ -218,14 +218,14 @@ export function createNotePaperImage(style: StudentNotePaperStyle): {
     }
   }
 
-  const dataUrl = canvas.toDataURL('image/png');
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
   canvas.width = 0;
   canvas.height = 0;
   return {
     dataUrl,
     width,
     height,
-    sourceName: `note_${style}_${Date.now()}.png`,
+    sourceName: `note_${style}_${Date.now()}.jpg`,
   };
 }
 
@@ -250,13 +250,13 @@ export function createExtensionSlotImage(pageIndex: number): {
     ctx.textAlign = 'center';
     ctx.fillText(`第 ${pageIndex + 1} 頁（擴充頁）`, width / 2, height / 2);
   }
-  const dataUrl = canvas.toDataURL('image/png');
+  const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
   canvas.width = 0;
   canvas.height = 0;
   return {
     dataUrl,
     width,
     height,
-    sourceName: `${EXTENSION_PAGE_MARKER}blank_${pageIndex + 1}.png`,
+    sourceName: `${EXTENSION_PAGE_MARKER}blank_${pageIndex + 1}.jpg`,
   };
 }
