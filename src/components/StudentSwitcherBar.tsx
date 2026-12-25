@@ -65,6 +65,10 @@ export interface StudentSwitcherBarProps {
   /** 為目前這位學生新增專屬個人筆記頁（空白頁／橫線單行紙／原稿格） */
   onAddStudentNotePage?: (style: StudentNotePaperStyle) => void;
   addingNotePage?: boolean;
+  /** 該學生若有綠色改正層，於頂欄「加筆記頁」旁顯示切換開關，避免遮擋紙面 */
+  hasCorrectionLayer?: boolean;
+  showCorrectionLayer?: boolean;
+  onToggleCorrectionLayer?: () => void;
   onOpenExportPdf?: () => void;
   onOpenScoringFormula?: () => void;
   hasCustomScoringFormula?: boolean;
@@ -105,6 +109,9 @@ export function StudentSwitcherBar({
   onOpenPageGrid,
   onAddStudentNotePage,
   addingNotePage = false,
+  hasCorrectionLayer = false,
+  showCorrectionLayer = true,
+  onToggleCorrectionLayer,
   onOpenExportPdf,
   onOpenScoringFormula,
   hasCustomScoringFormula = false,
@@ -724,6 +731,20 @@ export function StudentSwitcherBar({
                       </>
                     )}
                   </div>
+                )}
+                {hasCorrectionLayer && onToggleCorrectionLayer && gradingViewMode === 'single' && (
+                  <button
+                    type="button"
+                    onClick={onToggleCorrectionLayer}
+                    title="顯示或隱藏學生的綠色改正層"
+                    className={`inline-flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-[7px] border px-2 text-[11px] font-bold shadow-2xs transition ${
+                      showCorrectionLayer
+                        ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                        : 'border-[#DCDCD5] bg-white text-[#6E6259] hover:bg-[#F4F3EF]'
+                    }`}
+                  >
+                    <span>{showCorrectionLayer ? '🟢 改正層' : '⚪ 隱藏改正'}</span>
+                  </button>
                 )}
               </div>
             )}

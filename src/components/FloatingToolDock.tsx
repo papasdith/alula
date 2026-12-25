@@ -805,7 +805,7 @@ export function FloatingToolDock({
       {showTier2 && hasActionSubBar && (
         <div
           className={`pointer-events-auto flex items-center rounded-2xl border border-[#EAE4DA] bg-white/95 text-xs shadow-[0_8px_24px_rgba(28,25,23,0.10)] backdrop-blur-xl ${
-            isSideDock ? 'flex-col gap-1.5 px-2 py-2' : 'gap-2 px-3 py-1.5'
+            isSideDock ? 'flex-col gap-1.5 px-1.5 py-2' : 'gap-2 px-3 py-1.5'
           }`}
         >
           {!isSideDock && (
@@ -823,14 +823,25 @@ export function FloatingToolDock({
                   type="button"
                   disabled={!canClearPage}
                   onClick={() => setConfirmClear(true)}
-                  className="inline-flex items-center gap-1 rounded-xl bg-[#FDECE9] px-2.5 py-1 text-[11px] font-bold text-[#B55647] transition hover:bg-[#FADBD5] disabled:opacity-40"
+                  title="清空本頁所有筆跡與批註"
+                  className={`inline-flex items-center justify-center rounded-xl bg-[#FDECE9] text-[11px] font-bold text-[#B55647] transition hover:bg-[#FADBD5] disabled:opacity-40 ${
+                    isSideDock ? 'flex-col gap-1 px-1.5 py-2' : 'gap-1 px-2.5 py-1'
+                  }`}
                 >
-                  <Trash2 className="h-3 w-3" />
-                  清空全頁
+                  <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                  <span className={isSideDock ? '[writing-mode:vertical-rl] tracking-widest' : ''}>
+                    清空全頁
+                  </span>
                 </button>
               ) : (
                 <div className={`flex items-center gap-1 ${isSideDock ? 'flex-col' : ''}`}>
-                  <span className="text-[11px] font-bold text-[#B55647]">確定清空？</span>
+                  <span
+                    className={`text-[11px] font-bold text-[#B55647] ${
+                      isSideDock ? '[writing-mode:vertical-rl] tracking-wider' : ''
+                    }`}
+                  >
+                    確定清空？
+                  </span>
                   <button
                     type="button"
                     onClick={() => {

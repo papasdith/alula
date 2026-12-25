@@ -2566,6 +2566,17 @@ export function GradingPage() {
         onOpenPageGrid={() => store.setPageGridOpen(true)}
         onAddStudentNotePage={(style) => void handleAddStudentNotePage(style)}
         addingNotePage={addingNotePage}
+        hasCorrectionLayer={Boolean(
+          activeStudent &&
+            studentPageData.some(
+              (pd) =>
+                pd.studentDocId === activeStudent.id &&
+                ((pd.correctionStrokes?.length ?? 0) > 0 ||
+                  (pd.correctionTexts?.length ?? 0) > 0),
+            ),
+        )}
+        showCorrectionLayer={showCorrectionLayer}
+        onToggleCorrectionLayer={() => setShowCorrectionLayer((v) => !v)}
         onOpenScoringFormula={
           gradingViewMode !== 'matrix' && isRubricMode
             ? () => setIsRubricPanelOpen((v) => !v)
@@ -2855,26 +2866,6 @@ export function GradingPage() {
             }}
             onToggleFullscreen={() => void toggleFullscreen()}
           />
-
-          {/* 老師檢視改正層快速開關（該生有改正筆跡時顯示，可一鍵隱藏／顯示避免畫面雜亂） */}
-          {studentPageData.some(
-            (pd) =>
-              pd.studentDocId === activeStudent.id &&
-              ((pd.correctionStrokes?.length ?? 0) > 0 || (pd.correctionTexts?.length ?? 0) > 0),
-          ) && (
-            <button
-              type="button"
-              onClick={() => setShowCorrectionLayer((v) => !v)}
-              title="顯示或隱藏學生的綠色改正層"
-              className={`absolute top-11 right-2.5 z-25 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-extrabold shadow-xs backdrop-blur-xs transition xl:top-2.5 xl:right-3 ${
-                showCorrectionLayer
-                  ? 'border-emerald-300 bg-emerald-50/95 text-emerald-800'
-                  : 'border-[#DCDCD5] bg-white/90 text-[#6E6259]'
-              }`}
-            >
-              <span>{showCorrectionLayer ? '🟢 顯示改正層' : '⚪ 已隱藏改正層'}</span>
-            </button>
-          )}
 
           {docPages.length > 0 && pageViewMode === 'scroll' ? (
             <ScrollPagesStack
