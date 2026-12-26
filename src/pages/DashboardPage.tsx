@@ -1224,9 +1224,11 @@ export function DashboardPage() {
               </button>
 
               {activeRosters.map((roster) => {
-                const count = summaries.filter(
+                const rosterLessons = summaries.filter(
                   (s) => rosterRegistry.lessonRosterMap[s.lesson.id] === roster.id,
-                ).length;
+                );
+                const rosterLiveCount = rosterLessons.filter((s) => s.lesson.mode !== 'batch').length;
+                const rosterBatchCount = rosterLessons.filter((s) => s.lesson.mode === 'batch').length;
                 const active = activeRosterId === roster.id;
                 const isEditingThis = editingRosterId === roster.id;
                 if (isEditingThis) {
@@ -1295,8 +1297,30 @@ export function DashboardPage() {
                       <span className="h-2 w-2 shrink-0 rounded-full bg-[#CE8461]" />
                       <span className="truncate">{formatRosterLabel(roster)}</span>
                     </button>
-                    <div className="flex items-center gap-0.5">
-                      <span className="mr-0.5 text-[10px] tabular-nums text-[#8C7A6B]">{count}</span>
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      <div className="mr-0.5 flex items-center gap-1">
+                        {rosterLiveCount > 0 && (
+                          <span
+                            title={`互動課堂（Live）${rosterLiveCount} 份`}
+                            className="inline-flex items-center gap-0.5 rounded bg-[#EBF2F7] px-1 py-0.5 text-[10px] font-bold tabular-nums text-[#355570]"
+                          >
+                            <FolderOpen className="h-2.5 w-2.5" />
+                            {rosterLiveCount}
+                          </span>
+                        )}
+                        {rosterBatchCount > 0 && (
+                          <span
+                            title={`批次批改（Batch）${rosterBatchCount} 份`}
+                            className="inline-flex items-center gap-0.5 rounded bg-[#EEF0F2] px-1 py-0.5 text-[10px] font-bold tabular-nums text-[#3E4347]"
+                          >
+                            <FileStack className="h-2.5 w-2.5" />
+                            {rosterBatchCount}
+                          </span>
+                        )}
+                        {rosterLiveCount === 0 && rosterBatchCount === 0 && (
+                          <span className="text-[10px] tabular-nums text-[#8C7A6B]">0</span>
+                        )}
+                      </div>
                       <button
                         type="button"
                         onClick={() => {
@@ -1305,7 +1329,9 @@ export function DashboardPage() {
                           setEditRosterClass(roster.className);
                         }}
                         title="編輯學年／班別名稱"
-                        className="hidden rounded p-0.5 text-[#8C7A6B] hover:bg-white hover:text-[#1C1917] group-hover:inline-flex"
+                        className={`rounded p-0.5 text-[#8C7A6B] hover:bg-white hover:text-[#1C1917] ${
+                          active ? 'inline-flex' : 'hidden group-hover:inline-flex'
+                        }`}
                       >
                         <Pencil className="h-3 w-3" />
                       </button>
@@ -1335,7 +1361,9 @@ export function DashboardPage() {
                           }
                         }}
                         title="刪除此班別資料夾"
-                        className="hidden rounded p-0.5 text-[#8C7A6B] hover:bg-rose-50 hover:text-[#B55647] group-hover:inline-flex"
+                        className={`rounded p-0.5 text-[#8C7A6B] hover:bg-rose-50 hover:text-[#B55647] ${
+                          active ? 'inline-flex' : 'hidden group-hover:inline-flex'
+                        }`}
                       >
                         <Trash2 className="h-3 w-3" />
                       </button>
