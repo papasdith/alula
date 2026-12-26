@@ -79,6 +79,38 @@ import {
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
 type DashboardTab = 'portal' | 'all' | 'assignments' | 'batch' | 'gradebook';
+type LessonSortOption =
+  | 'updated_desc'
+  | 'updated_asc'
+  | 'title_asc'
+  | 'title_desc'
+  | 'mode_group'
+  | 'roster_asc'
+  | 'students_desc'
+  | 'code_asc';
+
+const LESSON_SORT_STORAGE_KEY = 'alula_dashboard_sort_v1';
+
+function loadSavedLessonSort(): LessonSortOption {
+  try {
+    const raw = window.localStorage.getItem(LESSON_SORT_STORAGE_KEY);
+    if (
+      raw === 'updated_desc' ||
+      raw === 'updated_asc' ||
+      raw === 'title_asc' ||
+      raw === 'title_desc' ||
+      raw === 'mode_group' ||
+      raw === 'roster_asc' ||
+      raw === 'students_desc' ||
+      raw === 'code_asc'
+    ) {
+      return raw;
+    }
+  } catch {
+    // 忽略
+  }
+  return 'updated_desc';
+}
 
 function loadSavedDashboardTab(): DashboardTab {
   try {
@@ -184,6 +216,15 @@ export function DashboardPage() {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
   const [search, setSearch] = useState('');
+  const [sortBy, setSortByState] = useState<LessonSortOption>(loadSavedLessonSort);
+  const setSortBy = useCallback((next: LessonSortOption) => {
+    setSortByState(next);
+    try {
+      window.localStorage.setItem(LESSON_SORT_STORAGE_KEY, next);
+    } catch {
+      // 忽略
+    }
+  }, []);
   const [layoutMode, setLayoutMode] = useState<'table' | 'grid'>('table');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isBatchImportOpen, setIsBatchImportOpen] = useState(false);
@@ -734,13 +775,54 @@ export function DashboardPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return rosterFilteredSummaries;
-    return rosterFilteredSummaries.filter(
-      (s) =>
-        s.lesson.title.toLowerCase().includes(q) ||
-        s.lesson.workCode.toLowerCase().includes(q),
-    );
-  }, [rosterFilteredSummaries, search]);
+    const base = q
+      ? rosterFilteredSummaries.filter(
+          (s) =>
+            s.lesson.title.toLowerCase().includes(q) ||
+            s.lesson.workCode.toLowerCase().includes(q),
+        )
+      : rosterFilteredSummaries;
+
+    const rosterNameOf = (lessonId: string) => {
+      const rid = rosterRegistry.lessonRosterMap[lessonId];
+      if (!rid) return 'zzz_未分類';
+      const r = rosterRegistry.rosters.find((item) => item.id === rid);
+      return r ? formatRosterLabel(r) : 'zzz_未分類';
+    };
+
+    return [...base].sort((a, b) => {
+      switch (sortBy) {
+        case 'updated_asc':
+          return a.lastUpdatedAt.localeCompare(b.lastUpdatedAt);
+        case 'title_asc':
+          return a.lesson.title.localeCompare(b.lesson.title, 'zh-Hant');
+        case 'title_desc':
+          return b.lesson.title.localeCompare(a.lesson.title, 'zh-Hant');
+        case 'mode_group': {
+          const ma = a.lesson.mode === 'batch' ? 1 : 0;
+          const mb = b.lesson.mode === 'batch' ? 1 : 0;
+          if (ma !== mb) return ma - mb;
+          return b.lastUpdatedAt.localeCompare(a.lastUpdatedAt);
+        }
+        case 'roster_asc': {
+          const cmp = rosterNameOf(a.lesson.id).localeCompare(
+            rosterNameOf(b.lesson.id),
+            'zh-Hant',
+          );
+          if (cmp !== 0) return cmp;
+          return b.lastUpdatedAt.localeCompare(a.lastUpdatedAt);
+        }
+        case 'students_desc':
+          if (b.studentCount !== a.studentCount) return b.studentCount - a.studentCount;
+          return b.lastUpdatedAt.localeCompare(a.lastUpdatedAt);
+        case 'code_asc':
+          return a.lesson.workCode.localeCompare(b.lesson.workCode, undefined, { numeric: true });
+        case 'updated_desc':
+        default:
+          return b.lastUpdatedAt.localeCompare(a.lastUpdatedAt);
+      }
+    });
+  }, [rosterFilteredSummaries, search, sortBy, rosterRegistry]);
 
   const loadAllGradebookBundles = useCallback(
     async (forceRefresh = false) => {
@@ -1542,9 +1624,25 @@ export function DashboardPage() {
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       placeholder="搜尋功課名稱或 Code…"
-                      className="w-52 rounded-xl border border-[#E7DFD1] bg-white py-2 pr-3 pl-8 text-xs font-medium text-[#1C1917] outline-none focus:border-[#CE8461]"
+                      className="w-44 rounded-xl border border-[#E7DFD1] bg-white py-2 pr-3 pl-8 text-xs font-medium text-[#1C1917] outline-none focus:border-[#CE8461] lg:w-52"
                     />
                   </div>
+                  <select
+                    aria-label="排序功課列表"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as LessonSortOption)}
+                    title="選擇功課排序方式"
+                    className="h-9 rounded-xl border border-[#E7DFD1] bg-white px-2.5 text-xs font-bold text-[#44403C] outline-none focus:border-[#CE8461]"
+                  >
+                    <option value="updated_desc">↕ 最近更新（新→舊）</option>
+                    <option value="updated_asc">↕ 最後更新（舊→新）</option>
+                    <option value="title_asc">↕ 功課名稱（A→Z）</option>
+                    <option value="title_desc">↕ 功課名稱（Z→A）</option>
+                    <option value="mode_group">↕ 模式分組（Live→Batch）</option>
+                    <option value="roster_asc">↕ 學年班別分組</option>
+                    <option value="students_desc">↕ 學生人數（多→少）</option>
+                    <option value="code_asc">↕ Work Code</option>
+                  </select>
                   <div className="inline-flex items-center rounded-xl border border-[#E7DFD1] bg-white p-0.5">
                     <button
                       type="button"
@@ -1814,10 +1912,48 @@ export function DashboardPage() {
                         className="h-4 w-4 rounded accent-[#1C1917]"
                       />
                     </th>
-                    <th className="min-w-[180px] px-3 py-3">功課名稱</th>
-                    <th className="px-3 py-3">Work Code</th>
-                    <th className="px-3 py-3 text-center">頁數 / 學生</th>
-                    <th className="hidden px-3 py-3 md:table-cell">最後更新</th>
+                    <th className="min-w-[180px] px-3 py-3">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSortBy(sortBy === 'title_asc' ? 'title_desc' : 'title_asc')
+                        }
+                        className="inline-flex items-center gap-1 hover:text-[#1C1917]"
+                      >
+                        功課名稱
+                        {sortBy === 'title_asc' ? ' ↑' : sortBy === 'title_desc' ? ' ↓' : ''}
+                      </button>
+                    </th>
+                    <th className="px-3 py-3">
+                      <button
+                        type="button"
+                        onClick={() => setSortBy('code_asc')}
+                        className="inline-flex items-center gap-1 hover:text-[#1C1917]"
+                      >
+                        Work Code{sortBy === 'code_asc' ? ' ↑' : ''}
+                      </button>
+                    </th>
+                    <th className="px-3 py-3 text-center">
+                      <button
+                        type="button"
+                        onClick={() => setSortBy('students_desc')}
+                        className="inline-flex items-center gap-1 hover:text-[#1C1917]"
+                      >
+                        頁數 / 學生{sortBy === 'students_desc' ? ' ↓' : ''}
+                      </button>
+                    </th>
+                    <th className="hidden px-3 py-3 md:table-cell">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSortBy(sortBy === 'updated_desc' ? 'updated_asc' : 'updated_desc')
+                        }
+                        className="inline-flex items-center gap-1 hover:text-[#1C1917]"
+                      >
+                        最後更新
+                        {sortBy === 'updated_desc' ? ' ↓' : sortBy === 'updated_asc' ? ' ↑' : ''}
+                      </button>
+                    </th>
                     <th className="px-4 py-3 text-right">快捷操作</th>
                   </tr>
                 </thead>
