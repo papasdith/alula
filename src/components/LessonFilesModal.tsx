@@ -3,8 +3,11 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Download,
+  Eye,
   FilePlus,
   FileStack,
   FolderOpen,
@@ -21,6 +24,7 @@ import {
 } from 'lucide-react';
 import {
   encodeQrDataUrl,
+  filterVisibleStudentPages,
   normalizeWorkCode,
   resolveLessonScoringConfig,
   saveLessonScoringConfig,
@@ -37,7 +41,58 @@ import {
   type MatchedStudentReportItem,
   type PdfLoadProgress,
 } from '@/core/storage';
+import { resolveRenderablePageImageUrl } from '@/canvas/pdfPageCache';
 import { StudentJoinQrModal } from './StudentJoinQrModal';
+
+function PreviewPageImage({ url, alt }: { url: string; alt: string }) {
+  const [resolvedUrl, setResolvedUrl] = useState<string | null>(
+    url.includes('#page=') ? null : url,
+  );
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setFailed(false);
+    if (!url.includes('#page=')) {
+      setResolvedUrl(url);
+      return;
+    }
+    setResolvedUrl(null);
+    void resolveRenderablePageImageUrl(url)
+      .then((rendered) => {
+        if (active) setResolvedUrl(rendered);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [url]);
+
+  if (failed) {
+    return (
+      <div className="flex h-64 items-center justify-center text-xs font-bold text-[#8C7A6B]">
+        無法載入預覽圖片
+      </div>
+    );
+  }
+  if (!resolvedUrl) {
+    return (
+      <div className="flex h-64 items-center justify-center gap-2 text-xs font-bold text-[#8C7A6B]">
+        <Loader2 className="h-4 w-4 animate-spin text-[#537B9C]" />
+        正在渲染頁面預覽…
+      </div>
+    );
+  }
+  return (
+    <img
+      src={resolvedUrl}
+      alt={alt}
+      className="mx-auto max-h-[68vh] w-auto max-w-full rounded-xl border border-[#E7DFD1] bg-white object-contain shadow-sm"
+    />
+  );
+}
 
 const PROD_ORIGIN = 'https://alula-hk.vercel.app';
 
@@ -113,6 +168,11 @@ export function LessonFilesModal({
   const [activeTab, setActiveTab] = useState<ModalTab>('documents');
   const [uploadDrawer, setUploadDrawer] = useState<UploadDrawerKind>('none');
   const [studentSearch, setStudentSearch] = useState('');
+  const [previewTarget, setPreviewTarget] = useState<{
+    documentId: string;
+    studentDocId: string | null;
+    pageIndex: number;
+  } | null>(null);
 
   const sortedDocs = useMemo(
     () => [...documents].sort((a, b) => a.sortOrder - b.sortOrder),
@@ -872,8 +932,32 @@ export function LessonFilesModal({
                             )}
                           </div>
 
-                          {/* 操作按鈕：追加頁（Live/範本）、改名、↑↓ 排序、刪除整份文件 */}
+                          {/* 操作按鈕：預覽、追加頁（Live/範本）、改名、↑↓ 排序、刪除整份文件 */}
                           <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const firstStu =
+                                  kind === 'per_student'
+                                    ? sortedStudents.find(
+                                        (s) =>
+                                          (studentDocCustomPageCountMap.get(`${s.id}:${doc.id}`) ??
+                                            0) > 0,
+                                      ) ?? sortedStudents[0] ?? null
+                                    : null;
+                                setPreviewTarget({
+                                  documentId: doc.id,
+                                  studentDocId: firstStu?.id ?? null,
+                                  pageIndex: 0,
+                                });
+                              }}
+                              title={`預覽《${doc.title}》`}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#C2D4E3] bg-[#F4F8FB] px-2 py-1 text-[11px] font-bold text-[#355570] transition hover:bg-[#EBF2F7]"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                              <span>預覽</span>
+                            </button>
+
                             {kind === 'template' && (
                               <button
                                 type="button"
@@ -1037,6 +1121,21 @@ export function LessonFilesModal({
                                       <Check className="h-3 w-3" />
                                       {uploadedCount} 頁
                                     </span>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setPreviewTarget({
+                                          documentId: doc.id,
+                                          studentDocId: stu.id,
+                                          pageIndex: 0,
+                                        })
+                                      }
+                                      title={`預覽「${stu.studentKey}」的《${doc.title}》`}
+                                      className="inline-flex items-center gap-0.5 rounded-lg border border-[#C2D4E3] bg-[#F4F8FB] px-1.5 py-0.5 text-[10px] font-bold text-[#355570] hover:bg-[#EBF2F7]"
+                                    >
+                                      <Eye className="h-2.5 w-2.5" />
+                                      預覽
+                                    </button>
                                     {onReplaceStudentDocFile && (
                                       <button
                                         type="button"
@@ -1279,6 +1378,131 @@ export function LessonFilesModal({
           </button>
         </div>
       </div>
+
+      {previewTarget && (() => {
+        const previewDoc = sortedDocs.find((d) => d.id === previewTarget.documentId);
+        if (!previewDoc) return null;
+        const previewKind = docKindMap.get(previewDoc.id) ?? 'template';
+        const rawDocPages = docPagesMap.get(previewDoc.id) ?? [];
+        const previewStu =
+          previewKind === 'per_student'
+            ? sortedStudents.find((s) => s.id === previewTarget.studentDocId) ??
+              sortedStudents[0] ??
+              null
+            : null;
+        const stuPdList = previewStu
+          ? studentPageData.filter((pd) => pd.studentDocId === previewStu.id)
+          : [];
+        const previewPages = previewStu
+          ? filterVisibleStudentPages(rawDocPages, stuPdList, { lessonMode: lesson.mode })
+          : rawDocPages;
+        const safeIdx = Math.min(Math.max(0, previewTarget.pageIndex), Math.max(0, previewPages.length - 1));
+        const currentPage = previewPages[safeIdx] ?? null;
+        const currentPd =
+          previewStu && currentPage
+            ? stuPdList.find((pd) => pd.pageId === currentPage.id) ?? null
+            : null;
+        const currentUrl = currentPd?.customBaseImageUrl || currentPage?.baseImageUrl || '';
+
+        return (
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setPreviewTarget(null);
+            }}
+            className="fixed inset-0 z-60 flex items-center justify-center bg-[#1C1917]/65 p-3 backdrop-blur-xs sm:p-5"
+          >
+            <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl bg-[#FAF8F4] shadow-2xl ring-1 ring-[#E7DFD1]">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E7DFD1] bg-white px-4 py-3">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Eye className="h-4 w-4 shrink-0 text-[#537B9C]" />
+                  <span className="truncate text-sm font-extrabold text-[#1C1917]">
+                    預覽：{previewDoc.title}
+                  </span>
+                  {previewKind === 'per_student' && sortedStudents.length > 0 && (
+                    <select
+                      aria-label="切換預覽學生"
+                      value={previewStu?.id ?? ''}
+                      onChange={(e) =>
+                        setPreviewTarget({
+                          documentId: previewDoc.id,
+                          studentDocId: e.target.value,
+                          pageIndex: 0,
+                        })
+                      }
+                      className="max-w-48 rounded-lg border border-[#C2D4E3] bg-[#F4F8FB] px-2 py-1 text-xs font-bold text-[#355570] outline-none"
+                    >
+                      {sortedStudents.map((s) => {
+                        const cnt = studentDocCustomPageCountMap.get(`${s.id}:${previewDoc.id}`) ?? 0;
+                        return (
+                          <option key={s.id} value={s.id}>
+                            {s.studentKey}（{cnt > 0 ? `${cnt} 頁` : '未上載'}）
+                          </option>
+                        );
+                      })}
+                    </select>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {previewPages.length > 1 && (
+                    <div className="flex items-center gap-1 rounded-xl border border-[#E7DFD1] bg-[#FAF8F4] px-1.5 py-0.5 text-xs font-bold text-[#1C1917]">
+                      <button
+                        type="button"
+                        disabled={safeIdx <= 0}
+                        onClick={() =>
+                          setPreviewTarget((prev) =>
+                            prev ? { ...prev, pageIndex: Math.max(0, safeIdx - 1) } : null,
+                          )
+                        }
+                        className="rounded-lg p-1 hover:bg-[#EFECE4] disabled:opacity-30"
+                      >
+                        <ChevronLeft className="h-3.5 w-3.5" />
+                      </button>
+                      <span className="px-1 tabular-nums">
+                        第 {safeIdx + 1} / {previewPages.length} 頁
+                      </span>
+                      <button
+                        type="button"
+                        disabled={safeIdx >= previewPages.length - 1}
+                        onClick={() =>
+                          setPreviewTarget((prev) =>
+                            prev
+                              ? { ...prev, pageIndex: Math.min(previewPages.length - 1, safeIdx + 1) }
+                              : null,
+                          )
+                        }
+                        className="rounded-lg p-1 hover:bg-[#EFECE4] disabled:opacity-30"
+                      >
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setPreviewTarget(null)}
+                    className="rounded-xl p-1.5 text-[#8C7A6B] hover:bg-[#F3EDE2] hover:text-[#1C1917]"
+                  >
+                    <X className="h-5 w-5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex-1 overflow-auto bg-[#F2EFE8] p-4">
+                {currentUrl ? (
+                  <PreviewPageImage
+                    url={currentUrl}
+                    alt={`${previewDoc.title} 第 ${safeIdx + 1} 頁`}
+                  />
+                ) : (
+                  <div className="flex h-64 items-center justify-center text-xs font-bold text-[#8C7A6B]">
+                    此學生尚未上載此文件
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {showBigQr && (
         <StudentJoinQrModal
