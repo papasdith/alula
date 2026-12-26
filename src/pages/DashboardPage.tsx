@@ -78,12 +78,18 @@ import {
 } from '@/canvas/exportOfflineArchive';
 import { useWorkspaceStore } from '@/store/useWorkspaceStore';
 
-type DashboardTab = 'portal' | 'assignments' | 'batch' | 'gradebook';
+type DashboardTab = 'portal' | 'all' | 'assignments' | 'batch' | 'gradebook';
 
 function loadSavedDashboardTab(): DashboardTab {
   try {
     const raw = window.sessionStorage.getItem('alula_dashboard_tab');
-    if (raw === 'portal' || raw === 'assignments' || raw === 'batch' || raw === 'gradebook') {
+    if (
+      raw === 'portal' ||
+      raw === 'all' ||
+      raw === 'assignments' ||
+      raw === 'batch' ||
+      raw === 'gradebook'
+    ) {
       return raw;
     }
   } catch {
@@ -152,7 +158,13 @@ export function DashboardPage() {
   useEffect(() => {
     const onPopState = (ev: PopStateEvent) => {
       const tab = ev.state?.alulaDashboardTab as DashboardTab | undefined;
-      if (tab === 'portal' || tab === 'assignments' || tab === 'batch' || tab === 'gradebook') {
+      if (
+        tab === 'portal' ||
+        tab === 'all' ||
+        tab === 'assignments' ||
+        tab === 'batch' ||
+        tab === 'gradebook'
+      ) {
         setActiveTabState(tab);
         try {
           window.sessionStorage.setItem('alula_dashboard_tab', tab);
@@ -1205,9 +1217,14 @@ export function DashboardPage() {
             <div className="space-y-0.5">
               <button
                 type="button"
-                onClick={() => setActiveRosterId('all')}
+                onClick={() => {
+                  setActiveRosterId('all');
+                  if (activeTab !== 'gradebook') {
+                    setActiveTab('all');
+                  }
+                }}
                 className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-xs font-bold transition ${
-                  activeRosterId === 'all'
+                  activeRosterId === 'all' && (activeTab === 'all' || activeTab === 'gradebook')
                     ? 'bg-[#EFE8DB] text-[#1C1917]'
                     : 'text-[#6E6259] hover:bg-[#F3EDE2] hover:text-[#1C1917]'
                 }`}
@@ -1291,7 +1308,12 @@ export function DashboardPage() {
                   >
                     <button
                       type="button"
-                      onClick={() => setActiveRosterId(roster.id)}
+                      onClick={() => {
+                        setActiveRosterId(roster.id);
+                        if (activeTab !== 'gradebook') {
+                          setActiveTab('all');
+                        }
+                      }}
                       className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                     >
                       <span className="h-2 w-2 shrink-0 rounded-full bg-[#CE8461]" />
@@ -1484,11 +1506,13 @@ export function DashboardPage() {
             <div className="min-w-0 flex-1">
               <h1 className="font-editorial flex flex-wrap items-center gap-2 text-xl font-medium tracking-tight text-[#1C1917]">
                 <span>
-                  {activeTab === 'assignments'
-                    ? '互動課堂功課（Live）'
-                    : activeTab === 'batch'
-                      ? '已做卷批次批改（Batch）'
-                      : '跨功課全學期成績總表'}
+                  {activeTab === 'all'
+                    ? '全部活躍功課（Live ＋ Batch）'
+                    : activeTab === 'assignments'
+                      ? '互動課堂功課（Live）'
+                      : activeTab === 'batch'
+                        ? '已做卷批次批改（Batch）'
+                        : '跨功課全學期成績總表'}
                 </span>
                 {activeRosterObj && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#CE8461]/15 px-2.5 py-0.5 text-xs font-medium text-[#9A5B3E]">
@@ -1498,16 +1522,18 @@ export function DashboardPage() {
                 )}
               </h1>
               <p className="truncate text-xs text-[#8C7A6B]">
-                {activeTab === 'assignments'
-                  ? `共 ${rosterFilteredSummaries.length} 份互動功課 · 派發 QR 讓學生即時作答並同步批改`
-                  : activeTab === 'batch'
-                    ? `共 ${rosterFilteredSummaries.length} 項批次任務 · 掃描卷套框批改，學生掃碼唯讀查卷`
-                    : `目前顯示 ${rosterFilteredSummaries.length} 份功課 · 選擇左側班別查看跨功課成績`}
+                {activeTab === 'all'
+                  ? `共 ${rosterFilteredSummaries.length} 份功課（同時顯示互動課堂與批次批改）· 可跨模式勾選批次分類班別、設定階段或批次刪除`
+                  : activeTab === 'assignments'
+                    ? `共 ${rosterFilteredSummaries.length} 份互動功課 · 派發 QR 讓學生即時作答並同步批改`
+                    : activeTab === 'batch'
+                      ? `共 ${rosterFilteredSummaries.length} 項批次任務 · 掃描卷套框批改，學生掃碼唯讀查卷`
+                      : `目前顯示 ${rosterFilteredSummaries.length} 份功課 · 選擇左側班別查看跨功課成績`}
               </p>
             </div>
 
             <div className="ml-auto flex shrink-0 items-center gap-2">
-              {(activeTab === 'assignments' || activeTab === 'batch') && (
+              {(activeTab === 'all' || activeTab === 'assignments' || activeTab === 'batch') && (
                 <>
                   <div className="relative hidden sm:block">
                     <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#8C7A6B]" />
@@ -1833,6 +1859,17 @@ export function DashboardPage() {
                             className="flex items-center gap-2 text-left text-sm font-medium text-[#1C1917] hover:text-[#537B9C]"
                           >
                             <BookOpen className="h-4 w-4 shrink-0 text-[#CE8461]" />
+                            {activeTab === 'all' && (
+                              <span
+                                className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-black tracking-wide ${
+                                  summary.lesson.mode === 'batch'
+                                    ? 'bg-[#EEF0F2] text-[#3E4347]'
+                                    : 'bg-[#EBF2F7] text-[#355570]'
+                                }`}
+                              >
+                                {summary.lesson.mode === 'batch' ? 'BATCH' : 'LIVE'}
+                              </span>
+                            )}
                             <span className="truncate">{summary.lesson.title}</span>
                             {summary.needHelpCount > 0 && (
                               <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-extrabold text-white">
